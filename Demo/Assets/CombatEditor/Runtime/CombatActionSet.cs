@@ -1,0 +1,277 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CombatEditor
+{
+    public enum CombatWindowKind { Hit, Invulnerable, Block, Parry, PerfectDodge }
+    public enum InputGesture { Tap, Hold, Release, Automatic, Press }
+    public enum HitOutcome { Hit, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
+
+    [Serializable]
+    public sealed class CombatWindow
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "命中窗口";
+        public CombatWindowKind kind;
+        public float start = .2f;
+        public float end = .35f;
+        public Vector3 center = new Vector3(0, 1, 1);
+        public float radius = .6f;
+        public CombatHitDetection detection = new CombatHitDetection();
+        public float damage = 10;
+        public bool blockable = true;
+        public bool parryable = true;
+        public CombatAttackParameters attack = new CombatAttackParameters();
+        public CombatDefenseParameters defense = new CombatDefenseParameters();
+        public List<CombatOutcomeFeedback> outcomeFeedbacks = new List<CombatOutcomeFeedback>();
+        public List<CombatAbilityDamageRule> damageRules = new List<CombatAbilityDamageRule>();
+        public List<CombatHitEffectRule> effectRules = new List<CombatHitEffectRule>();
+        public HitFeedbackProfile feedback;
+        [NonSerialized] internal HitFeedbackSnapshot compiledFeedback;
+        public CombatWindow Copy()
+        {
+            var result = (CombatWindow)MemberwiseClone();
+            result.compiledFeedback = feedback ? new HitFeedbackSnapshot(feedback) : null;
+            result.detection = detection?.Copy();
+            result.attack = attack?.Copy();
+            result.defense = defense?.Copy();
+            result.outcomeFeedbacks = outcomeFeedbacks?.ConvertAll(item => item?.Copy());
+            result.damageRules = damageRules?.ConvertAll(item => item?.Copy());
+            result.effectRules = effectRules?.ConvertAll(item => item?.Copy());
+            return result;
+        }
+    }
+
+    [Serializable]
+    public sealed class InputToken
+    {
+        public string key = "attack";
+        public InputGesture gesture;
+        public CombatInputDirection direction;
+        public List<string> modifiers = new List<string>();
+        public InputToken Copy()
+        {
+            var result = (InputToken)MemberwiseClone();
+            result.modifiers = modifiers == null ? new List<string>() : new List<string>(modifiers);
+            return result;
+        }
+    }
+
+    [Serializable]
+    public sealed class ActionTransition
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "轻击派生";
+        public string targetId;
+        public string targetModuleId;
+        public float start = .3f;
+        public float end = .8f;
+        public int priority;
+        public float bufferSeconds = .2f;
+        public CombatPreInput preInput = new CombatPreInput();
+        public float sequenceGap = .8f;
+        public float minimumHold = .35f;
+        public float blendSeconds = .12f;
+        public AnimationCurve blendCurve;
+        public CombatTransitionSyncMode syncMode;
+        public string syncMarker;
+        public float targetStart;
+        public bool requiresHit;
+        public List<CombatCondition> conditions = new List<CombatCondition>();
+        public List<InputToken> sequence = new List<InputToken> { new InputToken() };
+        // Set on resolved copies only; source authoring data never contains a compiled ownership marker.
+        [NonSerialized] public string inheritedComboGroupId;
+        public ActionTransition Copy()
+        {
+            var result = (ActionTransition)MemberwiseClone();
+            result.blendCurve = CombatBlend.Copy(blendCurve);
+            result.preInput = preInput?.Copy();
+            result.sequence = sequence?.ConvertAll(item => item?.Copy());
+            result.conditions = conditions?.ConvertAll(item => item?.Copy());
+            return result;
+        }
+    }
+
+    [Serializable]
+    public sealed class CombatInterruptWindow
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "允许打断";
+        public float start = .3f;
+        public float end = .8f;
+        public bool allowMovement;
+        public CombatMovementInterruptExit movementExit = new CombatMovementInterruptExit();
+        public bool allowRoleSwitch;
+        public CombatPreInput preInput = new CombatPreInput();
+        public List<string> actionIds = new List<string>();
+        public int priority;
+        public float blendSeconds = .12f;
+        public CombatInterruptWindow Copy()
+        {
+            var result = (CombatInterruptWindow)MemberwiseClone();
+            result.actionIds = actionIds == null ? null : new List<string>(actionIds);
+            result.preInput = preInput?.Copy();
+            result.movementExit = movementExit?.Copy();
+            return result;
+        }
+    }
+
+    public enum CombatMovementInterruptStartMode { FixedTime, Footstep }
+    public enum CombatMovementInterruptSpeedMode { Inherit, Specified }
+
+    [Serializable]
+    public sealed class CombatMovementInterruptExit
+    {
+        public string targetStateId;
+        public CombatMovementInterruptStartMode startMode;
+        public float targetStartTime;
+        public string targetFootstepId;
+        public CombatMovementInterruptSpeedMode speedMode;
+        public float entrySpeed;
+
+        public bool HasTarget => !string.IsNullOrWhiteSpace(targetStateId);
+        public CombatMovementInterruptExit Copy() => (CombatMovementInterruptExit)MemberwiseClone();
+
+        public bool TryResolveTarget(CombatLocomotionProfile profile, out CombatLocomotionStateBinding target,
+            out float targetTime, out string reason)
+        {
+            target = profile ? profile.Find(targetStateId) : null;
+            targetTime = 0;
+            reason = "";
+            if (!profile) { reason = "当前动作集没有绑定移动衔接资产"; return false; }
+            if (!HasTarget || target == null) { reason = "目标移动状态不存在"; return false; }
+            var material = target.footstepProfile;
+            if (!material || !material.clip || !CombatValidation.Finite(material.Duration) || material.Duration <= 0)
+            { reason = "目标移动状态缺少有效的动画素材"; return false; }
+
+            switch (startMode)
+            {
+                case CombatMovementInterruptStartMode.FixedTime:
+                    targetTime = targetStartTime;
+                    break;
+                case CombatMovementInterruptStartMode.Footstep:
+                    var marker = string.IsNullOrWhiteSpace(targetFootstepId) ? null :
+                        material.markers?.Find(item => item != null && item.id == targetFootstepId);
+                    if (marker == null || marker.kind != CombatFootstepEvent.LeftDown && marker.kind != CombatFootstepEvent.RightDown)
+                    { reason = "请从目标移动状态选择一个仍有效的落地标记"; return false; }
+                    if (material.markers.FindIndex(item => item != null && item.id == marker.id) !=
+                        material.markers.FindLastIndex(item => item != null && item.id == marker.id))
+                    { reason = "目标移动状态有重复的落地标记标识"; return false; }
+                    targetTime = marker.time;
+                    break;
+                default:
+                    reason = "目标起播方式无效";
+                    return false;
+            }
+
+            if (!CombatValidation.Finite(targetTime) || targetTime < 0 || targetTime > material.Duration ||
+                material.looping && targetTime == material.Duration && startMode == CombatMovementInterruptStartMode.Footstep)
+            { reason = "目标起播时间超出移动动画素材范围"; return false; }
+            if (material.looping && targetTime == material.Duration) targetTime = 0;
+            return true;
+        }
+
+        public bool TryResolveEntrySpeed(float beforeAction, out float speed, out string reason)
+        {
+            speed = 0;
+            reason = "";
+            if (speedMode == CombatMovementInterruptSpeedMode.Inherit) { speed = beforeAction; return true; }
+            if (speedMode != CombatMovementInterruptSpeedMode.Specified)
+            { reason = "起步控制速度方式无效"; return false; }
+            if (!CombatValidation.Finite(entrySpeed) || entrySpeed < 0)
+            { reason = "指定的起步控制速度应为有限非负数（米／秒）"; return false; }
+            speed = entrySpeed;
+            return true;
+        }
+    }
+
+    [Serializable]
+    public sealed class CombatAction
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "新动作";
+        public string aliases = "action";
+        public string module = "基础动作";
+        public AnimationClip clip;
+        public AvatarMask mask;
+        public float clipStart;
+        public float duration = .8f;
+        public float playbackSpeed = 1;
+        public float cost;
+        public CombatActionSkill skill = new CombatActionSkill();
+        public string comboGroupId;
+        public int comboStage = 1;
+        public CombatComboRecordMode comboRecordMode;
+        public float comboRecordTime;
+        public CombatComboMemoryPolicy comboMemoryPolicy = CombatComboMemoryPolicy.Inherit;
+        public CombatComboResumePolicy comboResumePolicy;
+        public bool allowComboResume;
+        public float comboResumeStart;
+        public float comboResumeEnd = .8f;
+        public bool inheritSharedTransitions = true;
+        public List<string> disabledSharedTransitionIds = new List<string>();
+        public CombatSustainDefinition sustain = new CombatSustainDefinition();
+        public List<CombatCondition> requirements = new List<CombatCondition>();
+        public Vector3 displacement;
+        public float turnDegrees;
+        public AnimationCurve movementCurve = AnimationCurve.Linear(0, 0, 1, 1);
+        public CombatMotionSource motionSource;
+        public CombatRootMotionData rootMotion;
+        public CombatAttackTracking tracking = new CombatAttackTracking();
+        public List<CombatSyncMarker> syncMarkers = new List<CombatSyncMarker>();
+        public List<CombatWindow> windows = new List<CombatWindow>();
+        public List<CombatInterruptWindow> interruptWindows = new List<CombatInterruptWindow>();
+        public List<CombatBuffCue> buffCues = new List<CombatBuffCue>();
+        public List<CombatAudioCue> audioCues = new List<CombatAudioCue>();
+        public List<CombatEffectCue> effectCues = new List<CombatEffectCue>();
+        public List<CombatCameraShot> cameraShots = new List<CombatCameraShot>();
+        public List<ActionTransition> transitions = new List<ActionTransition>();
+        public CombatAction Copy()
+        {
+            var result = (CombatAction)MemberwiseClone();
+            result.skill = skill?.Copy();
+            result.sustain = sustain?.Copy();
+            result.disabledSharedTransitionIds = disabledSharedTransitionIds == null ? null : new List<string>(disabledSharedTransitionIds);
+            result.movementCurve = CombatBlend.Copy(movementCurve);
+            result.rootMotion = rootMotion?.Copy();
+            result.tracking = tracking?.Copy();
+            result.syncMarkers = syncMarkers == null ? new List<CombatSyncMarker>() : syncMarkers.ConvertAll(item => item?.Copy());
+            // An unfinished authoring asset can contain empty entries. Preserve them for validation instead of crashing copy.
+            result.windows = windows?.ConvertAll(item => item?.Copy());
+            result.interruptWindows = interruptWindows?.ConvertAll(item => item?.Copy());
+            result.buffCues = buffCues?.ConvertAll(item => item?.Copy());
+            result.audioCues = audioCues == null ? new List<CombatAudioCue>() : audioCues.ConvertAll(item => item?.Copy());
+            result.effectCues = effectCues == null ? new List<CombatEffectCue>() : effectCues.ConvertAll(item => item?.Copy());
+            result.cameraShots = cameraShots == null ? new List<CombatCameraShot>() : cameraShots.ConvertAll(item => item?.Copy());
+            result.transitions = transitions?.ConvertAll(item => item?.Copy());
+            result.requirements = requirements?.ConvertAll(item => item?.Copy());
+            return result;
+        }
+    }
+
+    [CreateAssetMenu(menuName = "战斗编辑器/动作集", fileName = "新动作集")]
+    public sealed class CombatActionSet : ScriptableObject
+    {
+        public int schemaVersion = 1;
+        public string displayName = "新动作集";
+        public string aliases = "combat moveset";
+        public int authoringFps = 60;
+        public string entryActionId;
+        public string reactionActionId;
+        public CombatReactionProfile reactionProfile;
+        public CombatInputProfile inputProfile;
+        public CombatCameraProfile cameraProfile;
+        public CombatLocomotionProfile locomotionProfile;
+        public CombatAbilityLibrary abilityLibrary;
+        public CombatTeamDefinition teamDefinition;
+        public CombatTargetSelectionSettings targetSelection = new CombatTargetSelectionSettings();
+        public string initialModuleId;
+        public List<CombatModule> modules = new List<CombatModule>();
+        public List<ActionTransition> idleTransitions = new List<ActionTransition>();
+        public List<CombatAction> actions = new List<CombatAction>();
+        public List<CombatComboGroup> comboGroups = new List<CombatComboGroup>();
+        public CombatAction Find(string id) => actions.Find(action => action != null && action.id == id);
+    }
+
+}

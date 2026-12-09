@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.UIElements;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace CombatEditor.Authoring
+{
+    public sealed partial class CombatWorkbench
+    {
+        [SerializeField] int hitInspectorPage;
+        bool reactionProfileViewing;
+        Toolbar hitInspectorTabs;
+        ToolbarToggle[] hitInspectorToggles;
+        int feedbackEditorOutcome = -1;
+
+        void BuildTargetFacingControl(VisualElement parent)
+        {
+            targetFacingDegrees=CombatPreview.NormalizeTargetFacing(targetFacingDegrees);
+            var facing=new FloatField("目标朝向（度）"){name="目标朝向（度）",value=targetFacingDegrees,isDelayed=true,
+                tooltip="以场景水平朝向为准：180° 朝向攻击者，0° 背对攻击者，90°／270° 侧对攻击者。修改会立即旋转目标，保留当前试打、时间与播放／暂停状态。"};
+            facing.style.width=215;facing.labelElement.style.minWidth=105;facing.labelElement.style.width=105;facing.labelElement.style.flexShrink=0;
+            facing.RegisterValueChangedCallback(evt=>
+            {
+                targetFacingDegrees=CombatPreview.NormalizeTargetFacing(evt.newValue,targetFacingDegrees);
+                facing.SetValueWithoutNotify(targetFacingDegrees);preview?.SetTargetFacing(targetFacingDegrees);Repaint();
+            });
+            parent.Add(facing);
+        }
+
+        void BuildHitInspectorTabs(VisualElement parent)
+        {
+            hitInspectorTabs=WrappingToolbar();hitInspectorTabs.name="命中配置页签";
+            hitInspectorTabs.style.display=DisplayStyle.None;parent.Add(hitInspectorTabs);
+            string[] labels={"攻击设置","命中效果","打击反馈"};
+            hitInspectorToggles=new ToolbarToggle[labels.Length];
+            for(int i=0;i<labels.Length;i++)
+            {
+                int page=i;
+                var tab=new ToolbarToggle(){text=labels[i],name="命中页签-"+labels[i]};
+                tab.style.flexGrow=1;tab.RegisterValueChangedCallback(_=>SetHitInspectorPage(page));
+                hitInspectorToggles[i]=tab;hitInspectorTabs.Add(tab);
+            }
+        }
+
+        internal void SetHitInspectorPage(int page)
+        {
+            hitInspectorPage=Mathf.Clamp(page,0,2);inspectorScroll=Vector2.zero;
+            UpdateHitInspectorTabs();UpdateHitEditor();detail?.MarkDirtyRepaint();Repaint();
+        }
+
+        void UpdateHitInspectorTabs()
+        {
+            if(hitInspectorTabs==null)return;
+            var window=timeline?.SelectedWindow;
+            bool shown=!cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&timeline?.SelectionKind==CombatTimelineItem.Window&&window?.kind==CombatWindowKind.Hit;
+            hitInspectorTabs.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;
+            if(!shown)return;
+            int effects=window.effectRules?.Count??0;
+            hitInspectorToggles[1].text=effects==0?"命中效果":"命中效果（"+effects+"）";
+            hitInspectorToggles[1].tooltip="结果与条件 Buff："+effects+" 条规则";
+            int feedbacks=window.outcomeFeedbacks?.Count??0;
+            hitInspectorToggles[2].tooltip="基础反馈"+(feedbacks>0?"，另有 "+feedbacks+" 个结果覆盖":"，可按命中结果覆盖");
+            for(int i=0;i<hitInspectorToggles.Length;i++)hitInspectorToggles[i].SetValueWithoutNotify(i==hitInspectorPage);
+        }
+
+        void DrawSelectedHitWindow(SerializedProperty window,SerializedObject owner)
+        {
+            if(hitInspectorPage==1){DrawHitWindowRules(window);return;}
+            if(hitInspectorPage==2){DrawHitFeedback(window,owner);return;}
+            InspectorSection("检测范围",()=>DrawHitDetection(window));
+            InspectorSection("伤害与冲击",()=>
+            {
+                DrawFields(window,"damage");
+                var attack=window.FindPropertyRelative("attack");
+                DrawFields(attack,"strength","poiseDamage");
+                bool knockback=attack.FindPropertyRelative("knockbackDistance").floatValue!=0;
+                bool bypass=attack.FindPropertyRelative("bypassSuperArmor").boolValue;
+                string impactSummary=(knockback?" · 击退 "+attack.FindPropertyRelative("knockbackDistance").floatValue.ToString("0.###")+" 米":"")+(bypass?" · 忽略霸体":"");
+                attack.isExpanded=EditorGUILayout.Foldout(attack.isExpanded,new GUIContent(
+                    "击退与霸体"+impactSummary,"配置击退距离，以及是否忽略目标的霸体状态。"),true);
+                if(attack.isExpanded)
+                    using(new CombatInspectorIndentScope())DrawFields(attack,"knockbackDistance","bypassSuperArmor");
+                DrawHitDamageRules(window);
+            });
+            InspectorSection("防御交互",()=>
+            {
+                EditorGUILayout.PropertyField(window.FindPropertyRelative("blockable"),new GUIContent("此攻击可被格挡"));
+                EditorGUILayout.PropertyField(window.FindPropertyRelative("parryable"),new GUIContent("此攻击可被弹反"));
+                if(window.FindPropertyRelative("blockable").boolValue)
+                    DrawFields(window.FindPropertyRelative("attack"),"guardDamage","forceGuardBreak");
+            });
+        }
+
+        static void InspectorSection(string title,Action draw)
+        {
+            EditorGUILayout.Space(5);
+            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField(title,EditorStyles.boldLabel);
+                using(new CombatInspectorIndentScope())draw();
+            }
+        }
+
+        void DrawSelectedDefenseWindow(SerializedProperty window)
+        {
+            var kind=(CombatWindowKind)window.FindPropertyRelative("kind").enumValueIndex;
+            var defense=window.FindPropertyRelative("defense");
+            if(kind==CombatWindowKind.Block)
+                InspectorSection("格挡能力",()=>
+                {
+                    DrawFields(defense,"angle","maximumStrength","blockedDamageMultiplier","resourceMultiplier");
+                    EditorGUILayout.LabelField(new GUIContent("资源不足时触发破防。","格挡资源消耗 = 攻击的格挡冲击 × 资源消耗倍率。资源不足或攻击强制破防时进入破防响应。"),EditorStyles.wordWrappedMiniLabel);
+                });
+            else if(kind==CombatWindowKind.Parry)
+                InspectorSection("弹反能力",()=>
+                {
+                    DrawFields(defense,"angle","maximumStrength","parryAttackerStun");
+                    EditorGUILayout.LabelField(new GUIContent("攻击须允许弹反，方向与强度须满足本窗口。","双方响应动作在“角色受击响应”中配置。弹反只在本窗口内生效。"),EditorStyles.wordWrappedMiniLabel);
+                });
+            else if(kind==CombatWindowKind.PerfectDodge)
+                InspectorSection("完美闪避判定",()=>
+                {
+                    DrawFields(defense,"perfectDodgeThreatRadius");
+                    EditorGUILayout.LabelField(new GUIContent("配合无敌 Buff 使用，受到攻击威胁时判定。","需要同时持有无敌状态，并有实际攻击进入命中范围或扩展威胁范围。无敌由 Buff 轨道配置。"),EditorStyles.wordWrappedMiniLabel);
+                });
+            else if(kind==CombatWindowKind.Invulnerable)
+                EditorGUILayout.LabelField("这是保留的旧无敌窗口。新动作请在 Buff 轨道配置授予无敌标签的 Buff。",EditorStyles.wordWrappedMiniLabel);
+        }
+
+        void DrawHitFeedback(SerializedProperty window,SerializedObject owner)
+        {
+            InspectorSection("基础打击反馈",()=>
+            {
+                DrawFields(window,"feedback");
+                using(new EditorGUILayout.HorizontalScope())
+                {
+                    if(GUILayout.Button(window.FindPropertyRelative("feedback").objectReferenceValue?"创建独立副本":"创建反馈"))
+                    {owner.ApplyModifiedProperties();CreateFeedbackAsset(window.FindPropertyRelative("feedback").objectReferenceValue!=null);owner.Update();}
+                    if(window.FindPropertyRelative("feedback").objectReferenceValue&&GUILayout.Button("编辑参数"))
+                    {feedbackEditorOutcome=-1;feedbackExpanded=true;}
+                }
+            });
+            var overrides=window.FindPropertyRelative("outcomeFeedbacks");
+            InspectorSection("结果反馈覆盖（"+overrides.arraySize+"）",()=>
+            {
+                for(int i=0;i<overrides.arraySize;i++)
+                {
+                    var item=overrides.GetArrayElementAtIndex(i);
+                    int outcome=item.FindPropertyRelative("outcome").enumValueIndex;
+                    using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                    {
+                        using(new EditorGUILayout.HorizontalScope())
+                        {
+                            item.isExpanded=EditorGUILayout.Foldout(item.isExpanded,OutcomeName(outcome),true);
+                            if(GUILayout.Button("移除",GUILayout.Width(43))){overrides.DeleteArrayElementAtIndex(i);break;}
+                        }
+                        if(!item.isExpanded)
+                        {
+                            var current=item.FindPropertyRelative("feedback").objectReferenceValue as HitFeedbackProfile;
+                            EditorGUILayout.LabelField(current?current.displayName:"关闭此结果的反馈",EditorStyles.wordWrappedMiniLabel);
+                            continue;
+                        }
+                        using(new CombatInspectorIndentScope())
+                        {
+                            EditorGUILayout.PropertyField(item.FindPropertyRelative("feedback"),new GUIContent("反馈资产","留空表示此结果静默；移除覆盖后沿用默认反馈规则"));
+                            using(new EditorGUILayout.HorizontalScope())
+                            {
+                                var profile=item.FindPropertyRelative("feedback").objectReferenceValue;
+                                if(GUILayout.Button(profile?"创建独立副本":"创建反馈"))
+                                {owner.ApplyModifiedProperties();CreateHitFeedbackAsset(profile!=null,(HitOutcome)outcome);owner.Update();}
+                                if(profile&&GUILayout.Button("编辑参数")){feedbackEditorOutcome=outcome;feedbackExpanded=true;}
+                            }
+                        }
+                    }
+                }
+                if(GUILayout.Button("添加结果反馈 ▾")){owner.ApplyModifiedProperties();ShowOutcomeFeedbackMenu();owner.Update();}
+                EditorGUILayout.LabelField(new GUIContent("未覆盖的结果沿用默认反馈规则。","普通命中、格挡、弹反与破防默认沿用基础反馈；闪避与完美闪避默认静默。覆盖留空可单独关闭某种结果的反馈。移除覆盖后恢复默认规则。"),EditorStyles.wordWrappedMiniLabel);
+            });
+            var selectedProfile=feedbackEditorOutcome<0?window.FindPropertyRelative("feedback").objectReferenceValue as HitFeedbackProfile:null;
+            if(feedbackEditorOutcome>=0)
+                for(int i=0;i<overrides.arraySize;i++)
+                {
+                    var item=overrides.GetArrayElementAtIndex(i);
+                    if(item.FindPropertyRelative("outcome").enumValueIndex==feedbackEditorOutcome)
+                        selectedProfile=item.FindPropertyRelative("feedback").objectReferenceValue as HitFeedbackProfile;
+                }
+            if(selectedProfile)DrawFeedbackParameters(selectedProfile);
+        }
+
+        void DrawFeedbackParameters(HitFeedbackProfile profile)
+        {
+            using(new EditorGUILayout.HorizontalScope())
+            {
+                using(new EditorGUI.DisabledScope(preview==null))
+                    if(GUILayout.Button("预览打击表现"))
+                    {preview.AuditionFeedback(profile,feedbackEditorOutcome<0||CombatHitResolver.IsConfirmedHit((HitOutcome)feedbackEditorOutcome));Repaint();}
+                if(GUILayout.Button("停止试听"))preview?.StopFeedbackAudition();
+            }
+            EditorGUILayout.LabelField("试听音效、受击特效与镜头震动；卡肉和双方响应请播放试打查看。",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space(5);feedbackExpanded=EditorGUILayout.Foldout(feedbackExpanded,"反馈参数 · "+profile.displayName,true);
+            if(!feedbackExpanded)return;
+            using(new CombatInspectorIndentScope())
+            {
+                EditorGUILayout.LabelField(new GUIContent("正在编辑共享资产；仅改本窗口请先创建独立副本。","以下参数写入反馈资产，所有引用它的窗口都会使用修改后的值。"),EditorStyles.wordWrappedMiniLabel);
+                var feedback=new SerializedObject(profile);feedback.Update();
+                DrawFields(feedback,"displayName","attackerHitstop","victimHitstop","sound");
+                if(feedback.FindProperty("sound").objectReferenceValue)DrawFields(feedback,"volume");
+                EditorGUILayout.Space(5);EditorGUILayout.LabelField("镜头震动",EditorStyles.miniBoldLabel);
+                DrawFields(feedback,"shakeDuration");
+                if(feedback.FindProperty("shakeDuration").floatValue>0)DrawFields(feedback,"shakeAmplitude","shakeFrequency","shakeEnvelope");
+                EditorGUILayout.Space(5);EditorGUILayout.LabelField("受击与血效",EditorStyles.miniBoldLabel);
+                DrawFields(feedback,"impactPrefab","bloodPrefab");
+                if(feedback.FindProperty("impactPrefab").objectReferenceValue||feedback.FindProperty("bloodPrefab").objectReferenceValue)
+                    DrawFields(feedback,"impactOffset","alignToNormal","effectLifetime");
+                if(feedback.ApplyModifiedProperties()){ChineseInspector.NotifyReferenceChanged(profile);Validate();Seek(Mathf.Min(scrub.value,Selected.duration));}
+            }
+        }
+
+        void ShowOutcomeFeedbackMenu()
+        {
+            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId;
+            var menu=new GenericMenu();var existing=timeline?.SelectedWindow?.outcomeFeedbacks;
+            foreach(HitOutcome outcome in Enum.GetValues(typeof(HitOutcome)))
+            {
+                var captured=outcome;var label=new GUIContent(OutcomeName((int)outcome));
+                if(existing?.Any(item=>item!=null&&item.outcome==outcome)==true)menu.AddDisabledItem(label);
+                else menu.AddItem(label,false,()=>
+                {
+                    if(!TryResolveHitWindow(owner,actionId,windowId,out var window))return;
+                    Undo.RecordObject(owner,"添加结果反馈覆盖");window.outcomeFeedbacks??=new List<CombatOutcomeFeedback>();
+                    if(window.outcomeFeedbacks.Any(item=>item!=null&&item.outcome==captured))return;
+                    window.outcomeFeedbacks.Add(new CombatOutcomeFeedback{outcome=captured});EditorUtility.SetDirty(owner);
+                    var serialized=new SerializedObject(owner);
+                    int actionIndex=owner.actions.FindIndex(item=>item!=null&&item.id==actionId);
+                    int windowIndex=owner.actions[actionIndex].windows.IndexOf(window);
+                    serialized.FindProperty("actions").GetArrayElementAtIndex(actionIndex).FindPropertyRelative("windows")
+                        .GetArrayElementAtIndex(windowIndex).FindPropertyRelative("outcomeFeedbacks")
+                        .GetArrayElementAtIndex(window.outcomeFeedbacks.Count-1).isExpanded=true;
+                    feedbackEditorOutcome=(int)captured;Validate();detail?.MarkDirtyRepaint();UpdateHitInspectorTabs();
+                });
+            }
+            menu.ShowAsContext();
+        }
+
+        bool TryResolveHitWindow(CombatActionSet owner,string actionId,string windowId,out CombatWindow window)
+        {
+            window=null;if(!owner||set!=owner)return false;
+            window=owner.actions?.Find(item=>item!=null&&item.id==actionId)?.windows?.Find(item=>item!=null&&item.id==windowId&&item.kind==CombatWindowKind.Hit);
+            return window!=null;
+        }
+
+        static string OutcomeName(int outcome)=>outcome>=0&&outcome<6?new[]{"普通命中","被格挡","被弹反","被闪避","被完美闪避","破防"}[outcome]:"未知结果";
+
+        void ShowReactionProfile()
+        {ClearEnemyDetailContext();targetSelectionViewing=false;reactionProfileViewing=true;inspectorScroll=Vector2.zero;feedbackExpanded=false;UpdateDetails();}
+
+        void DrawReactionProfileDetails()
+        {
+            if(!set){EditorGUILayout.HelpBox("先选择一个动作集，再配置角色受击响应。",MessageType.Info);return;}
+            inspectorScroll=EditorGUILayout.BeginScrollView(inspectorScroll);
+            float previous=EditorGUIUtility.labelWidth;EditorGUIUtility.labelWidth=125;
+            EditorGUILayout.BeginVertical(GUILayout.Width(Mathf.Max(180,detail.resolvedStyle.width-22)));
+            var owner=new SerializedObject(set);owner.Update();
+            EditorGUILayout.PropertyField(owner.FindProperty("reactionProfile"),new GUIContent("响应配置资产"));
+            if(owner.ApplyModifiedProperties()){Validate();RebuildPreview();}
+            using(new EditorGUILayout.HorizontalScope())
+            {
+                if(GUILayout.Button(set.reactionProfile?"创建独立副本":"创建响应配置"))CreateReactionProfile(set.reactionProfile!=null);
+                if(set.reactionProfile&&GUILayout.Button("定位资产",GUILayout.Width(65))){Selection.activeObject=set.reactionProfile;EditorGUIUtility.PingObject(set.reactionProfile);}
+            }
+            if(set.reactionProfile)
+            {
+                var profile=new SerializedObject(set.reactionProfile);profile.Update();
+                CombatReactionProfileGUI.Draw(profile,set);
+                if(profile.ApplyModifiedProperties()){ChineseInspector.NotifyReferenceChanged(set.reactionProfile);Validate();RebuildPreview();}
+            }
+            else EditorGUILayout.LabelField("配置资产按命中结果、对方方向和攻击强度选择响应动作。未配置时沿用动作集已有的普通受击动作。",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.EndVertical();EditorGUIUtility.labelWidth=previous;EditorGUILayout.EndScrollView();
+        }
+
+        void CreateReactionProfile(bool copy)
+        {
+            if(!set)return;
+            var owner=set;var source=owner.reactionProfile;
+            string proposed=copy&&source?source.displayName+" 副本":owner.displayName+" 受击响应";
+            string folder=Path.GetDirectoryName(AssetDatabase.GetAssetPath(owner))?.Replace('\\','/');
+            string path=EditorUtility.SaveFilePanelInProject("保存受击响应配置",proposed,"asset","选择响应配置的保存位置",string.IsNullOrEmpty(folder)?"Assets":folder);
+            if(string.IsNullOrEmpty(path)||!owner||set!=owner)return;
+            var profile=copy&&source?Instantiate(source):CreateInstance<CombatReactionProfile>();profile.displayName=proposed;
+            AssetDatabase.CreateAsset(profile,path);Undo.RegisterCreatedObjectUndo(profile,"创建受击响应配置");
+            Undo.RecordObject(owner,"设置角色受击响应");owner.reactionProfile=profile;EditorUtility.SetDirty(owner);Validate();detail?.MarkDirtyRepaint();
+        }
+    }
+}

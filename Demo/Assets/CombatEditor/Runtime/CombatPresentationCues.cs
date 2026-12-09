@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CombatEditor
+{
+    [Serializable]
+    public sealed class CombatAudioCue
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string name = "音效";
+        public float start;
+        public AudioClip clip;
+        public float volume = 1;
+        public bool repeatOnLoop = true;
+        public CombatAudioCue Copy() => (CombatAudioCue)MemberwiseClone();
+    }
+
+    public enum CombatEffectAttachment { ActorRoot, Bone, TransformPath }
+
+    [Serializable]
+    public sealed class CombatEffectCue
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string name = "特效";
+        public float start;
+        public float end = .5f;
+        public GameObject prefab;
+        public CombatEffectAttachment attachment = CombatEffectAttachment.ActorRoot;
+        public HumanBodyBones bone = HumanBodyBones.RightHand;
+        public string transformPath = "";
+        public Vector3 positionOffset, rotationOffset;
+        public bool follow = true;
+        public CombatEffectCue Copy() => (CombatEffectCue)MemberwiseClone();
+    }
+
+    public static class CombatEffectPlacement
+    {
+        public static bool TryResolveAnchor(Transform root, Animator animator, CombatEffectCue cue, out Transform anchor, out string reason)
+        {
+            anchor = null; reason = "";
+            if (!root || cue == null) { reason = "缺少角色或特效配置"; return false; }
+            switch (cue.attachment)
+            {
+                case CombatEffectAttachment.ActorRoot: anchor = root; return true;
+                case CombatEffectAttachment.Bone:
+                    if (!animator || !animator.avatar || !animator.avatar.isValid || !animator.isHuman)
+                    { reason = "骨骼挂点需要有效的人形角色"; return false; }
+                    if (!Enum.IsDefined(typeof(HumanBodyBones), cue.bone) || cue.bone == HumanBodyBones.LastBone)
+                    { reason = "骨骼挂点无效"; return false; }
+                    anchor = animator.GetBoneTransform(cue.bone);
+                    if (!anchor) { reason = "角色缺少所选人形骨骼，请改选骨骼或使用模型节点挂点"; return false; }
+                    return true;
+                case CombatEffectAttachment.TransformPath:
+                    if (string.IsNullOrWhiteSpace(cue.transformPath)) { reason = "未填写特效挂点路径"; return false; }
+                    anchor = (animator ? animator.transform : root).Find(cue.transformPath);
+                    if (!anchor) { reason = "角色中找不到特效挂点：" + cue.transformPath; return false; }
+                    return true;
+                default: reason = "特效挂点类型无效"; return false;
+            }
+        }
+
+        public static bool TryResolve(Transform root, Animator animator, CombatEffectCue cue, out Vector3 position, out Quaternion rotation, out Transform anchor)
+            => TryResolve(root, animator, cue, out position, out rotation, out anchor, out _);
+
+        public static bool TryResolve(Transform root, Animator animator, CombatEffectCue cue, out Vector3 position, out Quaternion rotation, out Transform anchor, out string reason)
+        {
+            position = Vector3.zero; rotation = Quaternion.identity;
+            if (!TryResolveAnchor(root, animator, cue, out anchor, out reason)) return false;
+            position = anchor.TransformPoint(cue.positionOffset);
+            rotation = anchor.rotation * Quaternion.Euler(cue.rotationOffset);
+            return true;
+        }
+    }
+
+    public static class CombatPresentationValidation
+    {
+        public static void Validate(CombatAction action, List<string> errors, string prefix = "")
+        {
+            // Absent lists belong to assets authored before presentation tracks existed.
+            var ids = new HashSet<string>();
+            if (action.audioCues != null) foreach (var cue in action.audioCues)
+            {
+                if (cue == null) { errors.Add(prefix + "存在空音效事件"); continue; }
+                if (string.IsNullOrWhiteSpace(cue.id) || !ids.Add(cue.id)) errors.Add(prefix + "音效事件标识缺失或重复");
+                if (!CombatValidation.Finite(cue.start) || cue.start < 0 || cue.start >= action.duration) errors.Add(prefix + cue.name + "：音效时间应在动作范围内");
+                if (!CombatValidation.Finite(cue.volume) || cue.volume < 0 || cue.volume > 1) errors.Add(prefix + cue.name + "：音量应在 0～1 之间");
+                if (!cue.clip) errors.Add(prefix + cue.name + "：未选择音效资源");
+            }
+            ids.Clear();
+            if (action.effectCues != null) foreach (var cue in action.effectCues)
+            {
+                if (cue == null) { errors.Add(prefix + "存在空特效区间"); continue; }
+                if (string.IsNullOrWhiteSpace(cue.id) || !ids.Add(cue.id)) errors.Add(prefix + "特效区间标识缺失或重复");
+                if (!CombatValidation.Finite(cue.start) || !CombatValidation.Finite(cue.end) || cue.start < 0 || cue.end <= cue.start || cue.end > action.duration)
+                    errors.Add(prefix + cue.name + "：特效区间应在动作范围内且结束晚于开始");
+                if (!cue.prefab) errors.Add(prefix + cue.name + "：未选择特效资源");
+                if (!Enum.IsDefined(typeof(CombatEffectAttachment), cue.attachment)) errors.Add(prefix + cue.name + "：特效挂点类型无效");
+                if (cue.attachment == CombatEffectAttachment.Bone && (!Enum.IsDefined(typeof(HumanBodyBones), cue.bone) || cue.bone == HumanBodyBones.LastBone))
+                    errors.Add(prefix + cue.name + "：骨骼挂点无效");
+                if (cue.attachment == CombatEffectAttachment.TransformPath && string.IsNullOrWhiteSpace(cue.transformPath)) errors.Add(prefix + cue.name + "：未填写特效挂点路径");
+                if (!Finite(cue.positionOffset) || !Finite(cue.rotationOffset)) errors.Add(prefix + cue.name + "：特效偏移存在非法数值");
+            }
+            ValidateCameraShots(action, errors, prefix, ids);
+        }
+
+        static void ValidateCameraShots(CombatAction action, List<string> errors, string prefix, HashSet<string> ids)
+        {
+            if (action.cameraShots == null || action.cameraShots.Count == 0) return;
+            ids.Clear();
+            var validRanges = new List<CombatCameraShot>(action.cameraShots.Count);
+            foreach (var shot in action.cameraShots)
+            {
+                if (shot == null) { errors.Add(prefix + "存在空演出镜头"); continue; }
+                string label = prefix + "演出镜头「" + shot.displayName + "」：";
+                if (string.IsNullOrWhiteSpace(shot.id) || !ids.Add(shot.id)) errors.Add(label + "标识缺失或重复");
+                if (!CombatValidation.Finite(shot.startTime) || !CombatValidation.Finite(shot.endTime) || shot.startTime < 0
+                    || shot.endTime <= shot.startTime || shot.endTime > action.duration)
+                    errors.Add(label + "区间应在动作范围内且结束晚于开始");
+                else validRanges.Add(shot);
+                if (!CombatValidation.Finite(shot.blendIn) || shot.blendIn < 0 || !CombatValidation.Finite(shot.blendOut) || shot.blendOut < 0)
+                    errors.Add(label + "切入和回切时长必须是有限的非负数");
+                if (!shot.HasValidFraming())
+                    errors.Add(label + "请分开镜头位置和注视点，使用有效的坐标及 1～179 度视野角");
+                ValidateCameraKeyframes(shot, errors, label);
+            }
+
+            validRanges.Sort((first, second) => first.startTime.CompareTo(second.startTime));
+            CombatCameraShot longest = null;
+            foreach (var shot in validRanges)
+            {
+                if (longest != null && shot.startTime < longest.endTime)
+                    errors.Add(prefix + "演出镜头「" + longest.displayName + "」与「" + shot.displayName + "」的区间重叠，请调整开始或结束时间");
+                if (longest == null || shot.endTime > longest.endTime) longest = shot;
+            }
+        }
+
+        static void ValidateCameraKeyframes(CombatCameraShot shot, List<string> errors, string prefix)
+        {
+            if (shot.keyframes == null || shot.keyframes.Count == 0) return;
+            var ids = new HashSet<string>();
+            var times = new List<float>(shot.keyframes.Count);
+            for (int i = 0; i < shot.keyframes.Count; i++)
+            {
+                var key = shot.keyframes[i];
+                string label = prefix + "关键帧 " + (i + 1) + "：";
+                if (key == null) { errors.Add(label + "配置为空"); continue; }
+                if (string.IsNullOrWhiteSpace(key.id) || !ids.Add(key.id)) errors.Add(label + "标识缺失或重复");
+                if (key.HasValidTime()) times.Add(key.normalizedTime);
+                else errors.Add(label + "时间应在镜头区间的 0%～100% 内");
+                if (!key.HasValidFraming()) errors.Add(label + "请分开镜头位置和注视点，使用有效的坐标及 1～179 度视野角");
+                if (!key.HasValidInterpolation()) errors.Add(label + "过渡方式无效");
+            }
+
+            times.Sort();
+            for (int i = 1; i < times.Count; i++)
+            {
+                if (times[i] - times[i - 1] > CombatCameraShot.KeyTimeTolerance
+                    && Mathf.Lerp(shot.startTime, shot.endTime, times[i]) != Mathf.Lerp(shot.startTime, shot.endTime, times[i - 1])) continue;
+                errors.Add(prefix + "关键帧时间重复，请拉开关键帧之间的间隔");
+                break;
+            }
+        }
+
+        static bool Finite(Vector3 value) => CombatValidation.Finite(value.x) && CombatValidation.Finite(value.y) && CombatValidation.Finite(value.z);
+    }
+}

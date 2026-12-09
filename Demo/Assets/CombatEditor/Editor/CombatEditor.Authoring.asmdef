@@ -1,0 +1,6 @@
+{
+  "name": "CombatEditor.Authoring",
+  "rootNamespace": "CombatEditor.Authoring",
+  "references": ["CombatEditor.Runtime", "Unity.InputSystem"],
+  "includePlatforms": ["Editor"]
+}

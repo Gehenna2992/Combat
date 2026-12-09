@@ -1,0 +1,78 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CombatEditor
+{
+    public sealed partial class CombatActionActor
+    {
+        CombatLocomotionController locomotionController;
+        CombatLocomotionProfile preparedLocomotion;
+        public CombatLocomotionController LocomotionController => locomotionController;
+        public bool UsesConfiguredLocomotion => actionSet && actionSet.locomotionProfile &&
+            actionSet.locomotionProfile.control != null && actionSet.locomotionProfile.control.enabled;
+
+        // Run before constructing the graph, which takes ownership of the Animator controller.
+        void PrepareLocomotion()
+        {
+            preparedLocomotion = null;
+            if (!UsesConfiguredLocomotion) return;
+            var profile = actionSet.locomotionProfile;
+            var errors = new List<string>();
+#if UNITY_EDITOR
+            if (CombatLocomotionProfile.EditorValidate != null) errors.AddRange(CombatLocomotionProfile.EditorValidate(profile));
+#endif
+            CombatLocomotionRules.Validate(profile, errors);
+            if (!animator) animator = GetComponentInChildren<Animator>();
+            if (!animator) errors.Add("角色缺少 Animator。");
+            if (!profile.controller) errors.Add("移动状态绑定缺少基础 Controller。");
+            int idleCount = 0;
+            foreach (var state in profile.states ?? new List<CombatLocomotionStateBinding>())
+            {
+                if (state == null || !state.IsValidated(profile)) errors.Add("移动状态尚未通过 Controller 校验，请在移动衔接中检查并修复。");
+                if (state != null && state.role == CombatLocomotionStateRole.Idle) idleCount++;
+            }
+            if (idleCount != 1) errors.Add("自动移动需要指定唯一的 Idle 状态。");
+            if (errors.Count > 0)
+            {
+                CombatRuntimeConsole.Report(this, CombatRuntimeDiagnosticSeverity.Error,
+                    "自动移动未启动：" + string.Join("；", new HashSet<string>(errors)));
+                return;
+            }
+            animator.runtimeAnimatorController = profile.controller;
+            preparedLocomotion = profile;
+        }
+
+        void InitializeLocomotion()
+        {
+            if (!preparedLocomotion || animationDriver == null) return;
+            var idle = preparedLocomotion.states.Find(state => state.role == CombatLocomotionStateRole.Idle);
+            if (!animationDriver.TryPlayLocomotionState(preparedLocomotion, idle.id, 0, out string reason))
+            {
+                CombatRuntimeConsole.Report(this, CombatRuntimeDiagnosticSeverity.Error, "自动移动未启动：" + reason);
+                return;
+            }
+            locomotionController = new CombatLocomotionController(preparedLocomotion, animationDriver);
+            locomotionController.Changed += ReportLocomotion;
+        }
+
+        void ReportLocomotion(string reason, bool warning)
+            => CombatRuntimeConsole.Report(this, warning ? CombatRuntimeDiagnosticSeverity.Warning : CombatRuntimeDiagnosticSeverity.Information, reason);
+
+        void TickLocomotion(float delta, bool actionAtStepStart)
+        {
+            if (locomotionController == null || Runner == null) return;
+            var characterController = GetComponent<CharacterController>();
+            // Without a CharacterController, this driver assumes a flat grounded character.
+            bool grounded = !characterController || !characterController.enabled || characterController.isGrounded;
+            bool controllable = playerInput && IsDeployed && !IsGameplayInputSuspended && health > 0 && Runner.ResponseLockRemaining <= 0;
+            float movementDelta = actionAtStepStart || Runner.Current != null ? 0 : delta;
+            Vector3 input = ResolveWorldMovementInput();
+            locomotionController.Tick(new Vector2(input.x, input.z), movementDelta, transform.eulerAngles.y, grounded,
+                controllable, Runner.Current != null, Runner.Context, Runner.LocomotionPredicates, out var world, out float yaw);
+            if (!controllable || actionAtStepStart || Runner.Current != null) return;
+            if (characterController && characterController.enabled) characterController.Move(world);
+            else transform.position += world;
+            transform.Rotate(0, yaw, 0, Space.World);
+        }
+    }
+}

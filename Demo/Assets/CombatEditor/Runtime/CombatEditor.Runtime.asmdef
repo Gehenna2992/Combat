@@ -1,0 +1,6 @@
+{
+  "name": "CombatEditor.Runtime",
+  "rootNamespace": "CombatEditor",
+  "references": ["Unity.InputSystem", "Unity.Cinemachine"],
+  "autoReferenced": true
+}

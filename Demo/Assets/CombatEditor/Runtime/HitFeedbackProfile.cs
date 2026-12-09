@@ -1,0 +1,46 @@
+using UnityEngine;
+
+namespace CombatEditor
+{
+    [CreateAssetMenu(menuName = "战斗编辑器/打击反馈", fileName = "新打击反馈")]
+    public sealed class HitFeedbackProfile : ScriptableObject
+    {
+        public string displayName = "剑击反馈";
+        public string aliases = "hit feedback hitstop blood shake";
+        public float attackerHitstop = .06f;
+        public float victimHitstop = .09f;
+        public float shakeDuration = .15f;
+        public float shakeAmplitude = .08f;
+        public float shakeFrequency = 24;
+        public AnimationCurve shakeEnvelope = AnimationCurve.EaseInOut(0, 1, 1, 0);
+        public GameObject impactPrefab;
+        public GameObject bloodPrefab;
+        public Vector3 impactOffset;
+        public bool alignToNormal = true;
+        public float effectLifetime = 2;
+        public AudioClip sound;
+        [Range(0, 1)] public float volume = .7f;
+    }
+
+    // Capture authoring values once, so editing a profile cannot alter a running attack.
+    public sealed class HitFeedbackSnapshot
+    {
+        public readonly float attackerHitstop, victimHitstop, shakeDuration, shakeAmplitude, shakeFrequency;
+        public readonly GameObject impactPrefab, bloodPrefab;
+        public readonly Vector3 impactOffset;
+        public readonly bool alignToNormal;
+        public readonly float effectLifetime, volume;
+        public readonly AudioClip sound;
+        readonly AnimationCurve envelope;
+        public HitFeedbackSnapshot(HitFeedbackProfile profile)
+        {
+            attackerHitstop = profile.attackerHitstop; victimHitstop = profile.victimHitstop;
+            shakeDuration = profile.shakeDuration; shakeAmplitude = profile.shakeAmplitude; shakeFrequency = profile.shakeFrequency;
+            impactPrefab = profile.impactPrefab; bloodPrefab = profile.bloodPrefab; impactOffset = profile.impactOffset;
+            alignToNormal = profile.alignToNormal; effectLifetime = profile.effectLifetime; sound = profile.sound; volume = profile.volume;
+            envelope = new AnimationCurve(profile.shakeEnvelope.keys)
+            { preWrapMode = profile.shakeEnvelope.preWrapMode, postWrapMode = profile.shakeEnvelope.postWrapMode };
+        }
+        public float EvaluateEnvelope(float time) => envelope.Evaluate(time);
+    }
+}

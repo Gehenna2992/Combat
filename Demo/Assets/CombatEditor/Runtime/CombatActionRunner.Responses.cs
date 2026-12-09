@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace CombatEditor
+{
+    public sealed partial class CombatActionRunner
+    {
+        public CombatReactionSnapshot Responses { get; private set; }
+        public float Poise { get; private set; }
+        public float ResponseLockRemaining { get; private set; }
+        string fallbackReaction;
+        readonly HashSet<ContactKey> committedContacts = new HashSet<ContactKey>();
+        readonly Queue<ContactKey> contactOrder = new Queue<ContactKey>();
+
+        readonly struct ContactKey : IEquatable<ContactKey>
+        {
+            readonly CombatActionRunner source;
+            readonly long serial;
+            readonly string window;
+            readonly int index;
+            readonly double time;
+            public ContactKey(CombatActionRunner source, CombatHitResult hit)
+            { this.source = source; serial = hit.attackSerial; window = hit.windowId; index = hit.contactIndex; time = source == null ? hit.contactTime : 0; }
+            public bool Equals(ContactKey other) => ReferenceEquals(source, other.source) && serial == other.serial && window == other.window && index == other.index && time == other.time;
+            public override bool Equals(object other) => other is ContactKey key && Equals(key);
+            public override int GetHashCode() => (((source?.GetHashCode() ?? 0) * 397 ^ serial.GetHashCode()) * 397 ^ (window?.GetHashCode() ?? 0)) * 397 ^ index ^ time.GetHashCode();
+        }
+
+        void InitializeResponses(CombatActionSet set)
+        { Responses = new CombatReactionSnapshot(set.reactionProfile); Poise = Responses.initialPoise; fallbackReaction = set.reactionActionId; }
+        void AdvanceResponses(float delta)
+        {
+            ResponseLockRemaining = Mathf.Max(0, ResponseLockRemaining - delta);
+            Poise = (float)Math.Min(Responses.initialPoise, (double)Poise + (double)Responses.poiseRecoveryPerSecond * delta);
+        }
+        public void ResetPoise()
+        {
+            if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
+            Poise = Responses.initialPoise;
+            mutationVersion++;
+        }
+        public void Stun(float seconds)
+        {
+            if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
+            if (!CombatValidation.Finite(seconds)) return;
+            float duration = Mathf.Max(ResponseLockRemaining, Mathf.Max(0, seconds));
+            if (duration == ResponseLockRemaining) return;
+            ResponseLockRemaining = duration;
+            mutationVersion++;
+        }
+        public bool ForceReaction(string actionId, out string reason, float blend = .12f)
+        {
+            var result = RequestInternal(new CombatActionRequest { actionId = actionId, source = CombatActionRequestSource.System,
+                policy = CombatActionRequestPolicy.Replace, priority = int.MaxValue, blendSeconds = blend }, null, null, true);
+            reason = result.Reason;
+            return result.Accepted;
+        }
+        internal bool RegisterContact(CombatActionRunner source, CombatHitResult result)
+        {
+            if (evaluatingConditions > 0 || source != null && source.evaluatingConditions > 0)
+            {
+                if (evaluatingConditions > 0) conditionMutationAttempted = true;
+                if (source != null && source.evaluatingConditions > 0) source.conditionMutationAttempted = true;
+                return false;
+            }
+            var key = new ContactKey(source, result);
+            if (!committedContacts.Add(key)) return false;
+            contactOrder.Enqueue(key);
+            while (contactOrder.Count > 256) committedContacts.Remove(contactOrder.Dequeue());
+            return true;
+        }
+        internal void CommitHitResources(CombatHitResult hit)
+        {
+            Effects.SetBase(CombatAttributeKeys.Health, Mathf.Max(0, Effects.GetBase(CombatAttributeKeys.Health) - hit.damage));
+            if (hit.resourceDamage > 0) SetResource(Mathf.Max(0, Resource - hit.resourceDamage));
+            Poise = Mathf.Max(0, Poise - hit.poiseDamage);
+        }
+        internal void ApplyResponse(CombatReactionRole role, CombatHitResult hit)
+        {
+            if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { Stop("生命耗尽"); return; }
+            if (role == CombatReactionRole.Defender && hit.reactionSuppressed) return;
+            var rule = Responses.Select(role, hit);
+            string actionId = rule?.actionId;
+            if (rule == null && role == CombatReactionRole.Defender && CombatHitResolver.IsConfirmedHit(hit.outcome)) actionId = fallbackReaction;
+            if (!string.IsNullOrEmpty(actionId))
+            {
+                if (!ForceReaction(actionId, out var reason, rule?.blendSeconds ?? .12f)) Log("受击响应未启动：" + reason);
+            }
+            else if (role == CombatReactionRole.Attacker && hit.outcome == HitOutcome.Parried) Stop("攻击被弹反");
+            else if (role == CombatReactionRole.Defender && hit.outcome == HitOutcome.GuardBroken) Stop("格挡被击破");
+            if (role == CombatReactionRole.Attacker && hit.outcome == HitOutcome.Parried) Stun(hit.parryAttackerStun);
+        }
+    }
+}
