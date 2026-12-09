@@ -119,6 +119,63 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &261550456
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -20.135973
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 5.4556518
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      propertyPath: m_Name
+      value: Avatar_Female_Size02_Longinus
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
 --- !u!1 &330585543
 GameObject:
   m_ObjectHideFlags: 0
@@ -535,63 +592,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &4699883487642630258
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: -16.697092
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 7.0457106
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: -0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 3879684778004656855, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 4511683703193561197, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
-      propertyPath: m_Name
-      value: Avatar_Female_Size03_JaneDoe
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 1f12e2ca09c43054ca56becedeabb1c4, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -600,4 +600,4 @@ SceneRoots:
   - {fileID: 410087041}
   - {fileID: 832575519}
   - {fileID: 653846929}
-  - {fileID: 4699883487642630258}
+  - {fileID: 261550456}
