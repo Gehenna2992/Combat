@@ -23,6 +23,20 @@ namespace CombatEditor.Authoring
             int index = Selected.audioCues?.FindIndex(cue => cue != null && cue.id == timeline.SelectionId) ?? -1;
             if (index < 0) return;
             var cue = action.FindPropertyRelative("audioCues").GetArrayElementAtIndex(index);
+            if (timeline.SelectedBuffBranch is CombatAudioBuffBranch branch)
+            {
+                int branchIndex = timeline.SelectedAudio.buffBranches.FindIndex(item => item?.id == branch.id);
+                if (branchIndex < 0) return;
+                var details = cue.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(branchIndex);
+                DrawBuffBranchConditions(details);
+                var clip = details.FindPropertyRelative("clip");
+                var volume = details.FindPropertyRelative("volume");
+                EditorGUILayout.PropertyField(clip, new GUIContent("替换音效"));
+                EditorGUILayout.Slider(volume, 0, 1, new GUIContent("音量"));
+                using (new EditorGUI.DisabledScope(!clip.objectReferenceValue || !previewSoundEnabled))
+                    if (GUILayout.Button("试听")) preview?.AuditionAudio(clip.objectReferenceValue as AudioClip, volume.floatValue);
+                return;
+            }
             InspectorSection("声音", () =>
             {
                 EditorGUILayout.PropertyField(cue.FindPropertyRelative("name"), new GUIContent("事件名称"));
@@ -46,6 +60,16 @@ namespace CombatEditor.Authoring
             int index = Selected.effectCues?.FindIndex(cue => cue != null && cue.id == timeline.SelectionId) ?? -1;
             if (index < 0) return;
             var cue = action.FindPropertyRelative("effectCues").GetArrayElementAtIndex(index);
+            if (timeline.SelectedBuffBranch is CombatEffectBuffBranch branch)
+            {
+                int branchIndex = timeline.SelectedEffect.buffBranches.FindIndex(item => item?.id == branch.id);
+                if (branchIndex < 0) return;
+                var details = cue.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(branchIndex);
+                DrawBuffBranchConditions(details);
+                EditorGUILayout.PropertyField(details.FindPropertyRelative("prefab"), new GUIContent("替换特效预制体"));
+                if (GUILayout.Button("预览分支特效")) Seek(EffectPreviewTime(timeline.SelectedEffect));
+                return;
+            }
             InspectorSection("特效资源", () =>
             {
                 EditorGUILayout.PropertyField(cue.FindPropertyRelative("name"), new GUIContent("事件名称"));
@@ -104,6 +128,11 @@ namespace CombatEditor.Authoring
             if (preview == null) return;
             var cue = !cameraProfileViewing && !reactionProfileViewing && !targetSelectionViewing && !enemyOverviewViewing && string.IsNullOrEmpty(enemyNodeId) &&
                 timeline?.SelectionKind == CombatTimelineItem.Effect ? timeline.SelectedEffect : null;
+            if (timeline?.SelectedBuffBranch is CombatEffectBuffBranch)
+            {
+                preview.SetEffectEdit(null, null);
+                return;
+            }
             var owner = set; string actionId = Selected?.id, cueId = cue?.id;
             preview.SetEffectEdit(cue, (position, rotation) =>
             {

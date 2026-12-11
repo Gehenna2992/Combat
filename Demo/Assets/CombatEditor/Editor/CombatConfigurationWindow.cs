@@ -94,7 +94,7 @@ namespace CombatEditor.Authoring
             if(input)asset=CreateInstance<CombatInputProfile>();
             else
             {
-                var module=CreateInstance<CombatModule>();module.actionSet=set;module.entryActionId=set?.entryActionId;asset=module;
+                var module=CreateInstance<CombatModule>();module.actionSet=set;module.entryActionId=set?.actions?.FirstOrDefault(action=>action!=null)?.id;asset=module;
             }
             AssetDatabase.CreateAsset(asset,path);Undo.RegisterCreatedObjectUndo(asset,"创建战斗配置");
             if(set)
@@ -119,7 +119,7 @@ namespace CombatEditor.Authoring
                 else if(current is CombatModule module)CombatConfigurationGUI.DrawModule(serialized,module,set,search);
                 else
                 {
-                    foreach(string name in new[]{"displayName","inputProfile","modules","initialModuleId","entryActionId","reactionProfile","reactionActionId","idleTransitions"})ChineseInspector.Draw(serialized.FindProperty(name),set);
+                    foreach(string name in new[]{"displayName","inputProfile","modules","initialModuleId","reactionProfile","idleTransitions"})ChineseInspector.Draw(serialized.FindProperty(name),set);
                     EditorGUILayout.Space();EditorGUILayout.LabelField("基础移动",EditorStyles.boldLabel);
                     var locomotion=serialized.FindProperty("locomotionProfile");
                     if(locomotion!=null)
@@ -152,8 +152,8 @@ namespace CombatEditor.Authoring
             {
                 try
                 {
-                    runner=new CombatActionRunner(set);runner.Context.Target=new CombatConditionValues();
-                    ((CombatConditionValues)runner.Context.Self).SetAttribute("health",100);((CombatConditionValues)runner.Context.Target).SetAttribute("health",100);
+                    runner=new CombatActionRunner(set,100);
+                    var target=new CombatConditionValues();target.SetAttribute(CombatAttributeKeys.Health,100);runner.Context.Target=target;
                     SetResult("执行器已建立；按下、松开和步进检查实际输入规则。",CombatDiagnosticSeverity.Information);
                 }
                 catch(ArgumentException exception){runner=null;SetResult(exception.Message,CombatDiagnosticSeverity.Error);}
@@ -222,14 +222,17 @@ namespace CombatEditor.Authoring
         {
             if(string.IsNullOrWhiteSpace(attribute)||!CombatValidation.Finite(attributeValue))
             {SetResult("属性标识和数值需要有效。",CombatDiagnosticSeverity.Error);return;}
-            if(subject==0&&attribute=="resource")runner.SetResource(attributeValue);
-            else ((CombatConditionValues)(subject==0?runner.Context.Self:runner.Context.Target)).SetAttribute(attribute,attributeValue);
+            if(subject!=0)((CombatConditionValues)runner.Context.Target).SetAttribute(attribute,attributeValue);
+            else if(attribute==CombatAttributeKeys.Resource)runner.SetResource(attributeValue);
+            else if(!runner.Effects.SetBase(attribute,attributeValue))
+            {SetResult("技能与状态库中没有属性 · "+attribute+"。",CombatDiagnosticSeverity.Error);return;}
             SetResult("已设置"+(subject==0?"自身":"目标")+"测试属性 · "+attribute+"。",CombatDiagnosticSeverity.Information);
         }
         void SetTag(bool present)
         {
             if(string.IsNullOrWhiteSpace(tag)){SetResult("标签标识不能为空。",CombatDiagnosticSeverity.Error);return;}
-            ((CombatConditionValues)(subject==0?runner.Context.Self:runner.Context.Target)).SetTag(tag,present);
+            if(subject==0)runner.Effects.SetOwnedTag(tag,null,present);
+            else ((CombatConditionValues)runner.Context.Target).SetTag(tag,present);
             SetResult("已"+(present?"添加":"移除")+(subject==0?"自身":"目标")+"测试标签 · "+tag+"。",CombatDiagnosticSeverity.Information);
         }
         void Simulate(InputGesture gesture)

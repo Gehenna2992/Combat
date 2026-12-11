@@ -19,6 +19,8 @@ namespace CombatEditor.Authoring
         CombatAction action;
         CombatTimelineItem track;
         string trackId;
+        string buffBranchId;
+        readonly List<BuffBranchEntry> buffBranchEntries = new List<BuffBranchEntry>();
         float cursor, downX, originalStart, originalEnd, axisDuration, originalClipStart;
         int dragMode, pointer = -1, undoGroup = -1;
         bool dragging, undoStarted;
@@ -29,7 +31,6 @@ namespace CombatEditor.Authoring
         readonly List<float> originalAudioTimes = new List<float>();
         readonly List<Vector2> originalEffects = new List<Vector2>();
         readonly Dictionary<string, int> originalEffectLanes = new Dictionary<string, int>();
-        readonly List<List<Vector2>> originalHitRuleRanges = new List<List<Vector2>>();
         readonly List<float> originalMarkers = new List<float>();
         Vector2 originalSustain, originalResume, originalTracking;
         float originalRecord;
@@ -44,6 +45,7 @@ namespace CombatEditor.Authoring
         List<CombatBuffCue> Buffs => action?.buffCues?.FindAll(item => item != null) ?? new List<CombatBuffCue>();
         List<CombatAudioCue> Audios => action?.audioCues?.FindAll(item => item != null) ?? new List<CombatAudioCue>();
         List<CombatEffectCue> Effects => action?.effectCues?.FindAll(item => item != null) ?? new List<CombatEffectCue>();
+        public CombatBuffBranch SelectedBuffBranch => FindBuffBranch(track, trackId, buffBranchId);
         public CombatWindow SelectedWindow => action?.windows?.Find(item => item != null && item.id == trackId);
         public CombatInterruptWindow SelectedInterruptWindow => action?.interruptWindows?.Find(item => item != null && item.id == trackId);
         public CombatBuffCue SelectedBuff => action?.buffCues?.Find(item => item != null && item.id == trackId);
@@ -53,10 +55,9 @@ namespace CombatEditor.Authoring
         static string BuffTrackLabel(CombatBuffCue buff)
         {
             string trigger = buff.mode == CombatBuffCueMode.ActionStart ? "启动施加" : buff.mode == CombatBuffCueMode.PointTimed ? "时间点施加" :
-                buff.mode == CombatBuffCueMode.HitRange ? "命中施加" : "区间持有";
+                buff.clearOnTrigger ? "按键清空" : "按键施加";
             string name = buff.displayName?.Trim() ?? "";
-            string[] prefixes = buff.mode == CombatBuffCueMode.ActionStart ? new[] { "动作启动时施加", "启动施加", "动作启动" } :
-                buff.mode == CombatBuffCueMode.HitRange ? new[] { "命中时施加", "命中施加" } : new[] { trigger };
+            string[] prefixes = buff.mode == CombatBuffCueMode.ActionStart ? new[] { "动作启动时施加", "启动施加", "动作启动" } : new[] { trigger };
             foreach (string prefix in prefixes)
             {
                 if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
@@ -90,24 +91,29 @@ namespace CombatEditor.Authoring
         public bool SelectActivation() => SelectBehavior(CombatTimelineItem.Activation, HasActivation);
         public bool AddActivation()
         {
-            if(!set || action == null) return false;
-            if(action.skill?.enabled != true && set.abilityLibrary?.abilities?.Exists(item=>item!=null&&item.actionId==action.id)==true)
-            {
-                var result=CombatActionTimelineMigration.MigrateLibrary(set.abilityLibrary,set);
-                if(result.Errors.Count>0) { SelectActivation(); Changed?.Invoke(); return false; }
-                if(result.Changed) { UpdateLabels(); Changed?.Invoke(); }
-            }
+            if (!set || action == null) return false;
+            var identity = BoundAbility;
             if(action.skill?.enabled != true)
                 Mutate("添加动作启动配置", () =>
                 {
                     action.skill = action.skill ?? new CombatActionSkill();
                     action.skill.costs=action.skill.costs??new List<CombatAbilityCost>();
-                    if(action.cost>0&&!action.skill.costs.Exists(item=>item!=null&&item.attributeId==CombatAttributeKeys.Resource))
-                        action.skill.costs.Add(new CombatAbilityCost{attributeId=CombatAttributeKeys.Resource,amount=action.cost});
-                    action.cost=0; action.skill.enabled = true;
+                    action.skill.enabled = true;
+                    if (identity != null) action.skill.abilityId = identity.id;
                     track = CombatTimelineItem.Activation; trackId = null;
                 });
             else SelectActivation();
+            return true;
+        }
+        public bool RemoveActivation()
+        {
+            if (!set || action?.skill?.enabled != true) return false;
+            Mutate("删除启动配置", () =>
+            {
+                action.skill = new CombatActionSkill();
+                track = CombatTimelineItem.Action;
+                trackId = null;
+            });
             return true;
         }
         public bool SelectComboRecordPoint() => SelectBehavior(CombatTimelineItem.ComboRecordPoint, HasRecord);
@@ -134,6 +140,11 @@ namespace CombatEditor.Authoring
         }
         int SelectionRow()
         {
+            if (buffBranchId != null)
+            {
+                int index = buffBranchEntries.FindIndex(IsSelectedBranch);
+                if (index >= 0) return BaseRowCount + index;
+            }
             int row = track == CombatTimelineItem.Tracking ? TrackingRow : track == CombatTimelineItem.Sustain ? SustainRow : track == CombatTimelineItem.ComboRecordPoint ? RecordRow : track == CombatTimelineItem.ComboResumeWindow ? ResumeRow : -1;
             if (track == CombatTimelineItem.Transition) { int index = EffectiveTransitions.FindIndex(item => item.id == trackId); if (index >= 0) row = FirstTransitionRow + index; }
             else if (track == CombatTimelineItem.InterruptWindow) { int index = InterruptWindows.FindIndex(item => item.id == trackId); if (index >= 0) row = FirstInterruptRow + index; }
@@ -163,6 +174,8 @@ namespace CombatEditor.Authoring
             // Labels are rebuilt during authoring and can still have zero height before the next layout.
             float origin = scroll.contentContainer.WorldToLocal(canvas.LocalToWorld(Vector2.zero)).y;
             float top = origin + Top + row * Row - 4, bottom = origin + Top + (row + 1) * Row + 4;
+            if (buffBranchId == null && buffBranchEntries.Count > 0 && height >= 2 * Row + 8)
+                bottom += Row;
             float maximum = Mathf.Max(0, scroll.contentContainer.layout.height - height);
             if (float.IsNaN(origin) || float.IsNaN(maximum)) return;
             float offset = scroll.scrollOffset.y, next = offset;
@@ -178,18 +191,20 @@ namespace CombatEditor.Authoring
         bool HasTracking => action?.tracking?.enabled == true;
         bool HasRecord => action != null && !string.IsNullOrEmpty(action.comboGroupId) && action.comboRecordMode == CombatComboRecordMode.TimelinePoint;
         bool HasResume => action != null && action.comboResumePolicy != CombatComboResumePolicy.Disabled &&
-            (action.comboResumePolicy == CombatComboResumePolicy.Window || action.allowComboResume);
+            action.comboResumePolicy == CombatComboResumePolicy.Window;
         bool HasSyncMarkers => action?.syncMarkers?.Exists(item => item != null) == true;
-        bool HasActivation => action != null && (action.skill?.enabled == true || action.cost > 0 || action.requirements?.Count > 0 || set?.abilityLibrary?.abilities?.Exists(item => item != null && item.actionId == action.id) == true);
+        CombatAbilityDefinition BoundAbility => action == null ? null : set?.abilityLibrary?.abilities?.Find(item => item != null && item.actionId == action.id);
+        public bool HasActivation => action?.skill?.enabled == true;
+        public string ActivationTitle => "启动配置";
         int ActivationRow => HasActivation ? 1 : -1;
         int FirstWindowRow => 1 + (HasActivation ? 1 : 0);
-        bool HasWindowTrack(CombatWindowKind kind) => kind != CombatWindowKind.Invulnerable && (kind == CombatWindowKind.Hit || action?.windows?.Exists(item => item != null && item.kind == kind) == true);
+        bool HasWindowTrack(CombatWindowKind kind) => kind == CombatWindowKind.Hit || action?.windows?.Exists(item => item != null && item.kind == kind) == true;
         int WindowRow(CombatWindowKind kind)
         {
             int row = FirstWindowRow;
             for (int i = 0; i < CombatText.WindowNames.Length; i++)
             {
-                var candidate = (CombatWindowKind)i;
+                var candidate = CombatText.WindowKinds[i];
                 if (!HasWindowTrack(candidate)) continue;
                 if (candidate == kind) return row;
                 row++;
@@ -198,7 +213,7 @@ namespace CombatEditor.Authoring
         }
         int WindowRowCount
         {
-            get { int count = 0; for (int i = 0; i < CombatText.WindowNames.Length; i++) if (HasWindowTrack((CombatWindowKind)i)) count++; return count; }
+            get { int count = 0; for (int i = 0; i < CombatText.WindowNames.Length; i++) if (HasWindowTrack(CombatText.WindowKinds[i])) count++; return count; }
         }
         int AudioRow => FirstWindowRow + WindowRowCount;
         int FirstEffectRow => AudioRow + 1;
@@ -253,7 +268,7 @@ namespace CombatEditor.Authoring
         int SustainRow => BehaviorRow + (HasTracking ? 1 : 0);
         int RecordRow => SustainRow + (HasSustain ? 1 : 0);
         int ResumeRow => RecordRow + (HasRecord ? 1 : 0);
-        int RowCount => BehaviorRow + (HasTracking ? 1 : 0) + (HasSustain ? 1 : 0) + (HasRecord ? 1 : 0) + (HasResume ? 1 : 0);
+        int BaseRowCount => BehaviorRow + (HasTracking ? 1 : 0) + (HasSustain ? 1 : 0) + (HasRecord ? 1 : 0) + (HasResume ? 1 : 0);
         public bool SelectTransition(string id)
         {
             if (action == null || !EffectiveTransitions.Exists(item => item.id == id)) return false;
@@ -262,8 +277,8 @@ namespace CombatEditor.Authoring
         }
         public bool SelectWindow(string id)
         {
-            if (action?.windows?.Find(item => item != null && item.id == id && item.kind != CombatWindowKind.Invulnerable) == null) return false;
-            EndDrag(); track = CombatTimelineItem.Window; trackId = id;
+            if (action?.windows?.Find(item => item != null && item.id == id) == null) return false;
+            EndDrag(); buffBranchId = null; track = CombatTimelineItem.Window; trackId = id;
             canvas.MarkDirtyRepaint(); RevealSelection(); SelectionChanged?.Invoke(); return true;
         }
         public bool SelectInterruptWindow(string id)
@@ -280,20 +295,20 @@ namespace CombatEditor.Authoring
         }
         public bool AddBuffAtCursor(CombatBuffCueMode mode)
         {
-            if (!set || action == null || mode == CombatBuffCueMode.HitRange) return false;
+            if (!set || action == null || !CanCreateBuff(mode)) return false;
             AddBuff(mode, cursor); return true;
         }
         public bool SelectAudio(string id)
         {
             if(action?.audioCues?.Find(item=>item!=null&&item.id==id)==null)return false;
-            EndDrag();track=CombatTimelineItem.Audio;trackId=id;
-            UpdateLabels();canvas.MarkDirtyRepaint();RevealSelection();SelectionChanged?.Invoke();return true;
+            EndDrag();buffBranchId=null;track=CombatTimelineItem.Audio;trackId=id;
+            canvas.MarkDirtyRepaint();RevealSelection();SelectionChanged?.Invoke();return true;
         }
         public bool SelectEffect(string id)
         {
             if(action?.effectCues?.Find(item=>item!=null&&item.id==id)==null)return false;
-            EndDrag();track=CombatTimelineItem.Effect;trackId=id;
-            canvas.MarkDirtyRepaint();SelectionChanged?.Invoke();RevealSelection();return true;
+            EndDrag();buffBranchId=null;track=CombatTimelineItem.Effect;trackId=id;
+            canvas.MarkDirtyRepaint();RevealSelection();SelectionChanged?.Invoke();return true;
         }
         public bool AddHitAtCursor(){if(!set||action==null)return false;AddWindow(CombatWindowKind.Hit,cursor);return true;}
         public bool AddAudioAtCursor(){if(!set||action==null)return false;AddAudio(cursor);return true;}
@@ -373,11 +388,11 @@ namespace CombatEditor.Authoring
         {
             EndDrag();
             var previousTrack = track; string previousId = trackId;
-            string previousCameraKey = cameraKeyframeId;
-            if (action?.id != definition?.id || set != value) { track = CombatTimelineItem.Action; trackId = null; ResetWorkspaceSelection(); }
+            string previousCameraKey = cameraKeyframeId, previousBranch = buffBranchId;
+            if (action?.id != definition?.id || set != value) { buffBranchId = null; track = CombatTimelineItem.Action; trackId = null; ResetWorkspaceSelection(); }
             set = value; action = definition;
             ValidateWorkspaceSelection(); ClampView();
-            if (track == CombatTimelineItem.Window && (SelectedWindow == null || SelectedWindow.kind == CombatWindowKind.Invulnerable) || track == CombatTimelineItem.Transition && SelectedTransition == null ||
+            if (track == CombatTimelineItem.Window && SelectedWindow == null || track == CombatTimelineItem.Transition && SelectedTransition == null ||
                 track == CombatTimelineItem.InterruptWindow && SelectedInterruptWindow == null ||
                 track == CombatTimelineItem.Buff && SelectedBuff == null ||
                 track == CombatTimelineItem.Audio && SelectedAudio == null || track == CombatTimelineItem.Effect && SelectedEffect == null ||
@@ -388,7 +403,7 @@ namespace CombatEditor.Authoring
                 track == CombatTimelineItem.ComboResumeWindow && !HasResume)
             { track = CombatTimelineItem.Action; trackId = null; }
             UpdateLabels(); canvas.MarkDirtyRepaint();
-            if (previousTrack != track || previousId != trackId || previousCameraKey != cameraKeyframeId) SelectionChanged?.Invoke();
+            if (previousTrack != track || previousId != trackId || previousCameraKey != cameraKeyframeId || previousBranch != buffBranchId) SelectionChanged?.Invoke();
         }
         float Frame => 1f / Mathf.Max(1, set ? set.authoringFps : 60);
         float RangeFrame => Mathf.Min(Frame, Mathf.Max(0, action?.duration ?? Frame));
@@ -403,6 +418,7 @@ namespace CombatEditor.Authoring
         void UpdateLabels()
         {
             canvas.Clear();
+            CollectBuffBranchEntries();
             BuildVisibleRows();
             var transitions = EffectiveTransitions;
             int extra = transitions.Count;
@@ -417,12 +433,17 @@ namespace CombatEditor.Authoring
                 label.style.top = 2; label.style.fontSize = 10; label.pickingMode = PickingMode.Ignore; canvas.Add(label);
             }
             AddRowLabel("动画／动作", 0, "动画");
-            if(HasActivation) { AddRowLabel("启动配置", ActivationRow, "启动配置"); AddPointLabel(ActivationLabel(), 0, ActivationRow); }
+            if (HasActivation)
+            {
+                AddRowLabel(ActivationTitle, ActivationRow, "启动配置");
+                AddPointLabel(ActivationLabel(), 0, ActivationRow, identity: "启动配置");
+            }
+            LabelBuffBranches();
             for (int i = 0; i < CombatText.WindowNames.Length; i++)
             {
-                int row = WindowRow((CombatWindowKind)i);
+                int row = WindowRow(CombatText.WindowKinds[i]);
                 if (row >= 0) AddRowLabel(CombatText.WindowNames[i], row, CombatText.WindowNames[i],
-                    (CombatWindowKind)i == CombatWindowKind.Hit ? (Action)(() => AddHitAtCursor()) : null);
+                    CombatText.WindowKinds[i] == CombatWindowKind.Hit ? (Action)(() => AddHitAtCursor()) : null);
             }
             AddRowLabel("音效", AudioRow, "音效", () => AddAudioAtCursor());
             var audios = Audios;
@@ -475,13 +496,13 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < interrupts.Count; i++)
                 InputBarLabels(interrupts[i].displayName, interrupts[i].start, interrupts[i].end, interrupts[i].preInput, FirstInterruptRow + i);
         }
-        void AddRowLabel(string text, int row, string identity, Action add = null)
+        void AddRowLabel(string text, int row, string identity, Action add = null, float indent = 0)
         {
             if (VisibleRow(row) < 0) return;
             var label = new Label(text) { name = "时间轴轨道-" + identity, pickingMode = PickingMode.Ignore };
             label.AddToClassList("时间轴行");
-            label.style.position = Position.Absolute; label.style.left = 4; label.style.top = RowY(row) + 4;
-            label.style.width = Left - (add == null ? 8 : 36); label.style.fontSize = 11; label.style.overflow = Overflow.Hidden;
+            label.style.position = Position.Absolute; label.style.left = 4 + indent; label.style.top = RowY(row) + 4;
+            label.style.width = Left - indent - (add == null ? 8 : 36); label.style.fontSize = 11; label.style.overflow = Overflow.Hidden;
             label.style.textOverflow = TextOverflow.Ellipsis; label.style.whiteSpace = WhiteSpace.NoWrap;
             label.tooltip = text; canvas.Add(label);
             if (add == null) return;
@@ -509,8 +530,10 @@ namespace CombatEditor.Authoring
         string ActivationLabel()
         {
             var config = action.skill;
-            int costs = (config?.costs?.Count ?? 0)+(config?.enabled!=true&&action.cost>0?1:0), conditions = (config?.conditions?.Count ?? 0) + (action.requirements?.Count ?? 0);
-            return "动作启动 · " + costs + " 项消耗 · 冷却 " + (config?.cooldown ?? 0).ToString("0.###") + " 秒 · " + conditions + " 项条件";
+            int costs = config?.costs?.Count ?? 0;
+            int conditions = config?.conditions?.Count ?? 0;
+            float cooldown = config?.cooldown ?? 0;
+            return ActivationTitle + " · " + costs + " 项消耗 · 冷却 " + cooldown.ToString("0.###") + " 秒 · " + conditions + " 项条件";
         }
         static string WindowTrackLabel(CombatWindow window)
         {
@@ -609,7 +632,7 @@ namespace CombatEditor.Authoring
                 if (window != null && WindowRow(window.kind) >= 0) Bar(p, window.start, window.end, WindowRow(window.kind), ColorFor(window.kind), IsWorkspaceSelected(CombatTimelineItem.Window, window.id));
             foreach (var cue in Audios)
                 if (track != CombatTimelineItem.Audio || cue.id != trackId) Marker(p, cue.start, IsWorkspaceSelected(CombatTimelineItem.Audio, cue.id), AudioRow);
-            if (track == CombatTimelineItem.Audio && SelectedAudio != null) Marker(p, SelectedAudio.start, true, AudioRow);
+            if (track == CombatTimelineItem.Audio && SelectedAudio != null) Marker(p, SelectedAudio.start, buffBranchId == null, AudioRow);
             var effects = Effects; var effectLanes = EffectLanes(effects);
             for (int i = 0; i < effects.Count; i++)
             {
@@ -623,7 +646,7 @@ namespace CombatEditor.Authoring
                 var buff = buffs[i]; bool selected = IsWorkspaceSelected(CombatTimelineItem.Buff, buff.id);
                 if (BuffIsPoint(buff)) Marker(p, buff.start, selected, FirstBuffRow + i);
                 else Bar(p, buff.start, buff.end, FirstBuffRow + i,
-                    buff.mode == CombatBuffCueMode.HitRange ? new Color(.23f,.56f,.47f) : new Color(.47f,.36f,.65f), selected);
+                    new Color(.47f,.36f,.65f), selected);
             }
             if (action.syncMarkers != null)
                 foreach (var marker in action.syncMarkers) if (marker != null) Marker(p, marker.time, IsWorkspaceSelected(CombatTimelineItem.SyncMarker, marker.id), SyncRow);
@@ -650,13 +673,14 @@ namespace CombatEditor.Authoring
             if (HasResume) Bar(p, action.comboResumeStart, action.comboResumeEnd, ResumeRow, new Color(.45f,.39f,.20f), IsWorkspaceSelected(CombatTimelineItem.ComboResumeWindow));
             if (cursor >= viewStart && cursor <= viewStart + VisibleDuration)
             { p.strokeColor = Color.white; p.lineWidth = 2; p.BeginPath(); p.MoveTo(new Vector2(X(cursor), 0)); p.LineTo(new Vector2(X(cursor), canvas.contentRect.height)); p.Stroke(); }
+            DrawBuffBranches(p);
             DrawMarquee(p);
         }
-        void Marker(Painter2D p, float time, bool selected, int row)
+        void Marker(Painter2D p, float time, bool selected, int row, Color? color = null)
         {
             if (VisibleRow(row) < 0 || time < viewStart || time > viewStart + VisibleDuration) return;
             float x = X(time), y = RowY(row) + Row * .5f;
-            p.strokeColor = selected ? Color.white : new Color(.87f, .76f, .45f); p.lineWidth = selected ? 2 : 1;
+            p.strokeColor = selected ? Color.white : color ?? new Color(.87f, .76f, .45f); p.lineWidth = selected ? 2 : 1;
             p.BeginPath(); p.MoveTo(new Vector2(x, y - 10)); p.LineTo(new Vector2(x, y + 10)); p.Stroke();
             p.fillColor = p.strokeColor; p.BeginPath(); p.MoveTo(new Vector2(x, y - 5));
             p.LineTo(new Vector2(x + 5, y)); p.LineTo(new Vector2(x, y + 5)); p.LineTo(new Vector2(x - 5, y)); p.ClosePath(); p.Fill();
@@ -673,21 +697,26 @@ namespace CombatEditor.Authoring
         }
         bool Hit(Vector2 point, float start, float end, int row) => VisibleRow(row) >= 0 && point.x >= Left && point.x <= Left + Width + 5 &&
             end >= viewStart && start <= viewStart + VisibleDuration && point.y >= RowY(row) && point.y < RowY(row) + Row && point.x >= X(start) - 5 && point.x <= X(end) + 5;
-        bool HitAudio(Vector2 point, CombatAudioCue cue)
+        bool HitPointLabel(Vector2 point, int row, string identity)
         {
-            if (Hit(point, cue.start, cue.start, AudioRow)) return true;
-            if (VisibleRow(AudioRow) < 0 || point.x < Left || point.y < RowY(AudioRow) || point.y >= RowY(AudioRow) + Row) return false;
-            var atTime = Audios.FindAll(item => item.start.Equals(cue.start));
-            Label label = null;
-            foreach (var item in atTime) { label = canvas.Q<Label>("时间轴片段-音效-" + item.id); if (label != null) break; }
+            if (VisibleRow(row) < 0 || point.x < Left || point.y < RowY(row) || point.y >= RowY(row) + Row) return false;
+            var label = canvas.Q<Label>("时间轴片段-" + identity);
             if (label == null) return false;
             float width = Mathf.Min(label.style.width.value.value, label.MeasureTextSize(label.text, 0, MeasureMode.Undefined, 0, MeasureMode.Undefined).x);
             return point.x >= label.style.left.value.value && point.x <= label.style.left.value.value + width;
         }
+        bool HitActivation(Vector2 point) => HasActivation && (Hit(point, 0, 0, ActivationRow) || HitPointLabel(point, ActivationRow, "启动配置"));
+        bool HitAudio(Vector2 point, CombatAudioCue cue)
+        {
+            if (Hit(point, cue.start, cue.start, AudioRow)) return true;
+            if (VisibleRow(AudioRow) < 0 || point.x < Left || point.y < RowY(AudioRow) || point.y >= RowY(AudioRow) + Row) return false;
+            return Audios.Exists(item => item.start.Equals(cue.start) && HitPointLabel(point, AudioRow, "音效-" + item.id));
+        }
         string TooltipAt(Vector2 point)
         {
             if (action == null) return "";
-            if(HasActivation && Hit(point, 0, action.duration, ActivationRow)) return ActivationLabel()+"\n点击编辑启动消耗、冷却与条件；固定在启动事件，不随动画裁剪移动。";
+            if (HitActivation(point)) return ActivationLabel() + "\n点击编辑动作启动规则。";
+            if (TryGetBuffBranchAt(point, out var branch)) return BuffBranchDescription(branch);
             if (Hit(point, 0, action.duration, 0)) return "动画片段：" + (action.clip ? action.clip.name : "未指定动画") + "\n拖动两端裁剪动画；点击打开配置。";
             if (action.windows != null) foreach (var window in action.windows)
                 if (window != null && Hit(point, window.start, window.end, WindowRow(window.kind)))
@@ -715,15 +744,13 @@ namespace CombatEditor.Authoring
                 var buff = buffs[i]; bool isPoint = BuffIsPoint(buff);
                 if (!Hit(point, buff.start, isPoint ? buff.start : buff.end, FirstBuffRow + i)) continue;
                 var effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(buff.effectId) : null;
-                bool onHit = buff.mode == CombatBuffCueMode.HitRange;
                 string duration = buff.duration > 0 ? "持续 " + buff.duration.ToString("0.###") + " 秒。" : "时长沿用 Buff 定义。";
                 return "Buff：" + buff.displayName + "\n" + (effect?.displayName ?? "尚未选择 Buff 定义") +
-                    (buff.target == CombatEffectTarget.Self ? " · 自身" : onHit ? " · 本次命中敌人" : " · 当前目标") + "\n" +
+                    (buff.target == CombatEffectTarget.Self ? " · 自身" : " · 当前目标") + "\n" +
                     (buff.mode == CombatBuffCueMode.ActionStart ? "动作成功启动时施加；" + duration + "\n固定在启动事件执行，即使衔接从动作中途开始。" :
-                    isPoint ? "在 " + TimeDescription(buff.start) + "施加；" + duration + "\n拖动菱形调整施加时刻。" : onHit ?
-                    RangeDescription(buff.start, buff.end) + "内普通命中成功时施加；" + duration + "\n" +
-                    (buff.hitFrequency == CombatBuffHitFrequency.OncePerTarget ? "本动作对每个敌人最多施加一次。" : "每次有效命中分别施加。") + "\n离开范围不会移除已施加的 Buff；拖动两端调整触发范围。" :
-                    RangeDescription(buff.start, buff.end) + "持有；离开区间或动作结束时移除。\n拖动两端调整区间，拖动条身移动整段。");
+                    isPoint ? "在 " + TimeDescription(buff.start) + "施加；" + duration + "\n拖动菱形调整施加时刻。" :
+                    RangeDescription(buff.start, buff.end) + "内新按下 " + (buff.InputPressKey ?? "（待配置按键）") +
+                    (buff.clearOnTrigger ? " 时清空该 Buff。" : " 且满足施加条件时施加一次，时长沿用 Buff 定义。"));
             }
             if (action.syncMarkers != null) foreach (var marker in action.syncMarkers)
                 if (marker != null && Hit(point, marker.time, marker.time, SyncRow)) return marker.displayName + " · " + TimeDescription(marker.time) + "\n" + marker.aliases;
@@ -760,12 +787,25 @@ namespace CombatEditor.Authoring
             if (HasResume && Hit(point, action.comboResumeStart, action.comboResumeEnd, ResumeRow)) return "此窗口允许当前动作被恢复攻击打断；是否保留连招段数由记忆策略决定。";
             return "空白处拖动预览；右键添加 Buff、动作跳转、打断窗口或其他时间窗口。";
         }
-        void SelectAt(Vector2 point, bool pickCameraKeyframe = true)
+        void SelectAt(Vector2 point, bool pickCameraKeyframe = true, bool preferSelectedWindow = false)
         {
+            buffBranchId = null;
             var previousKind = track; string previousId = trackId;
             track = CombatTimelineItem.Action; trackId = null; cameraKeyframeId = null; originalStart = originalEnd = 0;
             if (Hit(point, 0, action.duration, 0)) { track = CombatTimelineItem.Animation; originalStart = 0; originalEnd = action.duration; }
-            if(HasActivation && Hit(point, 0, action.duration, ActivationRow)) track=CombatTimelineItem.Activation;
+            if (HitActivation(point)) track = CombatTimelineItem.Activation;
+            if (TryGetBuffBranchAt(point, out var branch))
+            {
+                track = branch.Kind; trackId = branch.ParentId; buffBranchId = branch.Branch.id;
+                originalStart = branch.Start; originalEnd = branch.End;
+                multiSelection.Clear();
+            }
+            if (track == CombatTimelineItem.Action && preferSelectedWindow && previousKind == CombatTimelineItem.Window && previousId != null)
+            {
+                var window = action.windows?.Find(item => item?.id == previousId);
+                if (window != null && Hit(point, window.start, window.end, WindowRow(window.kind)))
+                { track = CombatTimelineItem.Window; trackId = window.id; originalStart = window.start; originalEnd = window.end; }
+            }
             for (int i = (action.windows?.Count ?? 0) - 1; i >= 0 && track == CombatTimelineItem.Action; i--)
             {
                 var window = action.windows[i]; if (window == null || !Hit(point, window.start, window.end, WindowRow(window.kind))) continue;
@@ -861,7 +901,7 @@ namespace CombatEditor.Authoring
             if (UpdateMarquee(evt)) return;
             if (!dragging) { canvas.tooltip = TooltipAt(evt.localPosition); return; }
             if (!dragging || !set || action == null || !canvas.HasPointerCapture(evt.pointerId)) return;
-            if (SelectedTransitionIsInherited || SelectedBuffIsStart || track == CombatTimelineItem.Activation) { evt.StopPropagation(); return; }
+            if (SelectedBuffBranch != null || SelectedTransitionIsInherited || SelectedBuffIsStart || track == CombatTimelineItem.Activation) { evt.StopPropagation(); return; }
             if (track == CombatTimelineItem.Action) { Scrubbed?.Invoke(Time(evt.localPosition.x)); return; }
             if (track == CombatTimelineItem.Animation && dragMode == 0) return;
             float delta = Snap((evt.localPosition.x - downX) / Width * axisDuration / viewZoom);
@@ -881,7 +921,6 @@ namespace CombatEditor.Authoring
             if (batchDragging)
             {
                 delta = ClampBatchDelta(batchOriginal, delta);
-                if (!CanMoveEntryRanges(batchOriginal, delta, action.duration)) { evt.StopPropagation(); return; }
                 foreach (var item in batchOriginal) SetEntryRange(action, item, item.Range + Vector2.one * delta);
             }
             else if (dragMode == 3 && SelectedPreInput != null)
@@ -902,7 +941,7 @@ namespace CombatEditor.Authoring
                 if (dragMode == 1) start = Mathf.Clamp(Snap(start + delta), 0, Mathf.Max(0, end - RangeFrame));
                 else if (dragMode == 2) end = Mathf.Clamp(Snap(end + delta), start + RangeFrame, action.duration);
                 else { float length = end - start; start = Mathf.Clamp(Snap(start + delta), 0, Mathf.Max(0, action.duration - length)); end = start + length; }
-                ApplyRange(start, end, dragMode == 0);
+                ApplyRange(start, end);
             }
             NotifyChanged(); evt.StopPropagation();
         }
@@ -921,19 +960,11 @@ namespace CombatEditor.Authoring
             undoStarted = false; undoGroup = -1; UpdateLabels(); canvas.MarkDirtyRepaint();
             batchDragging = false; batchOriginal.Clear();
         }
-        void ApplyRange(float start, float end, bool moveWindow = false)
+        void ApplyRange(float start, float end)
         {
             if (track == CombatTimelineItem.Window && SelectedWindow != null)
             {
                 var window = SelectedWindow;
-                int index = action.windows.IndexOf(window);
-                if (moveWindow && index >= 0 && index < originalHitRuleRanges.Count)
-                {
-                    if (!CanShiftWindowTriggerRanges(window, originalHitRuleRanges[index], start - originalStart, action.duration))
-                    { BatchFailure("命中规则的旧触发范围会移出动作：请先调整该范围，或在命中配置中改为沿用窗口范围。"); return; }
-                    ClearBatchFailure();
-                    ShiftWindowTriggerRanges(window, originalHitRuleRanges[index], start - originalStart, action.duration);
-                }
                 window.start = start; window.end = end;
             }
             if (track == CombatTimelineItem.Transition && SelectedTransition != null && !SelectedTransitionIsInherited) { SelectedTransition.start = start; SelectedTransition.end = end; }
@@ -956,9 +987,6 @@ namespace CombatEditor.Authoring
             if (action.audioCues != null) foreach (var cue in action.audioCues) originalAudioTimes.Add(cue?.start ?? 0);
             if (action.effectCues != null) foreach (var cue in action.effectCues) originalEffects.Add(cue == null ? Vector2.zero : new Vector2(cue.start, cue.end));
             SnapshotCameraShots();
-            originalHitRuleRanges.Clear();
-            foreach(var window in action.windows??new List<CombatWindow>())
-                originalHitRuleRanges.Add(window?.effectRules?.ConvertAll(rule=>rule==null?Vector2.zero:new Vector2(rule.triggerStart,rule.triggerEnd))??new List<Vector2>());
             originalSustain = action.sustain == null ? Vector2.zero : new Vector2(action.sustain.start, action.sustain.end);
             originalTracking = action.tracking == null ? Vector2.zero : new Vector2(action.tracking.start, action.tracking.end);
             originalResume = new Vector2(action.comboResumeStart, action.comboResumeEnd); originalRecord = action.comboRecordTime;
@@ -971,13 +999,6 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < (action.windows?.Count ?? 0) && i < windows.Count; i++)
             {
                 if (action.windows[i] == null) continue; Vector2 range = ClampRange(windows[i]); action.windows[i].start = range.x; action.windows[i].end = range.y;
-                if(i>=originalHitRuleRanges.Count)continue;
-                var rules=action.windows[i].effectRules;
-                for(int j=0;j<(rules?.Count??0)&&j<originalHitRuleRanges[i].Count;j++)
-                {
-                    var rule=rules[j];if(rule?.useTriggerRange!=true)continue;
-                    var triggerRange=ClampRange(originalHitRuleRanges[i][j]);rule.triggerStart=triggerRange.x;rule.triggerEnd=triggerRange.y;
-                }
             }
             for (int i = 0; i < (action.transitions?.Count ?? 0) && i < transitions.Count; i++)
             { if (action.transitions[i] == null) continue; Vector2 range = ClampRange(transitions[i]); action.transitions[i].start = range.x; action.transitions[i].end = range.y; }
@@ -1012,7 +1033,7 @@ namespace CombatEditor.Authoring
         }
         public void EditSelectionRange(float start, float end, bool editingStart)
         {
-            if (SelectedTransitionIsInherited || SelectedBuffIsStart || track == CombatTimelineItem.Activation) { SelectionChanged?.Invoke(); return; }
+            if (SelectedBuffBranch != null || SelectedTransitionIsInherited || SelectedBuffIsStart || track == CombatTimelineItem.Activation) { SelectionChanged?.Invoke(); return; }
             if (!set || action == null || track == CombatTimelineItem.Action || float.IsNaN(start) || float.IsNaN(end) || float.IsInfinity(start) || float.IsInfinity(end)) { SelectionChanged?.Invoke(); return; }
             if (SelectedCameraKeyframe != null) { EditCameraKeyframeTime(start); return; }
             EndDrag(); BeginUndo();
@@ -1044,23 +1065,60 @@ namespace CombatEditor.Authoring
         {
             if (!set || action == null) return;
             EndDrag();
+            int clickedRow = RowAt(point.y);
+            float clickedRowY = RowY(clickedRow);
             var selectedBeforeMenu = new HashSet<string>(multiSelection);
             preserveWorkspaceSelection = true;
-            try { SelectAt(point); } finally { preserveWorkspaceSelection = false; }
-            if (track != CombatTimelineItem.Action && (SelectedCameraKeyframe != null || !selectedBeforeMenu.Contains(track + ":" + trackId)))
+            try { SelectAt(point, preferSelectedWindow: true); } finally { preserveWorkspaceSelection = false; }
+            if (track == CombatTimelineItem.Action || SelectedBuffBranch != null || SelectedCameraKeyframe != null || !selectedBeforeMenu.Contains(track + ":" + trackId))
             { multiSelection.Clear(); SyncPrimarySelection(); }
+            // Selecting a parent can move the clicked lane as another parent's branches collapse.
+            if (clickedRow >= 0) point.y += RowY(clickedRow) - clickedRowY;
             var owner = set; string actionId = action.id;
             bool CurrentAction() => set == owner && action?.id == actionId;
             var kind = track; string id = trackId;
+            if (SelectedBuffBranch is CombatBuffBranch branch)
+            {
+                string branchId = branch.id;
+                menu.AppendAction("编辑 Buff 分支", _ => { if (CurrentAction()) SelectBuffBranch(kind, id, branchId); });
+                menu.AppendAction("删除 Buff 分支", _ => { if (CurrentAction() && SelectBuffBranch(kind, id, branchId)) DeleteSelection(); });
+                return;
+            }
             if (SelectedCameraKeyframe is CombatCameraKeyframe keyframe)
             {
                 AddSelectedCameraKeyframeMenu(menu, CurrentAction, id, keyframe.id);
-                menu.AppendSeparator();
+                return;
             }
-            else if (kind != CombatTimelineItem.Action && SelectionCount <= 1)
+            if (kind != CombatTimelineItem.Action && SelectionCount > 1)
             {
-                menu.AppendAction("编辑所选" + (kind == CombatTimelineItem.Activation ? "启动配置" : kind == CombatTimelineItem.Animation ? "动画" : kind == CombatTimelineItem.Window ? "窗口" : kind == CombatTimelineItem.Buff ? " Buff" : kind == CombatTimelineItem.Audio ? "音效" : kind == CombatTimelineItem.Effect ? "特效" : kind == CombatTimelineItem.CameraShot ? "演出镜头" : kind == CombatTimelineItem.InterruptWindow ? "打断窗口" : kind == CombatTimelineItem.SyncMarker ? "同步标记" : kind == CombatTimelineItem.Tracking ? "攻击追踪" : kind == CombatTimelineItem.Sustain ? "持续维持段" : kind == CombatTimelineItem.ComboRecordPoint ? "连招记录点" : kind == CombatTimelineItem.ComboResumeWindow ? "连招恢复窗口" : "跳转"), _ =>
+                menu.AppendAction("复制所选", _ => { if (CurrentAction()) CopySelectedItems(); });
+                menu.AppendAction("删除所选", _ => { if (CurrentAction()) DeleteWorkspaceSelection(); });
+                AddOverlappingSelectionMenu(menu, point, CurrentAction);
+                return;
+            }
+            if (kind != CombatTimelineItem.Action)
+            {
+                menu.AppendAction("编辑所选" + (kind == CombatTimelineItem.Activation ? ActivationTitle : kind == CombatTimelineItem.Animation ? "动画" : kind == CombatTimelineItem.Window ? "窗口" : kind == CombatTimelineItem.Buff ? " Buff" : kind == CombatTimelineItem.Audio ? "音效" : kind == CombatTimelineItem.Effect ? "特效" : kind == CombatTimelineItem.CameraShot ? "演出镜头" : kind == CombatTimelineItem.InterruptWindow ? "打断窗口" : kind == CombatTimelineItem.SyncMarker ? "同步标记" : kind == CombatTimelineItem.Tracking ? "攻击追踪" : kind == CombatTimelineItem.Sustain ? "持续维持段" : kind == CombatTimelineItem.ComboRecordPoint ? "连招记录点" : kind == CombatTimelineItem.ComboResumeWindow ? "连招恢复窗口" : "跳转"), _ =>
                 { if (CurrentAction()) { track = kind; trackId = id; cameraKeyframeId = null; SelectionChanged?.Invoke(); canvas.MarkDirtyRepaint(); } });
+                if (kind == CombatTimelineItem.Window && SelectedWindow?.kind == CombatWindowKind.Hit)
+                {
+                    var window = SelectedWindow;
+                    AddBuffBranchMenu(menu, () => CurrentAction() && SelectWindow(id), window.buffBranches,
+                        () => window.buffBranches ??= new List<CombatHitBuffBranch>(),
+                        () => new CombatHitBuffBranch
+                        {
+                            radius = window.radius, height = window.detection?.height ?? 1.2f,
+                            size = window.detection?.size ?? Vector3.one, damage = window.damage, feedback = window.feedback
+                        });
+                }
+                else if (kind == CombatTimelineItem.Audio && SelectedAudio is CombatAudioCue audio)
+                    AddBuffBranchMenu(menu, () => CurrentAction() && SelectAudio(id), audio.buffBranches,
+                        () => audio.buffBranches ??= new List<CombatAudioBuffBranch>(),
+                        () => new CombatAudioBuffBranch { clip = audio.clip, volume = audio.volume });
+                else if (kind == CombatTimelineItem.Effect && SelectedEffect is CombatEffectCue effect)
+                    AddBuffBranchMenu(menu, () => CurrentAction() && SelectEffect(id), effect.buffBranches,
+                        () => effect.buffBranches ??= new List<CombatEffectBuffBranch>(),
+                        () => new CombatEffectBuffBranch { prefab = effect.prefab });
                 if (kind == CombatTimelineItem.Transition && SelectedTransitionIsInherited)
                 {
                     menu.AppendAction("转为本动作独立窗口", _ => { if (CurrentAction()) { track = kind; trackId = id; OverrideSelectedSharedTransition(); } });
@@ -1073,31 +1131,33 @@ namespace CombatEditor.Authoring
                     if (kind == CombatTimelineItem.Transition && SelectedTransitionOverridesShared)
                         menu.AppendAction("恢复组内共享窗口", _ => { if (CurrentAction()) { track = kind; trackId = id; RestoreSelectedSharedTransition(); } });
                 }
+                if (kind == CombatTimelineItem.Activation && action.skill?.enabled == true)
+                    menu.AppendAction("删除启动配置", _ => { if (CurrentAction()) RemoveActivation(); });
                 if (kind == CombatTimelineItem.Tracking || kind == CombatTimelineItem.Sustain || kind == CombatTimelineItem.ComboRecordPoint || kind == CombatTimelineItem.ComboResumeWindow)
                     menu.AppendAction("删除所选", _ => { if (CurrentAction()) { track = kind; trackId = id; DeleteSelection(); } });
                 if (kind == CombatTimelineItem.CameraShot) AddCameraKeyframeMenu(menu, point, CurrentAction, id);
-                menu.AppendSeparator();
+                AddOverlappingSelectionMenu(menu, point, CurrentAction);
+                return;
             }
-            AddOverlappingSelectionMenu(menu, point, CurrentAction);
             float time = point.x < Left ? cursor : Time(point.x);
             menu.AppendAction("添加动作跳转", _ => { if (CurrentAction()) AddTransition(time); });
-            menu.AppendAction(HasActivation?"编辑动作启动配置":"添加动作启动配置", _ => { if(CurrentAction()) AddActivation(); });
+            if (action.skill?.enabled != true) menu.AppendAction("添加动作启动配置", _ => { if (CurrentAction()) AddActivation(); });
             menu.AppendAction("添加同步标记", _ => { if (CurrentAction()) AddSyncMarker(time); });
             if (!HasSustain) menu.AppendAction("添加持续维持段", _ => { if (CurrentAction()) AddSustain(time); });
             if (!HasRecord && !string.IsNullOrEmpty(action.comboGroupId)) menu.AppendAction("添加连招记录点", _ => { if (CurrentAction()) Mutate("添加连招记录点", () => { action.comboRecordMode = CombatComboRecordMode.TimelinePoint; action.comboRecordTime = Snap(time); track = CombatTimelineItem.ComboRecordPoint; }); });
             for (int i = 0; i < CombatText.WindowNames.Length; i++)
             {
-                var windowKind = (CombatWindowKind)i;
-                if (windowKind == CombatWindowKind.Invulnerable || windowKind == CombatWindowKind.Hit) continue;
+                var windowKind = CombatText.WindowKinds[i];
+                if (windowKind == CombatWindowKind.Hit) continue;
                 menu.AppendAction("添加窗口/" + CombatText.WindowNames[i], _ => { if (CurrentAction()) AddWindow(windowKind, time); });
             }
             menu.AppendAction("添加窗口/打断", _ => { if (CurrentAction()) AddInterruptWindow(time); });
             if (!HasTracking) menu.AppendAction("添加窗口/攻击追踪", _ => { if (CurrentAction()) AddTracking(time); });
             menu.AppendAction("添加窗口/演出镜头", _ => { if (CurrentAction()) AddCameraShot(time); });
             menu.AppendAction("添加窗口/Buff/时间点施加", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.PointTimed, time); });
-            menu.AppendAction("添加窗口/Buff/区间持有", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.HeldRange, time); });
+            menu.AppendAction("添加窗口/Buff/区间触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ConditionRange, time); });
             menu.AppendAction("添加窗口/Buff/动作启动时施加", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ActionStart, time); });
-            if (!HasResume) menu.AppendAction("添加窗口/连招恢复", _ => { if (CurrentAction()) Mutate("添加连招恢复窗口", () => { var range = NewRange(time); action.comboResumePolicy = CombatComboResumePolicy.Window; action.allowComboResume = true; action.comboResumeStart = range.x; action.comboResumeEnd = range.y; track = CombatTimelineItem.ComboResumeWindow; }); });
+            if (!HasResume) menu.AppendAction("添加窗口/连招恢复", _ => { if (CurrentAction()) Mutate("添加连招恢复窗口", () => { var range = NewRange(time); action.comboResumePolicy = CombatComboResumePolicy.Window; action.comboResumeStart = range.x; action.comboResumeEnd = range.y; track = CombatTimelineItem.ComboResumeWindow; }); });
             menu.AppendSeparator();
             menu.AppendAction("返回动作概要", _ => { if (CurrentAction()) ClearSelection(); });
         }
@@ -1199,9 +1259,9 @@ namespace CombatEditor.Authoring
         void AddWindow(CombatWindowKind kind, float time)
         {
             Vector2 range = NewRange(time);
-            Mutate("添加" + CombatText.WindowNames[(int)kind] + "窗口", () =>
+            Mutate("添加" + CombatText.WindowName(kind) + "窗口", () =>
             {
-                var item = new CombatWindow { kind = kind, displayName = CombatText.WindowNames[(int)kind] + "窗口", start = range.x, end = range.y };
+                var item = new CombatWindow { kind = kind, displayName = CombatText.WindowName(kind) + "窗口", start = range.x, end = range.y };
                 action.windows = action.windows ?? new List<CombatWindow>(); action.windows.Add(item); track = CombatTimelineItem.Window; trackId = item.id;
             });
         }
@@ -1245,26 +1305,172 @@ namespace CombatEditor.Authoring
                 track = CombatTimelineItem.Effect; trackId = item.id;
             });
         }
+        static bool CanCreateBuff(CombatBuffCueMode mode) =>
+            mode == CombatBuffCueMode.PointTimed || mode == CombatBuffCueMode.ConditionRange || mode == CombatBuffCueMode.ActionStart;
         void AddBuff(CombatBuffCueMode mode, float time)
         {
-            if(mode==CombatBuffCueMode.HitRange)return;
-            Vector2 range = mode == CombatBuffCueMode.ActionStart ? Vector2.zero : mode == CombatBuffCueMode.HitRange ? new Vector2(0, action.duration) :
-                mode == CombatBuffCueMode.HeldRange ? NewRange(time) : Vector2.one * Mathf.Clamp(Snap(time), 0, action.duration);
-            Mutate(mode == CombatBuffCueMode.PointTimed ? "添加时间点 Buff" : mode == CombatBuffCueMode.HitRange ? "添加命中 Buff" : mode == CombatBuffCueMode.ActionStart ? "添加启动 Buff" : "添加区间 Buff", () =>
+            if (!CanCreateBuff(mode)) return;
+            Vector2 range = mode == CombatBuffCueMode.ActionStart ? Vector2.zero :
+                mode == CombatBuffCueMode.ConditionRange ? NewRange(time) : Vector2.one * Mathf.Clamp(Snap(time), 0, action.duration);
+            Mutate("添加 Buff", () =>
             {
-                var item = new CombatBuffCue { displayName = mode == CombatBuffCueMode.PointTimed ? "新时间点 Buff" : mode == CombatBuffCueMode.HitRange ? "新命中 Buff" : mode == CombatBuffCueMode.ActionStart ? "新启动 Buff" : "新区间 Buff",
-                    mode = mode, start = range.x, end = range.y, duration = 0,
-                    target = mode == CombatBuffCueMode.HitRange ? CombatEffectTarget.Target : CombatEffectTarget.Self };
+                var item = new CombatBuffCue
+                {
+                    displayName = mode == CombatBuffCueMode.PointTimed ? "新时间点 Buff" : mode == CombatBuffCueMode.ActionStart ? "新启动 Buff" : "新区间 Buff",
+                    mode = mode, start = range.x, end = range.y, target = CombatEffectTarget.Self
+                };
+                if (mode == CombatBuffCueMode.ConditionRange)
+                {
+                    var bindings = set.inputProfile?.bindings;
+                    string key = bindings?.Find(binding => binding?.key == "attack")?.key ??
+                        bindings?.Find(binding => !string.IsNullOrWhiteSpace(binding?.key))?.key ?? "attack";
+                    item.conditions.Add(new CombatCondition { kind = CombatConditionKind.InputPress, key = key });
+                }
                 action.buffCues = action.buffCues ?? new List<CombatBuffCue>(); action.buffCues.Add(item);
                 track = CombatTimelineItem.Buff; trackId = item.id;
             });
         }
+        readonly struct BuffBranchEntry
+        {
+            public readonly CombatTimelineItem Kind;
+            public readonly string ParentId, ParentName;
+            public readonly float Start, End;
+            public readonly CombatBuffBranch Branch;
+
+            public BuffBranchEntry(CombatTimelineItem kind, string parentId, string parentName, float start, float end, CombatBuffBranch branch)
+            {
+                Kind = kind; ParentId = parentId; ParentName = parentName;
+                Start = start; End = end; Branch = branch;
+            }
+        }
+        IReadOnlyList<CombatBuffBranch> BuffBranchesFor(CombatTimelineItem kind, string parentId) => kind switch
+        {
+            CombatTimelineItem.Window => action?.windows?.Find(item => item?.kind == CombatWindowKind.Hit && item.id == parentId)?.buffBranches,
+            CombatTimelineItem.Audio => action?.audioCues?.Find(item => item != null && item.id == parentId)?.buffBranches,
+            CombatTimelineItem.Effect => action?.effectCues?.Find(item => item != null && item.id == parentId)?.buffBranches,
+            _ => null
+        };
+        CombatBuffBranch FindBuffBranch(CombatTimelineItem kind, string parentId, string branchId)
+        {
+            if (branchId == null || BuffBranchesFor(kind, parentId) is not IReadOnlyList<CombatBuffBranch> branches) return null;
+            foreach (var branch in branches)
+                if (branch?.id == branchId) return branch;
+            return null;
+        }
+        int BuffBranchParentRow => track switch
+        {
+            CombatTimelineItem.Window => WindowRow(CombatWindowKind.Hit),
+            CombatTimelineItem.Audio => AudioRow,
+            CombatTimelineItem.Effect => EffectRow(trackId),
+            _ => -1
+        };
+        void CollectBuffBranchEntries()
+        {
+            buffBranchEntries.Clear();
+            if (marqueeActive || BuffBranchesFor(track, trackId) is not IReadOnlyList<CombatBuffBranch> branches || branches.Count == 0) return;
+            var range = SelectedRange;
+            string parentName = track switch
+            {
+                CombatTimelineItem.Window => CueName(SelectedWindow.displayName, "命中窗口"),
+                CombatTimelineItem.Audio => CueName(SelectedAudio.name, "音效"),
+                _ => CueName(SelectedEffect.name, "特效")
+            };
+            foreach (var branch in branches)
+                if (branch != null) buffBranchEntries.Add(new BuffBranchEntry(track, trackId, parentName, range.x, range.y, branch));
+        }
+        bool IsSelectedBranch(BuffBranchEntry entry) => track == entry.Kind && trackId == entry.ParentId && buffBranchId == entry.Branch.id;
+        string BuffBranchDescription(BuffBranchEntry entry) => CueName(entry.Branch.displayName, "Buff 分支") + "\n" +
+            "原条目  " + entry.ParentName + "\n继承时间  " + (entry.Kind == CombatTimelineItem.Audio ?
+                TimeDescription(entry.Start) : RangeDescription(entry.Start, entry.End));
+        static string BuffBranchLabelKey(int row) => "Buff分支-" + row;
+        void LabelBuffBranches()
+        {
+            for (int i = 0, firstRow = BaseRowCount; i < buffBranchEntries.Count; i++)
+            {
+                int row = firstRow + i;
+                var entry = buffBranchEntries[i];
+                string identity = BuffBranchLabelKey(row);
+                AddRowLabel("Buff 分支", row, identity, indent: 12);
+                string label = CueName(entry.Branch.displayName, "Buff 分支") + " · " + entry.ParentName;
+                if (entry.Kind == CombatTimelineItem.Audio) AddPointLabel(label, entry.Start, row, description: BuffBranchDescription(entry), identity: identity);
+                else AddBarLabel(label, entry.Start, entry.End, row, BuffBranchDescription(entry), identity);
+            }
+        }
+        void DrawBuffBranches(Painter2D painter)
+        {
+            var color = new Color(.51f, .35f, .66f);
+            for (int i = 0, firstRow = BaseRowCount; i < buffBranchEntries.Count; i++)
+            {
+                var entry = buffBranchEntries[i]; int row = firstRow + i;
+                if (entry.Kind == CombatTimelineItem.Audio) Marker(painter, entry.Start, IsSelectedBranch(entry), row, color);
+                else Bar(painter, entry.Start, entry.End, row, color, IsSelectedBranch(entry));
+            }
+        }
+        bool TryGetBuffBranchAt(Vector2 point, out BuffBranchEntry entry)
+        {
+            int row = RowAt(point.y);
+            int index = row - BaseRowCount;
+            if (index >= 0 && index < buffBranchEntries.Count)
+            {
+                entry = buffBranchEntries[index];
+                return Hit(point, entry.Start, entry.End, row) ||
+                    entry.Kind == CombatTimelineItem.Audio && HitPointLabel(point, row, BuffBranchLabelKey(row));
+            }
+            entry = default;
+            return false;
+        }
+        bool SelectBuffBranch(CombatTimelineItem kind, string parentId, string branchId)
+        {
+            if (FindBuffBranch(kind, parentId, branchId) == null) return false;
+            EndDrag(); ResetWorkspaceSelection();
+            track = kind; trackId = parentId; buffBranchId = branchId;
+            RevealSelection(); canvas.MarkDirtyRepaint(); SelectionChanged?.Invoke();
+            return true;
+        }
+        void AddBuffBranchMenu<T>(DropdownMenu menu, Func<bool> select, List<T> branches, Func<List<T>> getOrCreate, Func<T> create) where T : CombatBuffBranch
+        {
+            menu.AppendAction("创建 Buff 分支", _ =>
+            {
+                if (!select()) return;
+                Mutate("创建 Buff 分支", () =>
+                {
+                    var item = create();
+                    getOrCreate().Add(item);
+                    multiSelection.Clear();
+                    buffBranchId = item.id;
+                });
+            });
+            if (branches == null) return;
+            for (int index = 0; index < branches.Count; index++)
+            {
+                var branch = branches[index];
+                if (branch == null) continue;
+                string branchId = branch.id;
+                string label = (index + 1) + " · " + branch.displayName?.Replace("/", "／");
+                menu.AppendAction("编辑 Buff 分支/" + label, _ =>
+                {
+                    if (!select()) return;
+                    SelectBuffBranch(track, trackId, branchId);
+                });
+                menu.AppendAction("删除 Buff 分支/" + label, _ =>
+                {
+                    if (!select()) return;
+                    if (SelectBuffBranch(track, trackId, branchId)) DeleteSelection();
+                });
+            }
+        }
+
         void AddSyncMarker(float time)
         {
             float value = Mathf.Clamp(Snap(time), 0, action.duration);
             Mutate("添加同步标记", () =>
             {
-                var marker = new CombatSyncMarker { displayName = "新同步标记", aliases = "sync marker", time = value };
+                var marker = new CombatSyncMarker
+                {
+                    displayName = "新同步标记",
+                    aliases = "sync marker",
+                    time = value
+                };
                 if (action.syncMarkers == null) action.syncMarkers = new List<CombatSyncMarker>();
                 action.syncMarkers.Add(marker); track = CombatTimelineItem.SyncMarker; trackId = marker.id;
             });
@@ -1290,9 +1496,10 @@ namespace CombatEditor.Authoring
         }
         void DuplicateSelection()
         {
+            if (SelectedBuffBranch != null) return;
             if (track == CombatTimelineItem.Window && SelectedWindow != null)
             {
-                var copy = CopyWindow(SelectedWindow, Guid.NewGuid().ToString("N"), new Dictionary<string, string>());
+                var copy = CopyWindow(SelectedWindow, Guid.NewGuid().ToString("N"));
                 copy.displayName += " 副本";
                 Mutate("复制窗口", () => { action.windows.Add(copy); trackId = copy.id; });
             }
@@ -1332,7 +1539,22 @@ namespace CombatEditor.Authoring
         void DeleteSelection()
         {
             if (!set || action == null) return;
+            if (SelectedBuffBranch is CombatBuffBranch branch)
+            {
+                Mutate("删除 Buff 分支", () =>
+                {
+                    switch (track)
+                    {
+                        case CombatTimelineItem.Window: SelectedWindow.buffBranches.RemoveAll(item => item?.id == branch.id); break;
+                        case CombatTimelineItem.Audio: SelectedAudio.buffBranches.RemoveAll(item => item?.id == branch.id); break;
+                        case CombatTimelineItem.Effect: SelectedEffect.buffBranches.RemoveAll(item => item?.id == branch.id); break;
+                    }
+                    buffBranchId = null;
+                });
+                return;
+            }
             if (DeleteSelectedCameraKeyframe()) return;
+            if (track == CombatTimelineItem.Activation) { RemoveActivation(); return; }
             if (SelectedTransitionIsInherited) { DisableSelectedSharedTransition(); return; }
             if (track == CombatTimelineItem.Window && SelectedWindow != null)
                 Mutate("删除窗口", () => { action.windows.Remove(SelectedWindow); track = CombatTimelineItem.Action; trackId = null; });
@@ -1357,7 +1579,7 @@ namespace CombatEditor.Authoring
             else if (track == CombatTimelineItem.ComboRecordPoint && HasRecord)
                 Mutate("删除连招记录点", () => { action.comboRecordMode = CombatComboRecordMode.Started; track = CombatTimelineItem.Action; trackId = null; });
             else if (track == CombatTimelineItem.ComboResumeWindow && HasResume)
-                Mutate("删除连招恢复窗口", () => { action.comboResumePolicy = CombatComboResumePolicy.Disabled; action.allowComboResume = false; track = CombatTimelineItem.Action; trackId = null; });
+                Mutate("删除连招恢复窗口", () => { action.comboResumePolicy = CombatComboResumePolicy.Disabled; track = CombatTimelineItem.Action; trackId = null; });
         }
     }
 }

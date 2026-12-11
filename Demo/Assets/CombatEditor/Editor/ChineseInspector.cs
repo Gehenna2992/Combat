@@ -28,20 +28,20 @@ namespace CombatEditor.Authoring
         {
             ["schemaVersion"]="数据版本", ["displayName"]="中文名称", ["aliases"]="英文标识／搜索别名", ["authoringFps"]="制作帧率",
             ["comboGroups"]="连招记忆组", ["comboGroupId"]="所属连招组", ["comboStage"]="连招段数", ["comboRecordMode"]="记忆记录方式",
-            ["comboRecordTime"]="记录时间点（动画秒）", ["comboMemoryPolicy"]="中断其他连招时的记忆", ["allowComboResume"]="允许攻击恢复连招",
+            ["comboRecordTime"]="记录时间点（动画秒）", ["comboMemoryPolicy"]="中断其他连招时的记忆",
             ["comboResumeStart"]="恢复窗口开始（动画秒）", ["comboResumeEnd"]="恢复窗口结束（动画秒）", ["memorySeconds"]="记忆保留（秒）",
             ["resetOnModuleChange"]="切换模组清空记忆", ["resumeInput"]="恢复输入", ["sustain"]="持续动作", ["enabled"]="启用持续维持",
             ["inputKey"]="维持输入", ["mode"]="维持方式", ["playback"]="维持动画", ["initialSeconds"]="首次续时（秒）",
             ["extensionSeconds"]="每次连点续时（秒）", ["maximumSeconds"]="最大维持（秒）", ["resourcePerSecond"]="每秒资源消耗",
             ["releaseActionId"]="松键／续时结束动作", ["exhaustedActionId"]="资源耗尽动作", ["maximumActionId"]="达到时限动作",
             ["exitBlendSeconds"]="退出混合（秒）", ["chargeLevels"]="蓄力释放等级", ["minimumSeconds"]="最低维持（秒）", ["actionId"]="释放动作",
-            ["entryActionId"]="入口动作标识", ["reactionActionId"]="后备受击动作", ["reactionProfile"]="角色受击响应", ["actions"]="动作列表", ["id"]="稳定标识",
+            ["entryActionId"]="入口动作标识", ["reactionProfile"]="角色受击响应", ["actions"]="动作列表", ["id"]="稳定标识",
             ["idleTransitions"]="公共输入入口（待机／打断复用）",
             ["locomotionProfile"]="移动衔接",
             ["cameraProfile"]="摄像机镜头", ["movementReference"]="移动参考镜头",
             ["interruptWindows"]="打断窗口", ["allowMovement"]="允许普通移动打断（WASD／摇杆）",
             ["module"]="动作分类", ["clip"]="动画片段", ["mask"]="身体遮罩", ["clipStart"]="片段起点（动画秒）", ["duration"]="动作时长（动画秒）",
-            ["playbackSpeed"]="动画播放倍率", ["cost"]="一次启动消耗", ["displacement"]="局部总位移（米）", ["turnDegrees"]="总转向（度）",
+            ["playbackSpeed"]="动画播放倍率", ["displacement"]="局部总位移（米）", ["turnDegrees"]="总转向（度）",
             ["movementCurve"]="位移／转向进度", ["windows"]="时间窗口", ["transitions"]="动作派生", ["kind"]="窗口类型",
             ["start"]="开始（秒）", ["end"]="结束（秒）", ["center"]="局部命中中心", ["radius"]="命中半径（米）", ["damage"]="伤害",
             ["blockable"]="允许格挡", ["parryable"]="允许弹反", ["feedback"]="打击反馈", ["targetId"]="目标动作标识",
@@ -56,27 +56,27 @@ namespace CombatEditor.Authoring
             ["impactPrefab"]="受击特效预制体", ["bloodPrefab"]="飙血预制体", ["impactOffset"]="接触点局部偏移",
             ["alignToNormal"]="沿接触法线生成", ["effectLifetime"]="特效寿命（秒）", ["sound"]="命中音效", ["volume"]="音量",
             ["actionSet"]="动作集", ["animator"]="动画组件", ["playerInput"]="读取玩家输入", ["health"]="生命值",
-            ["resource"]="动作资源", ["initialHealth"]="初始生命值", ["blockAngle"]="格挡角度", ["hitLayers"]="命中检测层", ["feedbackCamera"]="反馈镜头",
+            ["resource"]="动作资源", ["initialHealth"]="初始生命值", ["hitLayers"]="命中检测层", ["feedbackCamera"]="反馈镜头",
             ["player"]="攻击方角色", ["target"]="受击方角色"
             , ["inputProfile"]="输入配置", ["initialModuleId"]="初始模组", ["modules"]="装配模组", ["targetModuleId"]="切换到模组",
             ["defaultBufferSeconds"]="默认入口缓存（秒）",
-            ["requirements"]="动作启动条件", ["conditions"]="派生条件", ["direction"]="输入方向", ["modifiers"]="组合键（输入标识）",
+            ["conditions"]="派生条件", ["direction"]="输入方向", ["modifiers"]="组合键（输入标识）",
             ["tapLimit"]="短按时限（秒）", ["holdThreshold"]="全局长按阈值（秒）", ["historySeconds"]="历史保留（秒）",
             ["bindings"]="按键映射", ["controlPath"]="设备控件路径", ["useKeyboard"]="使用方向按键", ["useVector"]="使用二维摇杆",
             ["vectorPath"]="摇杆路径", ["forwardPath"]="向前按键路径", ["backwardPath"]="向后按键路径", ["leftPath"]="向左按键路径", ["rightPath"]="向右按键路径",
             ["deadzone"]="方向死区", ["actionIds"]="成员动作", ["exitActionId"]="允许切换的退出动作", ["entryTransitions"]="模组输入入口（待机／打断复用）",
-            ["useSharedSettings"]="统一中断记忆与攻击恢复", ["defaultMemoryPolicy"]="普通中断后的记忆", ["defaultAllowResume"]="普通动作允许攻击恢复",
+            ["defaultMemoryPolicy"]="普通中断后的记忆", ["defaultAllowResume"]="普通动作允许攻击恢复",
             ["sharedTransitions"]="组内共享动作跳转", ["inheritSharedTransitions"]="继承组内共享跳转", ["disabledSharedTransitionIds"]="本动作禁用的共享跳转",
             ["comboResumePolicy"]="攻击恢复方式",
             ["entryConditions"]="进入模组条件", ["exitConditions"]="退出模组条件", ["subject"]="条件对象", ["comparison"]="比较方式", ["value"]="比较值", ["expected"]="期望成立",
             ["abilityLibrary"]="技能与 Buff 库", ["attributes"]="属性定义", ["effects"]="Buff 定义", ["abilities"]="技能定义",
             ["defaultValue"]="初始数值", ["minimum"]="数值下限", ["maximum"]="数值上限", ["attributeId"]="属性",
-            ["effectId"]="Buff", ["durationMode"]="持续方式", ["maxStacks"]="层数上限", ["stackPolicy"]="重复施加方式",
+            ["effectId"]="Buff", ["durationMode"]="持续方式", ["maxStacks"]="层数上限", ["stackCount"]="施加层数", ["stackPolicy"]="重复施加方式",
             ["period"]="周期间隔（秒）", ["periodicModifiers"]="周期属性变化",
             ["operation"]="运算方式", ["magnitude"]="变化值／倍率", ["grantedTags"]="持有期间标签", ["removalConditions"]="提前移除条件",
-            ["cooldown"]="冷却时间（秒）", ["costs"]="启动消耗", ["amount"]="消耗值", ["onActivateEffects"]="启动时施加 Buff",
-            ["onHitEffects"]="普通命中时施加 Buff", ["durationOverride"]="覆盖持续时间（秒）", ["buffCues"]="时间轴 Buff",
-            ["hitFrequency"]="命中触发次数", ["requiredAbilityId"]="限定技能链",
+            ["cooldown"]="冷却时间（秒）", ["costs"]="启动消耗", ["amount"]="消耗值",
+            ["durationOverride"]="覆盖持续时间（秒）", ["buffCues"]="时间轴 Buff",
+            ["requiredAbilityId"]="限定技能链",
             ["damageRules"]="本命中窗口条件强化", ["multiplier"]="伤害倍率", ["skill"]="动作启动配置", ["abilityId"]="绑定技能身份",
             ["effectRules"]="命中结果与效果规则", ["trigger"]="触发结果", ["frequency"]="触发次数", ["applications"]="施加的 Buff",
             ["stateRules"]="状态规则", ["attributeChanges"]="直接属性变化", ["opportunities"]="动作机会", ["choices"]="可执行动作",
@@ -86,7 +86,6 @@ namespace CombatEditor.Authoring
             ["executions"]="总可执行次数", ["eachChoiceOnce"]="每个候选仅执行一次", ["requireLivingTarget"]="要求目标仍存活",
             ["forceReleaseControl"]="允许机会打断当前动作", ["actor"]="场景角色", ["definition"]="队伍配置",
             ["recipient"]="机会归属", ["recipientActionSet"]="来源动作集",
-            ["sharedScopeId"]="共享触发次数组", ["useTriggerRange"]="保留旧触发范围", ["triggerStart"]="旧触发范围开始（秒）", ["triggerEnd"]="旧触发范围结束（秒）",
             ["attack"]="攻击参数", ["defense"]="防御参数", ["strength"]="攻击强度", ["poiseDamage"]="韧性削减",
             ["guardDamage"]="格挡资源冲击", ["forceGuardBreak"]="命中格挡时强制破防", ["bypassSuperArmor"]="无视霸体与韧性保护",
             ["knockbackDistance"]="击退距离（米）", ["angle"]="防御覆盖角度（度）", ["blockedDamageMultiplier"]="格挡后承受伤害比例",
@@ -142,15 +141,15 @@ namespace CombatEditor.Authoring
                 if(property.propertyPath.Contains(".transitions.") || property.propertyPath.Contains(".sharedTransitions."))
                 {
                     string parent=property.propertyPath.Substring(0,property.propertyPath.Length-".preInput".Length);
-                    CombatPreInputGUI.Draw(property.serializedObject.FindProperty(parent),true,property.propertyPath.Contains(".sharedTransitions."));
+                    CombatPreInputGUI.Draw(property.serializedObject.FindProperty(parent),property.propertyPath.Contains(".sharedTransitions."));
                 }
                 return;
             }
             if(name=="actionIds"&&property.propertyPath.Contains(".interruptWindows.")) return;
             if(property.propertyType==SerializedPropertyType.Generic&&property.FindPropertyRelative("allowMovement")!=null)
             {CombatInterruptGUI.DrawWindow(property,set,true);return;}
-            if(name=="requirements"||name=="conditions"||name=="entryConditions"||name=="exitConditions") {DrawConditions(property,set);return;}
-            if(name=="useSharedSettings"||name=="defaultAllowResume"||name=="resetOnModuleChange"||name=="inheritSharedTransitions")
+            if(name=="conditions"||name=="entryConditions"||name=="exitConditions") {DrawConditions(property,set);return;}
+            if(name=="defaultAllowResume"||name=="resetOnModuleChange"||name=="inheritSharedTransitions")
             {
                 property.boolValue=EditorGUILayout.ToggleLeft(new GUIContent(Label(name),Label(name)),property.boolValue);return;
             }
@@ -167,7 +166,7 @@ namespace CombatEditor.Authoring
                 }
             }
             if (name == "id" || name == "schemaVersion") { using (new EditorGUI.DisabledScope(true)) EditorGUILayout.PropertyField(property, new GUIContent(Label(name),Label(name))); return; }
-            if ((name == "targetId" || name == "entryActionId" || name == "reactionActionId" || name=="exitActionId" ||
+            if ((name == "targetId" || name == "entryActionId" || name=="exitActionId" ||
                 name=="releaseActionId" || name=="exhaustedActionId" || name=="maximumActionId" || name=="actionId") && set)
             {
                 bool sustainExit=name=="releaseActionId"||name=="exhaustedActionId"||name=="maximumActionId";
@@ -193,24 +192,9 @@ namespace CombatEditor.Authoring
             }
             if (property.propertyType == SerializedPropertyType.Enum)
             {
-                if(name=="mode"&&property.enumNames.Contains("HitRange"))
+                if(name=="mode"&&property.enumNames.Contains("PointTimed") && property.enumNames.Contains("ConditionRange"))
                 {
-                    var values=new[]{CombatBuffCueMode.PointTimed,CombatBuffCueMode.HeldRange,CombatBuffCueMode.ActionStart};
-                    int selected=Array.IndexOf(values,(CombatBuffCueMode)property.enumValueIndex);
-                    if(selected<0){EditorGUILayout.LabelField("触发方式","旧命中 Buff：请在工作台迁移到命中窗口");return;}
-                    property.enumValueIndex=(int)values[EditorGUILayout.Popup("触发方式",selected,new[]{"时间点施加","区间持有","动作启动时施加"})];return;
-                }
-                if(name=="kind"&&property.enumNames.Contains("Invulnerable"))
-                {
-                    var values=new[]{CombatWindowKind.Hit,CombatWindowKind.Block,CombatWindowKind.Parry,CombatWindowKind.PerfectDodge};
-                    int selected=Array.IndexOf(values,(CombatWindowKind)property.enumValueIndex);
-                    if(selected<0)
-                    {
-                        using(new EditorGUI.DisabledScope(true))EditorGUILayout.TextField("窗口类型","旧版无敌（请改用 Buff）");
-                        return;
-                    }
-                    property.enumValueIndex=(int)values[EditorGUILayout.Popup("窗口类型",selected,new[]{"命中","格挡有效期","弹反有效期","完美闪避判定期"})];
-                    return;
+                    DrawBuffTriggerMode(property);return;
                 }
                 string[] labels = EnumLabels(property);
                 string label=name=="kind"&&property.enumNames.Length>0&&property.enumNames[0]=="Always"?"条件类型":PropertyLabel(property);
@@ -255,6 +239,14 @@ namespace CombatEditor.Authoring
             }
             if (property.propertyType == SerializedPropertyType.Generic) { DrawChildren(property, set); return; }
             EditorGUILayout.PropertyField(property, new GUIContent(Label(name),Label(name)), false);
+        }
+
+        internal static void DrawBuffTriggerMode(SerializedProperty mode)
+        {
+            var values = new[] { CombatBuffCueMode.PointTimed, CombatBuffCueMode.ConditionRange, CombatBuffCueMode.ActionStart };
+            int selected = EditorGUILayout.Popup("触发方式", Array.IndexOf(values, (CombatBuffCueMode)mode.intValue),
+                new[] { "时间点施加", "区间触发", "动作启动时施加" });
+            if (selected >= 0 && selected < values.Length) mode.intValue = (int)values[selected];
         }
         public static List<CombatAction> CollectActionReferenceChoices(SerializedProperty property,CombatActionSet set)
         {
@@ -432,7 +424,7 @@ namespace CombatEditor.Authoring
                 using(new CombatInspectorIndentScope(hierarchyDepth>0))DrawInputToken(sequence.GetArrayElementAtIndex(i),set);
             }
             if(GUILayout.Button("添加输入步骤")){int index=sequence.arraySize++;InitializeArrayItem(sequence,index);}
-            CombatPreInputGUI.Draw(rule,true,showRange);
+            CombatPreInputGUI.Draw(rule,showRange);
             foreach(string name in new[]{"requiresHit","priority","blendSeconds"})Draw(rule.FindPropertyRelative(name),set);
             DrawConditions(rule.FindPropertyRelative("conditions"));
             var curve=rule.FindPropertyRelative("blendCurve");curve.isExpanded=EditorGUILayout.Foldout(curve.isExpanded,"输入与姿态衔接细节",true);
@@ -503,11 +495,9 @@ namespace CombatEditor.Authoring
                 case "comboMemoryPolicy":return new[]{"清空记忆","保留记忆","跟随已记忆连招组"};
                 case "defaultMemoryPolicy":return new[]{"清空记忆","保留记忆"};
                 case "comboResumePolicy":return new[]{"跟随已记忆连招组","禁止攻击恢复","自定义恢复窗口"};
-                case "mode":return property.enumNames.Contains("HitRange")?
-                    new[]{"时间点施加","区间持有","命中时施加","动作启动时施加"}:new[]{"按住维持","连点续时"};
-                case "hitFrequency":return new[]{"每个敌人一次","每次有效命中"};
+                case "mode":return new[]{"按住维持","连点续时"};
                 case "playback":return new[]{"循环维持段","保持开始姿态"};
-                case "kind":return property.enumNames.Length>0&&property.enumNames[0]=="Always"?new[]{"固定条件","属性比较","标签判断","命中确认","自定义判断","Buff 持有判断"}:CombatText.WindowNames;
+                case "kind":return property.enumNames.Length>0&&property.enumNames[0]=="Always"?new[]{"固定条件","属性比较","标签判断","命中确认","自定义判断","Buff 持有判断","Buff 层数比较","按键输入"}:CombatText.WindowNames;
                 case "trigger":return CombatWorkbench.HitTriggerNames;
                 case "frequency":return new[]{"本动作一次","每个敌人一次","每次符合结果"};
                 case "recipient":return new[]{"自身","本次行为来源"};
@@ -529,7 +519,6 @@ namespace CombatEditor.Authoring
         {
             ResetFromDefaults(group,"group");
             group.FindPropertyRelative("displayName").stringValue="新连招组";group.FindPropertyRelative("aliases").stringValue="combo";
-            group.FindPropertyRelative("useSharedSettings").boolValue=true;
         }
         public static void InitializeArrayItem(SerializedProperty array,int index)
         {
@@ -618,11 +607,11 @@ namespace CombatEditor.Authoring
                 {
                 Draw(condition.FindPropertyRelative("kind"));
                 var kind=(CombatConditionKind)condition.FindPropertyRelative("kind").enumValueIndex;
-                if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.Tag||kind==CombatConditionKind.Effect)Draw(condition.FindPropertyRelative("subject"));
-                if(kind==CombatConditionKind.Effect)CombatAbilityGUI.DrawEffectReference(condition.FindPropertyRelative("key"),set?.abilityLibrary,"持有的 Buff");
+                if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.Tag||kind==CombatConditionKind.Effect||kind==CombatConditionKind.EffectStacks)Draw(condition.FindPropertyRelative("subject"));
+                if(kind==CombatConditionKind.Effect||kind==CombatConditionKind.EffectStacks)CombatAbilityGUI.DrawEffectReference(condition.FindPropertyRelative("key"),set?.abilityLibrary,"Buff");
                 if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.Tag||kind==CombatConditionKind.Registered)
                     EditorGUILayout.PropertyField(condition.FindPropertyRelative("key"),new GUIContent(kind==CombatConditionKind.Attribute?"属性标识":kind==CombatConditionKind.Tag?"标签标识":"注册判断标识"));
-                if(kind==CombatConditionKind.Attribute){Draw(condition.FindPropertyRelative("comparison"));Draw(condition.FindPropertyRelative("value"));}
+                if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.EffectStacks){Draw(condition.FindPropertyRelative("comparison"));Draw(condition.FindPropertyRelative("value"));}
                 Draw(condition.FindPropertyRelative("expected"));
                 }
             }
@@ -652,7 +641,7 @@ namespace CombatEditor.Authoring
             do
             {
                 if (SerializedProperty.EqualContents(iterator, end)) break;
-                if(action&&(iterator.name=="skill"||iterator.name=="cost"||iterator.name=="requirements"))continue;
+                if(action&&(iterator.name=="skill"))continue;
                 Draw(iterator.Copy(), set);
             }while(iterator.NextVisible(false));
         }

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1e2a256e64294d13b68e178587ba2447, type: 3}
+  m_Name: "\u65B0\u8F93\u5165\u914D\u7F6E"
+  m_EditorClassIdentifier: 
+  displayName: "\u65B0\u8F93\u5165\u914D\u7F6E"
+  aliases: input profile
+  tapLimit: 0.25
+  holdThreshold: 0.35
+  defaultBufferSeconds: 0.2
+  historySeconds: 10
+  bindings:
+  - key: attack
+    displayName: "\u653B\u51FB"
+    aliases: attack
+    controlPath: <Mouse>/leftButton
+  - key: guard
+    displayName: "\u683C\u6321"
+    aliases: guard block
+    controlPath: <Mouse>/rightButton
+  direction:
+    useKeyboard: 1
+    useVector: 1
+    vectorPath: <Gamepad>/leftStick
+    forwardPath: <Keyboard>/w
+    backwardPath: <Keyboard>/s
+    leftPath: <Keyboard>/a
+    rightPath: <Keyboard>/d
+    deadzone: 0.2
+  camera:
+    holdToLook: 0
+    lookButtonPath: <Mouse>/rightButton
+    lookPath: <Mouse>/delta
+    zoomPath: <Mouse>/scroll
+    freeUpPath: <Keyboard>/e
+    freeDownPath: <Keyboard>/q

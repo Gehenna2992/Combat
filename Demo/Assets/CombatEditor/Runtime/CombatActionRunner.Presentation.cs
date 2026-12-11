@@ -10,7 +10,7 @@ namespace CombatEditor
         sealed class PresentationPlayback
         {
             public readonly HashSet<string> sounds = new HashSet<string>();
-            public readonly HashSet<string> effects = new HashSet<string>();
+            public readonly Dictionary<string, CombatEffectCue> effects = new Dictionary<string, CombatEffectCue>();
         }
         readonly Dictionary<CombatActionInstance, PresentationPlayback> presentationPlayback = new Dictionary<CombatActionInstance, PresentationPlayback>();
         bool hasPresentationCues;
@@ -50,11 +50,11 @@ namespace CombatEditor
             foreach (var cue in instance.Definition.effectCues)
             {
                 if (Current != instance) return;
-                if (!PresentationEffectActive(instance, cue, time) && playback.effects.Remove(cue.id))
+                if (!PresentationEffectActive(instance, cue, time) && playback.effects.Remove(cue.id, out var active))
                 {
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴特效结束调度：「" + cue.name + "」；已发出结束通知。");
-                    EffectCueEnded?.Invoke(instance, cue);
+                    EffectCueEnded?.Invoke(instance, active);
                 }
             }
             foreach (var cue in instance.Definition.audioCues)
@@ -67,17 +67,21 @@ namespace CombatEditor
                 {
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴音效调度：「" + cue.name + "」；实际播放由角色表现接收器处理。");
-                    AudioCue?.Invoke(instance, cue);
+                    var branch = SelectBuffBranch(cue.buffBranches);
+                    AudioCue?.Invoke(instance, branch == null ? cue : cue.ApplyBranch(branch));
                 }
             }
             foreach (var cue in instance.Definition.effectCues)
             {
                 if (Current != instance) return;
-                if (PresentationEffectActive(instance, cue, time) && playback.effects.Add(cue.id))
+                if (PresentationEffectActive(instance, cue, time) && !playback.effects.ContainsKey(cue.id))
                 {
+                    var branch = SelectBuffBranch(cue.buffBranches);
+                    var active = branch == null ? cue : cue.ApplyBranch(branch);
+                    playback.effects.Add(cue.id, active);
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴特效开始调度：「" + cue.name + "」；实际生成与挂点处理由角色表现接收器完成。");
-                    EffectCueStarted?.Invoke(instance, cue, Mathf.Max(0, time - cue.start));
+                    EffectCueStarted?.Invoke(instance, active, Mathf.Max(0, time - cue.start));
                 }
             }
         }
@@ -98,15 +102,12 @@ namespace CombatEditor
         {
             if (!presentationPlayback.TryGetValue(instance, out var playback)) return;
             presentationPlayback.Remove(instance);
-            var active = new HashSet<string>(playback.effects);
-            playback.effects.Clear();
-            foreach (var cue in instance.Definition.effectCues)
-                if (active.Contains(cue.id))
-                {
-                    if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
-                        RecordPresentationDispatch(instance, cue.id, "时间轴特效结束调度：「" + cue.name + "」；来源动作已结束。");
-                    EffectCueEnded?.Invoke(instance, cue);
-                }
+            foreach (var active in playback.effects.Values)
+            {
+                if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
+                    RecordPresentationDispatch(instance, active.id, "时间轴特效结束调度：「" + active.name + "」；来源动作已结束。");
+                EffectCueEnded?.Invoke(instance, active);
+            }
         }
     }
 }

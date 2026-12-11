@@ -97,7 +97,7 @@ namespace CombatEditor.Authoring
             var snapshot = actor.Effects.GetSnapshot();
             if(snapshot.Effects.Count==0)EditorGUILayout.LabelField("当前没有持续 Buff");
             foreach(var effect in snapshot.Effects)
-                EditorGUILayout.LabelField(effect.DisplayName, effect.Stacks + " 层 · " + (effect.Remaining < 0 ? "区间持有／永久" : $"剩余 {effect.Remaining:F2} 秒"));
+                EditorGUILayout.LabelField(effect.DisplayName, effect.Stacks + " 层 · " + (effect.Remaining < 0 ? "无倒计时" : $"剩余 {effect.Remaining:F2} 秒"));
             EditorGUILayout.Space(8); EditorGUILayout.LabelField("技能冷却", EditorStyles.boldLabel);
             foreach(var cooldown in actor.runner.AbilityCooldowns)
             {

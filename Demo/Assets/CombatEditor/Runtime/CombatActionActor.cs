@@ -12,7 +12,7 @@ namespace CombatEditor
         public CombatActionSet actionSet;
         public Animator animator;
         public bool playerInput;
-        [SerializeField, UnityEngine.Serialization.FormerlySerializedAs("health")] float initialHealth = 100;
+        [SerializeField] float initialHealth = 100;
         float? suspendedHealth;
         public CombatEffectSystem Effects => Runner?.Effects;
         public float health
@@ -26,7 +26,6 @@ namespace CombatEditor
             }
         }
         public float resource = 100;
-        [HideInInspector] public float blockAngle = 120; // 保留旧序列化字段；有效角度由格挡／弹反窗口分别配置。
         public LayerMask hitLayers = ~0;
         public CombatCameraShake feedbackCamera;
         [Tooltip("移动与输入方向选敌使用的镜头。留空时沿用世界坐标移动。第三人称镜头组件会自动设置。")]
@@ -97,6 +96,7 @@ namespace CombatEditor
                     Runner.Started += PlayAnimation;
                     Runner.Ended += EndAnimation;
                     Runner.SampleHit += QueryHit;
+                    Runner.ApplyFormPresentation = ApplyFormPresentation;
                     Runner.Motion += Move;
                     Runner.AudioCue += PlayCueAudio;
                     Runner.EffectCueStarted += QueueCueEffect;
@@ -122,6 +122,8 @@ namespace CombatEditor
         {
             activeActors.Remove(this);
             ClearTargeting();
+            RestoreFormWeapon();
+            if (Runner != null) Runner.ApplyFormPresentation = null;
             if (Runner != null) { Runner.Stop("角色禁用"); Runner.Inputs.Clear(); Runner.Started -= PlayAnimation; Runner.Ended -= EndAnimation; Runner.SampleHit -= QueryHit; Runner.Motion -= Move; Runner.AudioCue -= PlayCueAudio; Runner.EffectCueStarted -= QueueCueEffect; Runner.EffectCueEnded -= EndCueEffect; }
             ClearCuePresentation();
             if (Runner != null) { suspendedHealth = health; Runner.Effects.Clear(); }
@@ -470,7 +472,13 @@ namespace CombatEditor
     }
     public static class CombatText
     {
-        public static readonly string[] WindowNames = { "命中", "无敌", "格挡", "弹反", "完美闪避" };
+        public static readonly CombatWindowKind[] WindowKinds = { CombatWindowKind.Hit, CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge };
+        public static readonly string[] WindowNames = { "命中", "格挡", "弹反", "完美闪避" };
+        public static string WindowName(CombatWindowKind kind)
+        {
+            int index = Array.IndexOf(WindowKinds, kind);
+            return index >= 0 ? WindowNames[index] : "未知";
+        }
         public const string AutomaticTransitionName = "自动跳转";
         public static readonly string[] GestureNames = { "短按", "长按", "松开", AutomaticTransitionName, "按下" };
         public static string Outcome(HitOutcome outcome)

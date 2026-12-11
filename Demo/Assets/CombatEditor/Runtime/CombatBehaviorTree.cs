@@ -62,7 +62,7 @@ namespace CombatEditor
         }
     }
 
-    [CreateAssetMenu(menuName = "战斗编辑器/敌人行为树", fileName = "新敌人行为树")]
+    [CreateAssetMenu(menuName = "战斗编辑器/敌人与队伍/敌人行为树", fileName = "新敌人行为树")]
     public sealed class CombatBehaviorTree : ScriptableObject
     {
         public string displayName = "新敌人行为树";

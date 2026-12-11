@@ -27,7 +27,7 @@ namespace CombatEditor
         readonly Dictionary<string, WaitingInput> waitingInputs = new Dictionary<string, WaitingInput>();
         readonly List<InputTimeSpan> inputTimeSpans = new List<InputTimeSpan>();
         CombatActionInstance preInputFrame;
-        double preInputFrameStart;
+        double preInputFrameStart, inputPlaybackLength;
         float preInputFramePose, preInputFreeze;
         const float InputWindowTolerance = .00001f;
 
@@ -43,9 +43,17 @@ namespace CombatEditor
             preInputFrame = instance; preInputFrameStart = inputStart;
             preInputFramePose = instance.Time; preInputFreeze = freeze;
             inputTimeSpans.Clear();
+            inputPlaybackLength = 0;
         }
         void AddInputTimeSpan(float start, float end, double length)
-        { if (length > 0) inputTimeSpans.Add(new InputTimeSpan(start, end, length)); }
+        {
+            if (length <= 0) return;
+            inputTimeSpans.Add(new InputTimeSpan(start, end, length));
+            inputPlaybackLength += length;
+        }
+
+        double SampledInputTime(CombatActionInstance instance)
+            => Math.Min(InputTime, preInputFrameStart + preInputFreeze + inputPlaybackLength / instance.Definition.playbackSpeed);
 
         // Map the input's timestamp through this frame's actual playback, including hitstop,
         // hold poses and compressed sustain loops. InputTime itself continues in real seconds.
@@ -74,8 +82,9 @@ namespace CombatEditor
         void PreInputDiagnostic(WaitingInput pending, string message)
         {
             if (!DetailedDiagnosticsEnabled && (EnabledDiagnosticCategories & CombatRuntimeDiagnosticCategory.Input) == 0) return;
+            string kind = PreInput(pending.edge, pending.window)?.enabled == true ? "预输入" : "执行段输入";
             RecordDiagnostic(CombatTraceKind.Input, pending.source.Definition.id, pending.Id, 0, pending.source.Serial,
-                "预输入「" + pending.Name + "」 #" + pending.record.sequence + "：" + message,
+                kind + "「" + pending.Name + "」 #" + pending.record.sequence + "：" + message,
                 category: CombatRuntimeDiagnosticCategory.Input, inputSequence: pending.record.sequence);
         }
         void CancelWaiting(string key, WaitingInput pending, string reason)
@@ -98,9 +107,11 @@ namespace CombatEditor
         void CapturePreInput(CombatActionInstance instance, ActionTransition edge, CombatInterruptWindow window)
         {
             var settings = PreInput(edge, window);
-            if (settings?.enabled != true || AutomaticInput(edge)) return;
+            if (AutomaticInput(edge)) return;
             string key = WaitingKey(edge, window);
             float start = window?.start ?? edge.start, end = window?.end ?? edge.end;
+            float acceptanceStart = settings?.Start(start) ?? start;
+            double sampledUntil = SampledInputTime(instance);
             waitingInputs.TryGetValue(key, out var pending);
             if (pending != null && (pending.generation != Inputs.Generation ||
                 !Inputs.BufferedInputValid(pending.record, edge.minimumHold, InputTime)))
@@ -112,15 +123,16 @@ namespace CombatEditor
             bool accepts(CombatInputHistory.Record record, double eventTime)
             {
                 if (pending != null && record.sequence <= pending.record.sequence) return false;
-                if (eventTime < instance.StartedAt - InputWindowTolerance || eventTime < preInputFrameStart - InputWindowTolerance) return false;
+                if (eventTime < instance.StartedAt - InputWindowTolerance || eventTime < preInputFrameStart - InputWindowTolerance ||
+                    eventTime > sampledUntil + InputWindowTolerance) return false;
                 if (record.sequence <= instance.preInputBaseline &&
                     !(record.gesture == InputGesture.Hold && eventTime > instance.StartedAt + InputWindowTolerance)) return false;
                 float pose = InputActionTime(instance, eventTime);
-                bool inRange = pose >= settings.Start(start) - InputWindowTolerance && pose <= end + InputWindowTolerance;
+                bool inRange = pose >= acceptanceStart - InputWindowTolerance && pose <= end + InputWindowTolerance;
                 if (!inRange && DetailedDiagnosticsEnabled)
-                    RecordRuleSkipped(edge, instance, record.sequence, pose < settings.Start(start) ? "preinput-too-early" : "preinput-too-late",
-                        "输入发生在动作 " + pose.ToString("F3") + " 秒，不在预输入接收与执行范围 " +
-                        settings.Start(start).ToString("F3") + "～" + end.ToString("F3") + " 秒内", window?.id);
+                    RecordRuleSkipped(edge, instance, record.sequence, pose < acceptanceStart ? "preinput-too-early" : "preinput-too-late",
+                        "输入发生在动作 " + pose.ToString("F3") + " 秒，不在输入接收范围 " +
+                        acceptanceStart.ToString("F3") + "～" + end.ToString("F3") + " 秒内", window?.id);
                 return inRange;
             }
             if (Inputs.MatchWindow(edge, InputTime, instance.StartedAt, accepts, out var latest))

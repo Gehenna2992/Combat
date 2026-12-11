@@ -100,8 +100,7 @@ namespace CombatEditor
                     if (action.comboRecordMode == CombatComboRecordMode.TimelinePoint && (!CombatValidation.Finite(action.comboRecordTime) ||
                         action.comboRecordTime < 0 || action.comboRecordTime > action.duration)) errors.Add(name + "连招记录时间点超出动作范围");
                 }
-                if ((action.comboResumePolicy == CombatComboResumePolicy.Window ||
-                    action.comboResumePolicy == CombatComboResumePolicy.Inherit && action.allowComboResume) &&
+                if (action.comboResumePolicy == CombatComboResumePolicy.Window &&
                     (!CombatValidation.Finite(action.comboResumeStart) || !CombatValidation.Finite(action.comboResumeEnd) ||
                     action.comboResumeStart < 0 || action.comboResumeEnd <= action.comboResumeStart || action.comboResumeEnd > action.duration))
                     errors.Add(name + "连招恢复窗口需要位于动作范围内，且结束晚于开始");
@@ -122,11 +121,10 @@ namespace CombatEditor
                     errors.Add(name + "窗口应为零到一的动作进度，且结束晚于开始");
                 var target = definitions.Find(action => action != null && action.id == edge.targetId);
                 if (target == null) errors.Add(name + "目标动作不存在或未装配");
-                if (!CombatValidation.Finite(edge.bufferSeconds) || edge.bufferSeconds < 0 ||
-                    !CombatValidation.Finite(edge.sequenceGap) || edge.sequenceGap <= 0 ||
+                if (!CombatValidation.Finite(edge.sequenceGap) || edge.sequenceGap <= 0 ||
                     !CombatValidation.Finite(edge.minimumHold) || edge.minimumHold < 0 ||
                     !CombatValidation.Finite(edge.blendSeconds) || edge.blendSeconds < 0)
-                    errors.Add(name + "输入缓存、长按或混合参数无效");
+                    errors.Add(name + "搓招间隔、长按或混合参数无效");
                 if (edge.syncMode == CombatTransitionSyncMode.None && (!CombatValidation.Finite(edge.targetStart) ||
                     edge.targetStart < 0 || target != null && edge.targetStart >= target.duration)) errors.Add(name + "目标起播时间越界");
                 if (edge.sequence == null || edge.sequence.Count == 0 || edge.sequence.Any(token => token == null ||

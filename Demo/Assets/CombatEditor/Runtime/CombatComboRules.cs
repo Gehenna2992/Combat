@@ -46,19 +46,18 @@ namespace CombatEditor
         {
             if (action == null) return CombatComboMemoryPolicy.Clear;
             if (action.comboMemoryPolicy != CombatComboMemoryPolicy.Inherit) return action.comboMemoryPolicy;
-            return rememberedGroup?.useSharedSettings == true ? rememberedGroup.defaultMemoryPolicy : CombatComboMemoryPolicy.Clear;
+            return rememberedGroup?.defaultMemoryPolicy ?? CombatComboMemoryPolicy.Clear;
         }
 
         public static bool TryGetResumeWindow(CombatAction action, CombatComboGroup rememberedGroup, out Vector2 range)
         {
             range = Vector2.zero;
             if (action == null || action.comboResumePolicy == CombatComboResumePolicy.Disabled) return false;
-            // An existing explicit window remains explicit when its group opts into shared settings.
-            if (action.comboResumePolicy == CombatComboResumePolicy.Window || action.allowComboResume)
+            if (action.comboResumePolicy == CombatComboResumePolicy.Window)
             {
                 range = new Vector2(action.comboResumeStart, action.comboResumeEnd); return true;
             }
-            if (rememberedGroup?.useSharedSettings != true || !rememberedGroup.defaultAllowResume) return false;
+            if (rememberedGroup?.defaultAllowResume != true) return false;
             range = new Vector2(0, action.duration); return true;
         }
     }

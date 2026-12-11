@@ -609,6 +609,29 @@ namespace CombatEditor.Authoring
                     }
                 }
                 EditorGUILayout.LabelField("精确摆位建议先暂停或设为待机；继续运行后，AI 和动作位移仍会生效。", EditorStyles.wordWrappedMiniLabel);
+                DrawTargetMotion(target, host);
+            }
+        }
+
+        void DrawTargetMotion(CombatActionActor target, CombatSimulationHost host)
+        {
+            host.GetTargetMotion(target, out var offset, out var velocity);
+            GUILayout.Space(4);
+            EditorGUI.BeginChangeCheck();
+            EditorGUILayout.LabelField(new GUIContent("目标位置偏移（米）", "沿世界 X、Y、Z 轴移动当前选中的目标。"), EditorStyles.miniLabel);
+            offset = EditorGUILayout.Vector3Field(GUIContent.none, offset);
+            EditorGUILayout.LabelField(new GUIContent("目标移动速度（米／秒）", "运行期间沿世界 X、Y、Z 轴持续移动当前选中的目标。"), EditorStyles.miniLabel);
+            velocity = EditorGUILayout.Vector3Field(GUIContent.none, velocity);
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (host.TrySetTargetMotion(target, offset, velocity, out var reason)) ReadActorPose(target, host);
+                else Report(target, reason, CombatRuntimeDiagnosticSeverity.Warning);
+            }
+            if (GUILayout.Button(new GUIContent("重置目标位置与移动", "停止移动，并回到首次调整偏移或速度前的位置。")))
+            {
+                GUI.FocusControl(null);
+                if (host.TryResetTargetMotion(target, out var reason)) ReadActorPose(target, host);
+                else Report(target, reason, CombatRuntimeDiagnosticSeverity.Warning);
             }
         }
 

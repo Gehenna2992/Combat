@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    [CreateAssetMenu(menuName = "战斗编辑器/摄像机镜头配置", fileName = "新镜头配置")]
+    [CreateAssetMenu(menuName = "战斗编辑器/镜头与反馈/摄像机镜头配置", fileName = "新镜头配置")]
     public sealed class CombatCameraProfile : ScriptableObject
     {
         public string displayName = "第三人称镜头";

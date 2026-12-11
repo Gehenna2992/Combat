@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    [CreateAssetMenu(menuName = "战斗编辑器/受击响应配置", fileName = "新受击响应配置")]
+    [CreateAssetMenu(menuName = "战斗编辑器/战斗配置/受击响应配置", fileName = "新受击响应配置")]
     public sealed class CombatReactionProfile : ScriptableObject
     {
         public string displayName = "角色受击响应";

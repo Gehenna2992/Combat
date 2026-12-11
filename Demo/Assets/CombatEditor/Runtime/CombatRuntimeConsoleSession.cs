@@ -314,7 +314,6 @@ namespace CombatEditor
             switch (kind)
             {
                 case CombatWindowKind.Hit: return "命中";
-                case CombatWindowKind.Invulnerable: return "无敌";
                 case CombatWindowKind.Block: return "格挡";
                 case CombatWindowKind.Parry: return "弹反";
                 case CombatWindowKind.PerfectDodge: return "完美闪避";

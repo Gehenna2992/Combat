@@ -51,6 +51,7 @@ namespace CombatEditor
         public bool IsReaction { get; internal set; }
         internal float sustainDeadline;
         internal long sustainInputSequence;
+        internal readonly Dictionary<string, CombatWindow> resolvedHitWindows = new Dictionary<string, CombatWindow>();
         internal readonly HashSet<string> activeWindows = new HashSet<string>();
         internal readonly Dictionary<string, HashSet<int>> hitTargets = new Dictionary<string, HashSet<int>>();
         readonly Dictionary<string, Dictionary<int, float>> repeatedHitTimes = new Dictionary<string, Dictionary<int, float>>();
@@ -88,26 +89,12 @@ namespace CombatEditor
     // No scene, Animator or global time dependency: the same executor runs in game and editor simulation.
     public sealed partial class CombatActionRunner
     {
-        readonly struct EntryBindings
-        {
-            public readonly ActionTransition[] Explicit;
-            public readonly ActionTransition Implicit;
-
-            public EntryBindings(ActionTransition[] bindings, string defaultActionId)
-            {
-                Explicit = bindings;
-                Implicit = !string.IsNullOrEmpty(defaultActionId) && !bindings.Any(binding => binding.targetId == defaultActionId)
-                    ? new ActionTransition { targetId = defaultActionId }
-                    : null;
-            }
-        }
-
         readonly Dictionary<string, CombatAction> definitions;
-        readonly EntryBindings baseEntries;
+        readonly ActionTransition[] baseEntries;
         readonly Queue<string> logs = new Queue<string>();
         readonly Queue<CombatExecutionTrace> trace = new Queue<CombatExecutionTrace>();
         readonly Dictionary<string, CombatModuleSnapshot> modules = new Dictionary<string, CombatModuleSnapshot>();
-        readonly Dictionary<string, EntryBindings> moduleEntries = new Dictionary<string, EntryBindings>();
+        readonly Dictionary<string, ActionTransition[]> moduleEntries = new Dictionary<string, ActionTransition[]>();
         readonly Dictionary<string, HashSet<string>> moduleMembers = new Dictionary<string, HashSet<string>>();
         readonly HashSet<string> assignedActions = new HashSet<string>();
         readonly Dictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates = new Dictionary<string, Func<CombatConditionContext, CombatConditionResult>>(StringComparer.Ordinal);
@@ -143,6 +130,7 @@ namespace CombatEditor
         public event Action<CombatActionStart> Started;
         public event Action<CombatActionInstance, string> Ended;
         public event Action<CombatActionInstance, CombatWindow> SampleHit;
+        internal Func<CombatFormChange, string> ApplyFormPresentation { get; set; }
         public event Action<CombatActionInstance, Vector3, float> Motion;
         public event Action<string> Logged;
         public CombatActionRunner(CombatActionSet set) : this(set, null) { }
@@ -153,14 +141,13 @@ namespace CombatEditor
             if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors));
             definitions = set.actions.ToDictionary(action => action.id, action => action.Copy());
             Inputs.Configure(set.inputProfile);
-            var commonEntries = set.idleTransitions.Select(edge => edge.Copy()).OrderByDescending(edge => edge.priority).ToArray();
-            baseEntries = new EntryBindings(commonEntries, set.entryActionId);
+            baseEntries = set.idleTransitions.Select(edge => edge.Copy()).OrderByDescending(edge => edge.priority).ToArray();
             foreach (var module in set.modules)
             {
                 var snapshot = module.Compile(set);
                 modules.Add(snapshot.id, snapshot);
-                var explicitEntries = commonEntries.Concat(snapshot.entryTransitions).OrderByDescending(edge => edge.priority).ToArray();
-                moduleEntries.Add(snapshot.id, new EntryBindings(explicitEntries, snapshot.entryActionId));
+                var explicitEntries = baseEntries.Concat(snapshot.entryTransitions).OrderByDescending(edge => edge.priority).ToArray();
+                moduleEntries.Add(snapshot.id, explicitEntries);
                 var members = snapshot.actionIds.Count == 0
                     ? new HashSet<string>(snapshot.actionSet.actions.Select(action => action.id))
                     : new HashSet<string>(snapshot.actionIds);
@@ -169,7 +156,8 @@ namespace CombatEditor
                     if (action != null && members.Contains(action.id) && !definitions.ContainsKey(action.id)) definitions.Add(action.id, action.Copy());
                 assignedActions.UnionWith(members);
             }
-            foreach (var action in definitions.Values) action.transitions = action.transitions.OrderByDescending(edge => edge.priority).ToList();
+            foreach (var action in definitions.Values)
+                action.transitions = action.transitions.OrderByDescending(edge => edge.priority).ToList();
             ActiveModuleId = set.initialModuleId ?? "";
             InitializeAbilities(set, initialHealth);
             InitialHealth = Effects.GetBase(CombatAttributeKeys.Health);
@@ -204,16 +192,15 @@ namespace CombatEditor
 
         CombatActionRequestResult RequestInternal(CombatActionRequest source, ActionTransition edge,
             CombatInterruptWindow interrupt = null, bool forcedReaction = false,
-            CombatInputHistory.Record diagnosticInput = null, ActionTransition diagnosticBinding = null, bool traversedPreInput = false)
+            CombatInputHistory.Record diagnosticInput = null, bool traversedInputWindow = false)
         {
             var request = source?.Copy() ?? new CombatActionRequest();
             long requestId = ++nextRequest;
-            var inputBinding = diagnosticBinding ?? edge;
             int inputGeneration = Inputs.Generation;
-            bool ValidPreInput(bool allowConsumed = false) => !traversedPreInput ||
-                inputGeneration == Inputs.Generation && Inputs.BufferedInputValid(diagnosticInput, inputBinding.minimumHold, InputTime, allowConsumed);
-            if (request.source == CombatActionRequestSource.Input && inputBinding != null)
-                RememberDiagnosticRequest(requestId, inputBinding, diagnosticInput, interrupt);
+            bool ValidWindowInput(bool allowConsumed = false) => !traversedInputWindow ||
+                inputGeneration == Inputs.Generation && Inputs.BufferedInputValid(diagnosticInput, edge.minimumHold, InputTime, allowConsumed);
+            if (request.source == CombatActionRequestSource.Input && edge != null)
+                RememberDiagnosticRequest(requestId, edge, diagnosticInput, interrupt);
             if (evaluatingConditions > 0 || backgroundTicking)
             {
                 if (evaluatingConditions > 0) conditionMutationAttempted = true;
@@ -230,7 +217,7 @@ namespace CombatEditor
             AddTrace(CombatTraceKind.Requested, request.actionId, interrupt?.id ?? edge?.id, requestId, 0,
                 "请求：" + DiagnosticActionName(request.actionId) + "，来源：" + DiagnosticSourceName(request.source));
             if (mutationVersion != expected || Effects.Version != effectVersion) return Reject(request, requestId, edge, "请求回调已改变执行状态", interrupt);
-            if (!ValidPreInput()) return Reject(request, requestId, edge, "预输入已清空、消费或松开", interrupt);
+            if (!ValidWindowInput()) return Reject(request, requestId, edge, "预输入已清空、消费或松开", interrupt);
             var conditionAction = Current;
             if (request.policy == CombatActionRequestPolicy.RespectInterruptWindows && conditionAction != null)
             {
@@ -246,10 +233,10 @@ namespace CombatEditor
                     out request.targetStart, out var timingReason)) return Reject(request, requestId, edge, timingReason, interrupt);
             }
             string targetModule = string.IsNullOrEmpty(request.targetModuleId) ? ActiveModuleId : request.targetModuleId;
-            if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out var action, out var reason, forcedReaction, traversedPreInput))
+            if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out var action, out var reason, forcedReaction, traversedInputWindow))
                 return Reject(request, requestId, edge, reason, interrupt);
             if (mutationVersion != expected) return Reject(request, requestId, edge, "条件回调已改变执行状态", interrupt);
-            if (!ValidPreInput()) return Reject(request, requestId, edge, "预输入已清空、消费或松开", interrupt);
+            if (!ValidWindowInput()) return Reject(request, requestId, edge, "预输入已清空、消费或松开", interrupt);
 
             // End callbacks may submit their own action. That submission wins and this request never pays a cost.
             if (Current != null)
@@ -260,11 +247,11 @@ namespace CombatEditor
                 if (mutationVersion != expected || Current != null)
                     return Reject(request, requestId, edge, "结束回调已提交其他动作或改变执行状态", interrupt);
                 // End notifications are extension points: recheck affordability and conditions before committing.
-                if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out action, out reason, forcedReaction, traversedPreInput))
+                if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out action, out reason, forcedReaction, traversedInputWindow))
                     return Reject(request, requestId, edge, reason, interrupt);
                 if (mutationVersion != expected) return Reject(request, requestId, edge, "条件回调已改变执行状态", interrupt);
                 // Finish consumed the owned input; only clearing it or releasing a required hold cancels admission now.
-                if (!ValidPreInput(true)) return Reject(request, requestId, edge, "预输入已清空或松开", interrupt);
+                if (!ValidWindowInput(true)) return Reject(request, requestId, edge, "预输入已清空或松开", interrupt);
             }
             string oldModule = ActiveModuleId;
             ActiveModuleId = targetModule;
@@ -289,8 +276,6 @@ namespace CombatEditor
                 OnComboActionStarted(instance, oldModule);
             }
             if (Current != instance) return new CombatActionRequestResult(requestId, instance.Serial, action.id, targetModule, request.source, CombatActionRequestState.Cancelled, "动作在消耗结果回调中被取消或替换");
-            if (!forcedReaction) ActivateAbility(instance, abilitiesByAction.TryGetValue(action.id, out var boundAbility) ? boundAbility : null);
-            if (Current != instance) return new CombatActionRequestResult(requestId, instance.Serial, action.id, targetModule, request.source, CombatActionRequestState.Cancelled, "动作在释放效果回调中被取消");
             InitializeBuffs(instance);
             if (Current != instance) return new CombatActionRequestResult(requestId, instance.Serial, action.id, targetModule, request.source, CombatActionRequestState.Cancelled, "动作在时间轴效果回调中被取消");
             RefreshContext();
@@ -306,7 +291,7 @@ namespace CombatEditor
             return result;
         }
 
-        bool ValidateRequest(CombatActionRequest request, ActionTransition edge, CombatInterruptWindow interrupt, string targetModule, CombatActionInstance conditionAction, long requestId, out CombatAction action, out string reason, bool forcedReaction = false, bool traversedPreInput = false)
+        bool ValidateRequest(CombatActionRequest request, ActionTransition edge, CombatInterruptWindow interrupt, string targetModule, CombatActionInstance conditionAction, long requestId, out CombatAction action, out string reason, bool forcedReaction = false, bool traversedInputWindow = false)
         {
             action = null;
             reason = "";
@@ -325,7 +310,7 @@ namespace CombatEditor
             if (Current != null && request.policy == CombatActionRequestPolicy.RespectPriority && request.priority < Current.Priority)
             { reason = "请求优先级低于当前动作"; return false; }
             if (request.policy == CombatActionRequestPolicy.RespectInterruptWindows && conditionAction != null &&
-                (interrupt == null || !InterruptAllows(conditionAction, interrupt, request.actionId, traversedPreInput)))
+                (interrupt == null || !InterruptAllows(conditionAction, interrupt, request.actionId, traversedInputWindow)))
             { reason = "当前动作未在允许打断区间内开放该动作"; return false; }
             string ruleId = interrupt?.id ?? edge?.id;
             if (!ValidateModuleSwitch(targetModule, conditionAction, out reason, request.actionId, ruleId, requestId)) return false;
@@ -341,17 +326,18 @@ namespace CombatEditor
                 }
                 if (!Evaluate(edge.conditions, conditionAction, out reason, action.id, ruleId, requestId)) return false;
             }
-            return Evaluate(action.requirements, conditionAction, out reason, action.id, ruleId, requestId);
+            return true;
         }
 
         bool IsActionAvailable(string actionId, string moduleId)
             => !assignedActions.Contains(actionId) || (!string.IsNullOrEmpty(moduleId) && moduleMembers.TryGetValue(moduleId, out var members) && members.Contains(actionId));
 
-        bool ValidateModuleSwitch(string targetModule, CombatActionInstance conditionAction, out string reason, string actionId = null, string edgeId = null, long requestId = 0)
+        bool ValidateModuleSwitch(string targetModule, CombatActionInstance conditionAction, out string reason, string actionId = null, string edgeId = null, long requestId = 0, bool allowBase = false)
         {
             reason = "";
             if (targetModule == ActiveModuleId) return true;
-            if (string.IsNullOrEmpty(targetModule) || !modules.TryGetValue(targetModule, out var target))
+            modules.TryGetValue(targetModule ?? "", out var target);
+            if (target == null && (!allowBase || !string.IsNullOrEmpty(targetModule)))
             { reason = "目标战斗模组不存在"; return false; }
             if (modules.TryGetValue(ActiveModuleId, out var old))
             {
@@ -359,7 +345,7 @@ namespace CombatEditor
                 { reason = "需要先执行模组退出动作：" + old.exitActionId; return false; }
                 if (!Evaluate(old.exitConditions, conditionAction, out reason, actionId, edgeId, requestId)) return false;
             }
-            return Evaluate(target.entryConditions, conditionAction, out reason, actionId, edgeId, requestId);
+            return target == null || Evaluate(target.entryConditions, conditionAction, out reason, actionId, edgeId, requestId);
         }
 
         public bool TrySwitchModule(string id, out string reason, bool startEntry = true)
@@ -401,6 +387,43 @@ namespace CombatEditor
             AddTrace(CombatTraceKind.ModuleChanged, null, null, 0, 0, "切换模组：" + target.displayName);
             reason = "战斗模组已切换";
             return true;
+        }
+
+        internal void ApplyFormChange(CombatFormChange change, string originId, string originName)
+        {
+            var instance = Current;
+            string actionId = instance?.Definition.id;
+            long requestId = instance?.RequestId ?? 0;
+            string target = change.switchModule ? change.moduleId ?? "" : ActiveModuleId;
+            if (!ValidateModuleSwitch(target, instance, out var reason, actionId, originId, requestId, allowBase: true))
+            {
+                Log(originName + "切换形态失败：" + reason);
+                return;
+            }
+            if (Current != instance) return;
+
+            if (change.locomotion || !string.IsNullOrWhiteSpace(change.weaponMountPath))
+            {
+                reason = ApplyFormPresentation != null
+                    ? ApplyFormPresentation(change)
+                    : "此执行环境未绑定角色移动和挂点";
+                if (!string.IsNullOrEmpty(reason))
+                {
+                    Log(originName + "切换形态失败：" + reason);
+                    return;
+                }
+            }
+
+            if (target == ActiveModuleId) { Log(originName + "已切换形态"); return; }
+            string oldModule = ActiveModuleId;
+            ActiveModuleId = target;
+            OnComboModuleChanged(oldModule);
+            ClearPreInputs(instance, "战斗模组已切换");
+            completedActionId = null;
+            mutationVersion++;
+            RefreshContext();
+            AddTrace(CombatTraceKind.ModuleChanged, actionId, originId, requestId,
+                instance?.Serial ?? 0, "切换模组：" + ModuleName(target));
         }
 
         bool Evaluate(List<CombatCondition> conditions, CombatActionInstance conditionAction, out string reason, string actionId = null, string edgeId = null, long requestId = 0)
@@ -481,7 +504,7 @@ namespace CombatEditor
             completedActionId = completed ? old.Definition.id : null;
             foreach (var window in old.Definition.windows) States.Release(window.kind, WindowToken(old, window));
             old.activeWindows.Clear();
-            ReleaseBuffs(old);
+            buffPlayback.Remove(old);
             ReleasePresentation(old);
             OnComboActionFinished(old, completed);
             RefreshContext();
@@ -492,6 +515,29 @@ namespace CombatEditor
                 completed ? CombatActionRequestState.Completed : CombatActionRequestState.Cancelled, reason));
             Logged?.Invoke(endedMessage);
         }
+        CombatWindow ResolveHitWindow(CombatActionInstance instance, CombatWindow source)
+        {
+            if (source.buffBranches == null || source.buffBranches.Count == 0) return source;
+            if (instance.resolvedHitWindows.TryGetValue(source.id, out var resolved)) return resolved;
+            var branch = SelectBuffBranch(source.buffBranches);
+            resolved = branch == null ? source : source.ApplyBranch(branch);
+            instance.resolvedHitWindows.Add(source.id, resolved);
+            return resolved;
+        }
+
+        T SelectBuffBranch<T>(List<T> branches) where T : CombatBuffBranch
+        {
+            if (branches == null || branches.Count == 0) return null;
+            RefreshContext();
+            T selected = null;
+            foreach (var branch in branches)
+                if (branch?.enabled == true && (selected == null || branch.priority > selected.priority) &&
+                    (branch.condition?.kind == CombatConditionKind.Effect || branch.condition?.kind == CombatConditionKind.EffectStacks) &&
+                    CombatConditions.Evaluate(branch.condition, Context, null, out _))
+                    selected = branch;
+            return selected;
+        }
+
         public void Hitstop(float seconds)
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
@@ -555,6 +601,8 @@ namespace CombatEditor
                 }
                 if (ActionInputEnabled)
                 {
+                    SampleInputBuffs(instance, InputTime);
+                    if (Current != instance) return;
                     TryGetComboResume(out var comboEdge, out var comboRecord);
                     long comboCandidateVersion = mutationVersion;
                     if (TryActionCandidates(instance, comboEdge, comboRecord, comboCandidateVersion)) return;
@@ -564,12 +612,8 @@ namespace CombatEditor
             }
             finally { ticking = false; }
         }
-        EntryBindings GetActiveEntries()
-        {
-            var entries = moduleEntries.TryGetValue(ActiveModuleId, out var module) ? module : baseEntries;
-            if (entries.Implicit != null) entries.Implicit.bufferSeconds = Inputs.BufferSeconds;
-            return entries;
-        }
+        ActionTransition[] GetActiveEntries()
+            => moduleEntries.TryGetValue(ActiveModuleId, out var module) ? module : baseEntries;
 
         void TryEntry()
         {
@@ -578,11 +622,11 @@ namespace CombatEditor
             long comboCandidateVersion = mutationVersion;
             int entryIndex = 0;
             bool hasCombo = comboEdge != null;
-            while (entryIndex < entries.Explicit.Length || hasCombo)
+            while (entryIndex < entries.Length || hasCombo)
             {
                 // Explicit entries win equal-priority ties, matching their original stable sort order.
-                bool isCombo = hasCombo && (entryIndex == entries.Explicit.Length || comboEdge.priority > entries.Explicit[entryIndex].priority);
-                var binding = isCombo ? comboEdge : entries.Explicit[entryIndex++];
+                bool isCombo = hasCombo && (entryIndex == entries.Length || comboEdge.priority > entries[entryIndex].priority);
+                var binding = isCombo ? comboEdge : entries[entryIndex++];
                 if (isCombo) hasCombo = false;
                 if (isCombo && mutationVersion != comboCandidateVersion) return;
                 CombatInputHistory.Record idleRecord;
@@ -600,13 +644,6 @@ namespace CombatEditor
                 }, binding, diagnosticInput: idleRecord);
                 if (result.Accepted) { Inputs.Consume(idleRecord); return; }
                 if (Current != null) return;
-            }
-            var edge = entries.Implicit;
-            if (edge != null && MatchInput(edge, InputTime, null, out var record))
-            {
-                var result = RequestInternal(new CombatActionRequest { actionId = edge.targetId, source = CombatActionRequestSource.Input },
-                    null, diagnosticInput: record, diagnosticBinding: edge);
-                if (result.Accepted) Inputs.Consume(record);
             }
         }
         static string GestureName(InputGesture gesture)

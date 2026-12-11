@@ -21,8 +21,6 @@ namespace CombatEditor
             var ids = new HashSet<string>();
             foreach (var action in definitions)
                 if (action == null || string.IsNullOrWhiteSpace(action.id) || !ids.Add(action.id)) errors.Add("动作标识缺失或重复");
-            if (!ids.Contains(set.entryActionId ?? "")) errors.Add("入口动作不存在");
-            if (!string.IsNullOrEmpty(set.reactionActionId) && !ids.Contains(set.reactionActionId)) errors.Add("受击动作不存在");
             CombatDefenseValidation.Validate(set, ids, errors);
             foreach (var edge in set.idleTransitions)
             {
@@ -40,13 +38,11 @@ namespace CombatEditor
                 string name = action.displayName + "：";
                 CombatTargetingValidation.ValidateAction(action, errors, name);
                 CombatAnimationValidation.ValidateAction(action,errors,name);
-                CombatPresentationValidation.Validate(action, errors, name);
-                CombatConfigurationValidation.ValidateConditions(action.requirements, errors, name);
+                CombatPresentationValidation.Validate(action, errors, name, set.abilityLibrary);
                 if (action.windows == null || action.transitions == null)
                 { errors.Add(name + "窗口或派生列表不能为空"); continue; }
                 if (!Finite(action.duration) || action.duration <= 0 || !Finite(action.playbackSpeed) || action.playbackSpeed <= 0)
                     errors.Add(name + "时长和播放速度必须是有限正数");
-                if (!Finite(action.cost) || action.cost < 0) errors.Add(name + "消耗不能为负或非有限数值");
                 if (!Finite(action.clipStart) || action.clipStart < 0 || !Finite(action.turnDegrees) ||
                     !Finite(action.displacement.x) || !Finite(action.displacement.y) || !Finite(action.displacement.z))
                     errors.Add(name + "动画起点、转向或位移无效");
@@ -67,6 +63,21 @@ namespace CombatEditor
                     ValidateFeedback(window.feedback, errors);
                     CombatDefenseValidation.ValidateWindow(window, errors, name + window.displayName + "：");
                     CombatHitGeometry.Validate(window, errors, name + window.displayName + "：");
+                    if (window.buffBranches != null)
+                    {
+                        var branchIds = new HashSet<string>();
+                        foreach (var branch in window.buffBranches)
+                        {
+                            string label = name + window.displayName + "／" + (branch?.displayName ?? "Buff 分支") + "：";
+                            if (window.kind != CombatWindowKind.Hit) errors.Add(label + "仅命中窗口支持 Buff 分支");
+                            if (!ValidateBuffBranch(branch, branchIds, set.abilityLibrary, errors, label)) continue;
+                            var effective = window.ApplyBranch(branch);
+                            CombatHitGeometry.Validate(effective, errors, label);
+                            if (!Finite(effective.radius) || effective.radius <= 0) errors.Add(label + "命中半径必须为有限正数");
+                            if (branch.overrideFeedback) ValidateFeedback(branch.feedback, errors);
+                            if (!Finite(effective.damage) || effective.damage < 0) errors.Add(label + "伤害必须为有限非负数");
+                        }
+                    }
                 }
                 ValidateInterruptWindows(action, ids, set.locomotionProfile, errors, name);
                 var edgeIds = new HashSet<string>();
@@ -80,7 +91,7 @@ namespace CombatEditor
                     if (string.IsNullOrEmpty(edge.id) || !edgeIds.Add(edge.id)) errors.Add(name + "派生标识缺失或重复");
                     if (!ids.Contains(edge.targetId ?? "")) errors.Add(name + edge.displayName + "目标动作不存在");
                     if (!Range(edge.start, edge.end, action.duration)) errors.Add(name + edge.displayName + "派生窗口越界");
-                    if (!Finite(edge.bufferSeconds) || edge.bufferSeconds < 0 || !Finite(edge.sequenceGap) || edge.sequenceGap <= 0 ||
+                    if (!Finite(edge.sequenceGap) || edge.sequenceGap <= 0 ||
                         !Finite(edge.minimumHold) || edge.minimumHold < 0 || !Finite(edge.blendSeconds) || edge.blendSeconds < 0)
                         errors.Add(name + edge.displayName + "输入或混合参数无效");
                     var target = definitions.Find(item => item != null && item.id == edge.targetId);
@@ -98,6 +109,23 @@ namespace CombatEditor
             errors.AddRange(CombatAbilityValidation.Validate(set));
             return errors;
         }
+        internal static bool ValidateBuffBranch(CombatBuffBranch branch, HashSet<string> ids, CombatAbilityLibrary library,
+            List<string> errors, string label)
+        {
+            if (branch == null || string.IsNullOrWhiteSpace(branch.id) || !ids.Add(branch.id))
+            { errors.Add(label + "分支标识缺失或重复"); return false; }
+            if (!branch.enabled) return false;
+            var condition = branch.condition;
+            if (condition == null || condition.kind != CombatConditionKind.Effect && condition.kind != CombatConditionKind.EffectStacks)
+                errors.Add(label + "需要选择 Buff 条件");
+            else
+            {
+                CombatConfigurationValidation.ValidateConditions(new List<CombatCondition> { condition }, errors, label);
+                if (!library || library.FindEffect(condition.key) == null) errors.Add(label + "引用的 Buff 不存在");
+            }
+            return true;
+        }
+
         public static List<string> ValidateInputProfile(CombatInputProfile profile) => profile ? profile.Validate() : new List<string> { "未选择输入配置" };
         static void ValidateInterruptWindows(CombatAction action, HashSet<string> actionIds, CombatLocomotionProfile locomotion,
             List<string> errors, string name)

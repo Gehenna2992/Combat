@@ -7,10 +7,10 @@ namespace CombatEditor
     [Serializable]
     public sealed class CombatPreInput
     {
-        // Existing assets without this field keep the original input buffer in game seconds.
+        // When disabled, input is accepted from the execution window start.
         public bool enabled;
         public float seconds = .2f;
-        public float Start(float executionStart) => Mathf.Max(0, executionStart - seconds);
+        public float Start(float executionStart) => enabled ? Mathf.Max(0, executionStart - seconds) : executionStart;
         public CombatPreInput Copy() => (CombatPreInput)MemberwiseClone();
         public static void Validate(CombatPreInput value, List<string> errors, string name)
         {

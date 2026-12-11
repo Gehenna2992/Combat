@@ -79,7 +79,6 @@ namespace CombatEditor
             List<string> errors, string name)
         {
             var attributes = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var attribute in CombatAttributeKeys.Defaults()) attributes.Add(attribute.id);
             if (library)
                 foreach (var attribute in library.attributes ?? new List<CombatAttributeDefinition>())
                     if (attribute != null && !string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
@@ -90,7 +89,7 @@ namespace CombatEditor
                 if (condition == null || condition.subject != CombatConditionSubject.Self) continue;
                 if (condition.kind == CombatConditionKind.Attribute && !attributes.Contains(condition.key ?? ""))
                     errors.Add(name + "候选角色的条件属性不存在：" + condition.key);
-                if (condition.kind == CombatConditionKind.Effect && (!library || library.FindEffect(condition.key) == null))
+                if ((condition.kind == CombatConditionKind.Effect || condition.kind == CombatConditionKind.EffectStacks) && (!library || library.FindEffect(condition.key) == null))
                     errors.Add(name + "候选角色的条件 Buff 不存在：" + condition.key);
             }
         }

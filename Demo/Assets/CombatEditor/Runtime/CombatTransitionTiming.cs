@@ -7,6 +7,18 @@ namespace CombatEditor
     public enum CombatTransitionSyncMode { None, Marker }
 
     [Serializable]
+    public sealed class CombatFormChange
+    {
+        public bool enabled;
+        public bool switchModule;
+        public string moduleId;
+        public CombatLocomotionProfile locomotion;
+        public string weaponMountPath;
+
+        public CombatFormChange Copy() => (CombatFormChange)MemberwiseClone();
+    }
+
+    [Serializable]
     public sealed class CombatSyncMarker
     {
         public string id = Guid.NewGuid().ToString("N");
@@ -33,7 +45,7 @@ namespace CombatEditor
         {
             reason = "";
             // Unity serializes an unassigned AnimationCurve as a zero-key curve when an asset is saved.
-            // Both representations mean the built-in Smoothstep, preserving old movesets after resaving.
+            // An empty custom curve selects the built-in Smoothstep.
             if (curve == null || curve.length == 0) return true;
             if (curve.length < 2) { reason = "混合曲线至少需要两个关键帧"; return false; }
             var keys = curve.keys;

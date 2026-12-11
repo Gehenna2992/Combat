@@ -150,7 +150,7 @@ namespace CombatEditor.Authoring
                     { location.Item = CombatTimelineItem.Transition; location.SelectionId = id; return location; }
                     foreach (var window in action.windows ?? new List<CombatWindow>())
                     {
-                        if (window == null || window.kind == CombatWindowKind.Invulnerable) continue;
+                        if (window == null) continue;
                         int page = window.effectRules?.Any(rule => rule != null && (rule.id == id || "hit-rule:" + window.id + ":" + rule.id == id)) == true ? 1 :
                             window.damageRules?.Any(rule => rule != null && rule.id == id) == true ? 0 : -1;
                         if (window.id != id && page < 0) continue;
@@ -179,7 +179,7 @@ namespace CombatEditor.Authoring
             var fallback = actions.FirstOrDefault(location => location.Action.id == item.ActionId);
             if (fallback == null) return null;
             if (!string.IsNullOrEmpty(item.TransitionId))
-                fallback.Note = "记录中的规则未在当前配置中找到，可能来自自动入口或配置已变化；已定位关联动作。";
+                fallback.Note = "记录中的规则未在当前配置中找到，已定位关联动作。";
             else if ((item.Category & CombatRuntimeDiagnosticCategory.Sustain) != 0 && fallback.Action.sustain?.enabled == true)
                 fallback.Item = CombatTimelineItem.Sustain;
             else if ((item.Category & (CombatRuntimeDiagnosticCategory.Ability | CombatRuntimeDiagnosticCategory.Cooldown)) != 0 && fallback.Action.skill?.enabled == true)

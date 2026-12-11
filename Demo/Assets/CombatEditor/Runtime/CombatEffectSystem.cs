@@ -44,7 +44,7 @@ namespace CombatEditor
     }
 
     /// <summary>Owns attributes, tag leases and snapshotted effects without scene or global-time dependencies.</summary>
-    public sealed partial class CombatEffectSystem : CombatConditionValues
+    public sealed partial class CombatEffectSystem : ICombatConditionSource
     {
         sealed class ActiveEffect
         {
@@ -53,7 +53,7 @@ namespace CombatEditor
             public object owner;
             public ICombatConditionSource source;
             public StateRuleOrigin origin;
-            public int stacks = 1;
+            public int stacks;
             public double expiresAt;
             public double firstPeriodAt;
             public long periodsExecuted;
@@ -88,6 +88,14 @@ namespace CombatEditor
             foreach (var effect in active) if (effect.definition.id == effectId) return true;
             return false;
         }
+        public long GetEffectStacks(string effectId)
+        {
+            long stacks = 0;
+            foreach (var effect in active)
+                if (effect.definition.id == effectId) stacks += effect.stacks;
+            return stacks;
+        }
+
         public CombatAbilitySystemSnapshot Snapshot => GetSnapshot();
 
         public CombatEffectSystem(CombatAbilityLibrary library) : this(library, null) { }
@@ -96,13 +104,8 @@ namespace CombatEditor
         {
             var errors = CombatAbilityValidation.Validate(library);
             if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors), nameof(library));
-            // Defaults remain available to older action sets that have no ability library.
-            foreach (var definition in CombatAttributeKeys.Defaults()) attributes.Add(definition.id, definition);
-            if (library)
-            {
-                foreach (var definition in library.attributes) attributes[definition.id] = definition.Copy();
-                foreach (var definition in library.effects) definitions.Add(definition.id, definition.Copy());
-            }
+            foreach (var definition in library.attributes) attributes.Add(definition.id, definition.Copy());
+            foreach (var definition in library.effects) definitions.Add(definition.id, definition.Copy());
             foreach (var definition in attributes.Values) bases.Add(definition.id, Clamp(definition.defaultValue, definition));
             if (initialHealth.HasValue && CombatValidation.Finite(initialHealth.Value))
                 bases[CombatAttributeKeys.Health] = Clamp(initialHealth.Value, attributes[CombatAttributeKeys.Health]);
@@ -112,35 +115,6 @@ namespace CombatEditor
         public float GetBase(string attributeId) => attributeId != null && bases.TryGetValue(attributeId, out var value) ? value : 0;
         public string GetAttributeDisplayName(string attributeId)
             => attributeId != null && attributes.TryGetValue(attributeId, out var definition) ? definition.displayName : attributeId ?? "未指定属性";
-
-        // Preserve the existing condition-values API for integrations predating the ability library.
-        public override void SetAttribute(string key, float value)
-        {
-            if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("属性标识不能为空", nameof(key));
-            if (!CombatValidation.Finite(value)) throw new ArgumentException("属性值必须为有限数值", nameof(value));
-            if (attributes.ContainsKey(key)) { SetBase(key, value); return; }
-            bool changed = !base.TryGetAttribute(key, out var previous) || previous != value;
-            base.SetAttribute(key, value);
-            if (changed) { RecordAttribute(key, previous, value, "外部属性设置"); Version++; ReconcileRemovals(); }
-        }
-
-        public override bool RemoveAttribute(string key)
-        {
-            bool removed = base.RemoveAttribute(key);
-            if (removed)
-            {
-                if (RuntimeDiagnostics.Enabled) RecordInformation("属性「" + key + "」已移除", "属性标识：" + key,
-                    CombatRuntimeDiagnosticCategory.Attribute);
-                Version++; ReconcileRemovals();
-            }
-            return removed;
-        }
-
-        public override void SetTag(string key, bool present = true)
-        {
-            if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("标签标识不能为空", nameof(key));
-            SetOwnedTag(key, anonymousOwner, present);
-        }
 
         public bool SetBase(string attributeId, float value)
         {
@@ -154,10 +128,10 @@ namespace CombatEditor
             return true;
         }
 
-        public override bool TryGetAttribute(string key, out float value)
+        public bool TryGetAttribute(string key, out float value)
         {
             value = 0;
-            if (key == null || !attributes.TryGetValue(key, out var definition)) return base.TryGetAttribute(key, out value);
+            if (key == null || !attributes.TryGetValue(key, out var definition)) return false;
             double addition = 0, multiplication = 1;
             double? replacement = null;
             // Stacking is per owner. Modifiers are recomputed from base values to avoid undo drift.
@@ -177,11 +151,11 @@ namespace CombatEditor
             return true;
         }
 
-        public override bool HasTag(string key)
+        public bool HasTag(string key)
         {
             if (string.IsNullOrWhiteSpace(key)) return false;
             if (tagOwners.TryGetValue(key, out var owners) && owners.Count > 0) return true;
-            return base.HasTag(key) || active.Exists(effect => effect.definition.grantedTags.Contains(key));
+            return active.Exists(effect => effect.definition.grantedTags.Contains(key));
         }
 
         /// <summary>Manual tags are leased per owner; releasing one owner preserves all other grants.</summary>
@@ -208,10 +182,6 @@ namespace CombatEditor
             return changed;
         }
 
-        // Keep explicit owner calls compatible. The third argument must remain required: a two-argument
-        // object overload hides the inherited bool API during C# overload lookup, boxing false as an owner.
-        public bool SetTag(string key, object owner, bool present) => SetOwnedTag(key, owner, present);
-
         public long Apply(string effectId, object owner, out string reason) => Apply(effectId, owner, 0, null, out reason);
 
         public bool TryGetEffectDefinition(string id, out CombatEffectDefinition definition)
@@ -223,33 +193,40 @@ namespace CombatEditor
 
         /// <param name="durationOverride">Zero uses the definition; minus one holds an effect until explicit removal.</param>
         public long Apply(string effectId, object owner, float durationOverride, ICombatConditionSource source, out string reason)
+            => Apply(effectId, owner, durationOverride, source, 1, out reason);
+
+        public long Apply(string effectId, object owner, float durationOverride, ICombatConditionSource source, int stackCount, out string reason)
         {
             reason = "";
             if (effectId == null || !definitions.TryGetValue(effectId, out var definition))
             { reason = "状态效果不存在：" + effectId; RecordRejected(effectId, reason); return 0; }
-            return ApplyDefinition(definition, owner, durationOverride, source, out reason);
+            return ApplyDefinition(definition, owner, durationOverride, source, stackCount, out reason);
         }
 
         /// <summary>Applies the source's effect snapshot without registering it in the recipient's library.</summary>
         public long Apply(CombatEffectDefinition definition, object owner, float durationOverride,
             ICombatConditionSource source, out string reason)
+            => Apply(definition, owner, durationOverride, source, 1, out reason);
+
+        public long Apply(CombatEffectDefinition definition, object owner, float durationOverride,
+            ICombatConditionSource source, int stackCount, out string reason)
         {
             reason = "";
             var snapshot = definition?.Copy();
             var errors = CombatAbilityValidation.ValidateEffectDefinition(snapshot, attributes.Keys);
             if (errors.Count > 0) { reason = string.Join("；", errors); RecordRejected(snapshot?.id, reason); return 0; }
-            return ApplyDefinition(snapshot, owner, durationOverride, source, out reason);
+            return ApplyDefinition(snapshot, owner, durationOverride, source, stackCount, out reason);
         }
 
         long ApplyDefinition(CombatEffectDefinition definition, object owner, float durationOverride,
-            ICombatConditionSource source, out string reason)
+            ICombatConditionSource source, int stackCount, out string reason)
         {
             using (DeferStateRules(ResolveAppliedStateRuleOrigin(source)))
-                return ApplyDefinitionCore(definition, owner, durationOverride, source, out reason);
+                return ApplyDefinitionCore(definition, owner, durationOverride, source, stackCount, out reason);
         }
 
         long ApplyDefinitionCore(CombatEffectDefinition definition, object owner, float durationOverride,
-            ICombatConditionSource source, out string reason)
+            ICombatConditionSource source, int stackCount, out string reason)
         {
             reason = "";
             if (!CombatValidation.Finite(durationOverride) || durationOverride < 0 && durationOverride != -1)
@@ -262,11 +239,13 @@ namespace CombatEditor
                 RecordEffect("瞬时生效", definition, instantHandle, 1, owner, source);
                 ApplyToBase(definition.modifiers, 1, definition, false);
                 ReconcileRemovals();
+                ApplyBuffForm(definition);
                 return instantHandle;
             }
             double lifetime = durationOverride == -1 || durationOverride == 0 && definition.durationMode == CombatEffectDurationMode.Infinite
                 ? double.PositiveInfinity : durationOverride > 0 ? durationOverride : definition.duration;
             if (lifetime <= 0 || double.IsNaN(lifetime)) { reason = "状态效果持续时间必须大于零"; RecordRejected(definition.id, reason); return 0; }
+            int addedStacks = Math.Max(1, stackCount);
             owner = owner ?? anonymousOwner;
             var previous = active.Find(effect => effect.definition.id == definition.id && ReferenceEquals(effect.owner, owner));
             if (previous != null)
@@ -283,16 +262,20 @@ namespace CombatEditor
                         previous.expiresAt = Time + lifetime;
                         if (beforeRefresh != null) RecordDiagnosticChanges(beforeRefresh, "Buff「" + definition.displayName + "」刷新");
                         RecordEffect("刷新", previous);
-                        Version++; ReconcileRemovals(); return previous.handle;
+                        Version++; ReconcileRemovals();
+                        ApplyBuffForm(definition);
+                        return previous.handle;
                     case CombatEffectStackPolicy.Stack:
                         var beforeStack = CaptureDiagnosticState();
                         previous.definition = definition; previous.source = source;
                         previous.origin = ResolveAppliedStateRuleOrigin(source);
-                        previous.stacks = Math.Min(definition.maxStacks, previous.stacks + 1);
+                        previous.stacks = (int)Math.Min(definition.maxStacks, (long)previous.stacks + addedStacks);
                         previous.expiresAt = Time + lifetime;
                         if (beforeStack != null) RecordDiagnosticChanges(beforeStack, "Buff「" + definition.displayName + "」叠层并刷新");
                         RecordEffect("叠层并刷新", previous);
-                        Version++; ReconcileRemovals(); return previous.handle;
+                        Version++; ReconcileRemovals();
+                        ApplyBuffForm(definition);
+                        return previous.handle;
                     case CombatEffectStackPolicy.Replace:
                         var beforeReplace = CaptureDiagnosticState();
                         active.Remove(previous);
@@ -304,13 +287,21 @@ namespace CombatEditor
             {
                 handle = ++nextHandle, definition = definition, owner = owner, source = source,
                 origin = ResolveAppliedStateRuleOrigin(source),
+                stacks = Math.Min(definition.maxStacks, addedStacks),
                 expiresAt = Time + lifetime, firstPeriodAt = Time + definition.period
             };
             var beforeApply = CaptureDiagnosticState();
             active.Add(effect);
             if (beforeApply != null) RecordDiagnosticChanges(beforeApply, "Buff「" + definition.displayName + "」施加");
             RecordEffect("施加", effect); Version++; ReconcileRemovals();
+            ApplyBuffForm(definition);
             return effect.handle;
+        }
+
+        void ApplyBuffForm(CombatEffectDefinition definition)
+        {
+            if (definition.formChange?.enabled == true)
+                ActionRunner?.ApplyFormChange(definition.formChange, definition.id, definition.displayName);
         }
 
         public bool Remove(long handle)
@@ -322,6 +313,29 @@ namespace CombatEditor
             if (before != null) RecordDiagnosticChanges(before, "Buff「" + effect.definition.displayName + "」主动移除");
             RecordEffect("主动移除", effect);
             Version++; ReconcileRemovals(); return true;
+        }
+
+        public int RemoveEffects(string effectId)
+        {
+            return string.IsNullOrWhiteSpace(effectId) ? 0 : RemoveMatchingEffects(effect => effect.definition.id == effectId, "主动移除");
+        }
+
+        internal void ClearEffectsOnConfirmedHit() => RemoveMatchingEffects(effect => effect.definition.clearOnConfirmedHit, "受击移除");
+
+        int RemoveMatchingEffects(Predicate<ActiveEffect> matches, string reason)
+        {
+            if (!active.Exists(matches)) return 0;
+            var before = CaptureDiagnosticState();
+            int removed = active.RemoveAll(effect =>
+            {
+                if (!matches(effect)) return false;
+                RecordEffect(reason, effect);
+                return true;
+            });
+            if (before != null) RecordDiagnosticChanges(before, reason);
+            Version++;
+            ReconcileRemovals();
+            return removed;
         }
 
         public int ReleaseOwner(object owner)
@@ -449,18 +463,12 @@ namespace CombatEditor
 
         public CombatAbilitySystemSnapshot GetSnapshot()
         {
-            var values = StoredAttributes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            foreach (var id in attributes.Keys) { TryGetAttribute(id, out float value); values[id] = value; }
-            var tags = new HashSet<string>(StoredTags, StringComparer.Ordinal);
-            tags.UnionWith(tagOwners.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key));
-            foreach (var effect in active) tags.UnionWith(effect.definition.grantedTags);
+            var state = ReadCurrentState();
             var effects = active.ConvertAll(effect => new CombatEffectSnapshot(effect.handle, effect.definition,
                 ReferenceEquals(effect.owner, anonymousOwner) ? null : effect.owner, effect.stacks,
                 double.IsPositiveInfinity(effect.expiresAt) ? -1 : (float)Math.Max(0, effect.expiresAt - Time)));
-            var snapshotBases = StoredAttributes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-            foreach (var pair in bases) snapshotBases[pair.Key] = pair.Value;
-            return new CombatAbilitySystemSnapshot(Time, values, snapshotBases,
-                tags.OrderBy(tag => tag, StringComparer.Ordinal).ToList(), effects);
+            return new CombatAbilitySystemSnapshot(Time, state.attributes, new Dictionary<string, float>(bases, StringComparer.Ordinal),
+                state.tags.OrderBy(tag => tag, StringComparer.Ordinal).ToList(), effects);
         }
 
         void ApplyToBase(List<CombatAttributeModifier> modifiers, int stacks, CombatEffectDefinition cause, bool periodic)
@@ -543,13 +551,13 @@ namespace CombatEditor
             internal HashSet<string> tags;
         }
 
-        DiagnosticState CaptureDiagnosticState()
+        DiagnosticState CaptureDiagnosticState() => RuntimeDiagnostics.Enabled ? ReadCurrentState() : null;
+
+        DiagnosticState ReadCurrentState()
         {
-            if (!RuntimeDiagnostics.Enabled) return null;
-            var values = StoredAttributes.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+            var values = new Dictionary<string, float>(StringComparer.Ordinal);
             foreach (var key in attributes.Keys) { TryGetAttribute(key, out float value); values[key] = value; }
-            var tags = new HashSet<string>(StoredTags, StringComparer.Ordinal);
-            tags.UnionWith(tagOwners.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key));
+            var tags = new HashSet<string>(tagOwners.Where(pair => pair.Value.Count > 0).Select(pair => pair.Key), StringComparer.Ordinal);
             foreach (var effect in active) tags.UnionWith(effect.definition.grantedTags);
             return new DiagnosticState { attributes = values, tags = tags };
         }

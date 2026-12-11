@@ -56,7 +56,7 @@ namespace CombatEditor.Authoring
         {
             if(hitInspectorTabs==null)return;
             var window=timeline?.SelectedWindow;
-            bool shown=!cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&timeline?.SelectionKind==CombatTimelineItem.Window&&window?.kind==CombatWindowKind.Hit;
+            bool shown=!cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&timeline?.SelectionKind==CombatTimelineItem.Window&&timeline.SelectedBuffBranch==null&&window?.kind==CombatWindowKind.Hit;
             hitInspectorTabs.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;
             if(!shown)return;
             int effects=window.effectRules?.Count??0;
@@ -65,6 +65,58 @@ namespace CombatEditor.Authoring
             int feedbacks=window.outcomeFeedbacks?.Count??0;
             hitInspectorToggles[2].tooltip="基础反馈"+(feedbacks>0?"，另有 "+feedbacks+" 个结果覆盖":"，可按命中结果覆盖");
             for(int i=0;i<hitInspectorToggles.Length;i++)hitInspectorToggles[i].SetValueWithoutNotify(i==hitInspectorPage);
+        }
+
+        void DrawSelectedHitBuffBranch(SerializedProperty window)
+        {
+            int index = timeline.SelectedWindow.buffBranches.FindIndex(item => item?.id == timeline.SelectedBuffBranch.id);
+            if (index < 0) return;
+            var branch = window.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(index);
+            DrawBuffBranchConditions(branch);
+            var geometry = branch.FindPropertyRelative("overrideRadius");
+            EditorGUILayout.PropertyField(geometry, new GUIContent("更改检测尺寸"));
+            if (geometry.boolValue)
+            {
+                var shape = timeline.SelectedWindow.detection?.shape ?? CombatHitShape.Sphere;
+                if (shape == CombatHitShape.Box) DrawFields(branch, "size");
+                else if (shape == CombatHitShape.Capsule) DrawFields(branch, "radius", "height");
+                else DrawFields(branch, "radius");
+            }
+            DrawBranchValue(branch, "overrideDamage", "damage", "更改基础伤害");
+            DrawBranchValue(branch, "overrideFeedback", "feedback", "更改基础打击反馈");
+        }
+
+        void DrawBuffBranchConditions(SerializedProperty branch)
+        {
+            DrawFields(branch, "displayName", "enabled", "priority");
+            var condition = branch.FindPropertyRelative("condition");
+            var kind = condition.FindPropertyRelative("kind");
+            var expected = condition.FindPropertyRelative("expected");
+            int mode = kind.intValue == (int)CombatConditionKind.EffectStacks ? 2 : expected.boolValue ? 0 : 1;
+            int newMode = EditorGUILayout.Popup("Buff 条件", mode, new[] { "持有", "未持有", "层数比较" });
+            if (mode != newMode)
+            {
+                kind.intValue = (int)(newMode == 2 ? CombatConditionKind.EffectStacks : CombatConditionKind.Effect);
+                expected.boolValue = newMode != 1;
+            }
+            ChineseInspector.Draw(condition.FindPropertyRelative("subject"));
+            CombatAbilityGUI.DrawEffectReference(condition.FindPropertyRelative("key"), set.abilityLibrary);
+            if (newMode == 2)
+            {
+                DrawFields(condition, "comparison");
+                var value = condition.FindPropertyRelative("value");
+                EditorGUI.BeginChangeCheck();
+                int stacks = EditorGUILayout.IntField("层数", Mathf.RoundToInt(value.floatValue));
+                if (EditorGUI.EndChangeCheck()) value.floatValue = Mathf.Max(0, stacks);
+            }
+            EditorGUILayout.HelpBox("事件触发时选择优先级最高的匹配分支，同级按创建顺序。区间持续期间沿用本次选择。", MessageType.None);
+        }
+
+        void DrawBranchValue(SerializedProperty branch, string toggle, string field, string label)
+        {
+            var enabled = branch.FindPropertyRelative(toggle);
+            EditorGUILayout.PropertyField(enabled, new GUIContent(label));
+            if (enabled.boolValue) ChineseInspector.Draw(branch.FindPropertyRelative(field));
         }
 
         void DrawSelectedHitWindow(SerializedProperty window,SerializedObject owner)
@@ -107,7 +159,7 @@ namespace CombatEditor.Authoring
 
         void DrawSelectedDefenseWindow(SerializedProperty window)
         {
-            var kind=(CombatWindowKind)window.FindPropertyRelative("kind").enumValueIndex;
+            var kind=(CombatWindowKind)window.FindPropertyRelative("kind").intValue;
             var defense=window.FindPropertyRelative("defense");
             if(kind==CombatWindowKind.Block)
                 InspectorSection("格挡能力",()=>
@@ -127,8 +179,6 @@ namespace CombatEditor.Authoring
                     DrawFields(defense,"perfectDodgeThreatRadius");
                     EditorGUILayout.LabelField(new GUIContent("配合无敌 Buff 使用，受到攻击威胁时判定。","需要同时持有无敌状态，并有实际攻击进入命中范围或扩展威胁范围。无敌由 Buff 轨道配置。"),EditorStyles.wordWrappedMiniLabel);
                 });
-            else if(kind==CombatWindowKind.Invulnerable)
-                EditorGUILayout.LabelField("这是保留的旧无敌窗口。新动作请在 Buff 轨道配置授予无敌标签的 Buff。",EditorStyles.wordWrappedMiniLabel);
         }
 
         void DrawHitFeedback(SerializedProperty window,SerializedObject owner)

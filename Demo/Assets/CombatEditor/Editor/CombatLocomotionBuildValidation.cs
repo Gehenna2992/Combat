@@ -61,13 +61,22 @@ namespace CombatEditor.Authoring
 
         static void PrepareMotion(CombatActionActor actor)
         {
-            var profile = actor.actionSet ? actor.actionSet.locomotionProfile : null;
-            if (!profile) return;
+            if (!actor.actionSet) return;
             var animator = actor.animator ? actor.animator : actor.GetComponentInChildren<Animator>(true);
             if (!animator) return;
-            CombatLocomotionMotionPreparation.Prepare(profile, animator);
-            foreach (var state in profile.states)
-                if (state?.footstepProfile) AssetDatabase.SaveAssetIfDirty(state.footstepProfile);
+
+            var profiles = new HashSet<CombatLocomotionProfile> { actor.actionSet.locomotionProfile };
+            if (actor.actionSet.abilityLibrary)
+                foreach (var effect in actor.actionSet.abilityLibrary.effects ?? Enumerable.Empty<CombatEffectDefinition>())
+                    if (effect?.formChange?.enabled == true) profiles.Add(effect.formChange.locomotion);
+
+            foreach (var profile in profiles)
+            {
+                if (!profile) continue;
+                CombatLocomotionMotionPreparation.Prepare(profile, animator);
+                foreach (var state in profile.states)
+                    if (state?.footstepProfile) AssetDatabase.SaveAssetIfDirty(state.footstepProfile);
+            }
         }
     }
 }

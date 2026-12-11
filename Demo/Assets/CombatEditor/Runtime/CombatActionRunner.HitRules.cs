@@ -20,7 +20,7 @@ namespace CombatEditor
         }
 
         static string RuleScope(CombatWindow window, CombatHitEffectRule rule)
-            => string.IsNullOrEmpty(rule.sharedScopeId) ? window.id + ":" + rule.id : "shared:" + rule.sharedScopeId;
+            => window.id + ":" + rule.id;
 
         bool HitConditionsAllow(List<CombatCondition> conditions, CombatActionInstance instance,
             ICombatConditionSource target, string name, string diagnosticId)
@@ -52,8 +52,7 @@ namespace CombatEditor
             foreach (var rule in window.effectRules)
             {
                 if (Current != instance) return;
-                if (rule.trigger != trigger || !string.IsNullOrEmpty(rule.requiredAbilityId) && rule.requiredAbilityId != instance.Ability?.id ||
-                    rule.useTriggerRange && (instance.Time < rule.triggerStart || instance.Time > rule.triggerEnd)) continue;
+                if (rule.trigger != trigger || !string.IsNullOrEmpty(rule.requiredAbilityId) && rule.requiredAbilityId != instance.Ability?.id) continue;
                 string scope = RuleScope(window, rule);
                 if (rule.frequency == CombatHitEffectFrequency.OncePerAction && playback.effectRulesFired.Contains(scope) ||
                     rule.frequency == CombatHitEffectFrequency.OncePerTarget && playback.effectRuleVictims.TryGetValue(scope, out var victims) && victims.Contains(victimKey)) continue;
@@ -78,7 +77,7 @@ namespace CombatEditor
                     if (Current != instance) return;
                     var recipient = application.target == CombatEffectTarget.Self ? Effects : targetEffects;
                     if (recipient == null) { Log(rule.displayName + "失败：没有实际命中敌人可接收 Buff", CombatRuntimeTopic.Buff); continue; }
-                    if (ApplySourceEffect(recipient, application.effectId, this, application.durationOverride, out var reason) == 0)
+                    if (ApplySourceEffect(recipient, application.effectId, this, application.durationOverride, application.stackCount, out var reason) == 0)
                         Log(rule.displayName + "失败：" + reason, CombatRuntimeTopic.Buff);
                     else applied = true;
                 }

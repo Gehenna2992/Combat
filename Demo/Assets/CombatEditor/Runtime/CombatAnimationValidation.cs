@@ -16,7 +16,8 @@ namespace CombatEditor
                 if(string.IsNullOrWhiteSpace(marker.id)||!ids.Add(marker.id))errors.Add(prefix+"同步标记标识缺失或重复");
                 if(string.IsNullOrWhiteSpace(marker.displayName))errors.Add(prefix+"同步标记名称不能为空");
                 if(!CombatValidation.Finite(marker.time)||marker.time<0||marker.time>action.duration)errors.Add(prefix+"同步标记时间越界");
-                if(!string.IsNullOrWhiteSpace(marker.displayName)&&!CombatTransitionTiming.TryMarker(action,marker.displayName,out _,out string reason))errors.Add(prefix+reason);
+                if(!string.IsNullOrWhiteSpace(marker.displayName)&&
+                    !CombatTransitionTiming.TryMarker(action,marker.displayName,out _,out string reason))errors.Add(prefix+reason);
             }
         }
         public static void ValidateTransition(ActionTransition edge,CombatAction source,CombatAction target,List<string> errors,string prefix)

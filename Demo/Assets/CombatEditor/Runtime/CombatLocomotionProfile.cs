@@ -29,7 +29,6 @@ namespace CombatEditor
         public CombatFootstepProfile footstepProfile;
         public CombatLocomotionStateRole role;
         public CombatLocomotionMotionSource motionSource;
-        [HideInInspector] public CombatLocomotionGait gait; // Serialized compatibility only.
         public bool overrideMovementSpeed;
         public float movementSpeed = 2;
         public bool adaptAnimationRate;
@@ -43,7 +42,7 @@ namespace CombatEditor
         public int StateHash => Animator.StringToHash(stateFullPath ?? "");
         public bool IsValidated(CombatLocomotionProfile profile) => profile && validation != null &&
             validation.controller == profile.controller && validation.stateFullPath == stateFullPath &&
-            validation.layer == layer && footstepProfile && validation.clip == footstepProfile.clip &&
+            validation.layer == layer && profile.footstepSet && profile.footstepSet.Contains(footstepProfile) && validation.clip == footstepProfile.clip &&
             validation.speedParameter == speedParameter && Mathf.Abs(validation.baselineSpeed - baselineSpeed) < .0001f;
     }
 
@@ -57,6 +56,7 @@ namespace CombatEditor
         public string aliases = "locomotion controller";
         public RuntimeAnimatorController controller;
         public CombatActionSet actionSet;
+        public CombatFootstepSet footstepSet;
         public CombatLocomotionControlSettings control = new CombatLocomotionControlSettings();
         public List<CombatLocomotionStateBinding> states = new List<CombatLocomotionStateBinding>();
         public List<CombatLocomotionTransitionRule> transitions = new List<CombatLocomotionTransitionRule>();
@@ -70,21 +70,16 @@ namespace CombatEditor
     public sealed class CombatLocomotionControlSettings
     {
         public bool enabled;
-        public CombatLocomotionSpeedSource speedSource;
+        public CombatLocomotionSpeedSource speedSource = CombatLocomotionSpeedSource.StateTarget;
         public float targetSpeed = 2;
-        // Zero explicitly preserves instantaneous acceleration for older configurations.
         public float acceleration = 8;
-        [HideInInspector] public float walkSpeed = 2;
-        [HideInInspector] public float runSpeed = 5;
         public float turnSpeed = 540;
         public float deceleration = 12;
         public float quickTurnSeconds = .2f;
         public float quickTurnMinAngle = 150;
-        [HideInInspector] public bool resetModeWhenIdle = true;
     }
 
-    // Keep zero for assets serialized before speed ownership was separated from gait.
-    public enum CombatLocomotionSpeedSource { LegacyGait = 0, StateTarget = 1, GlobalTarget = 2 }
+    public enum CombatLocomotionSpeedSource { StateTarget = 1, GlobalTarget = 2 }
 
     public sealed class CombatLocomotionTransitionPlan
     {

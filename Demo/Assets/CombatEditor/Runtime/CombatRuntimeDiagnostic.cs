@@ -134,8 +134,7 @@ namespace CombatEditor
             if (instance != null)
                 foreach (var edge in instance.Definition.transitions) RecordResponseLockedRule(instance, edge);
             var entries = GetActiveEntries();
-            foreach (var edge in entries.Explicit) RecordResponseLockedRule(instance, edge);
-            if (entries.Implicit != null) RecordResponseLockedRule(instance, entries.Implicit);
+            foreach (var edge in entries) RecordResponseLockedRule(instance, edge);
             if (TryRememberedCombo(out var group, out var next) && IsActionAvailable(next.id, ActiveModuleId) &&
                 (instance == null || instance.Definition.comboGroupId != group.id))
                 RecordResponseLockedRule(instance, ComboResumeEdge(group, next, new UnityEngine.Vector2(0, next.duration)));
@@ -169,11 +168,10 @@ namespace CombatEditor
                 " 秒，允许区间 " + edge.start.ToString("F3") + "～" + edge.end.ToString("F3") + " 秒");
         }
 
-        void RecordBlockedEntrances(CombatActionInstance instance, EntryBindings entries)
+        void RecordBlockedEntrances(CombatActionInstance instance, ActionTransition[] entries)
         {
             if (!DetailedDiagnosticsEnabled) return;
-            foreach (var edge in entries.Explicit) RecordBlockedEntrance(instance, edge);
-            if (entries.Implicit != null) RecordBlockedEntrance(instance, entries.Implicit);
+            foreach (var edge in entries) RecordBlockedEntrance(instance, edge);
         }
 
         void RecordBlockedEntrance(CombatActionInstance instance, ActionTransition edge)

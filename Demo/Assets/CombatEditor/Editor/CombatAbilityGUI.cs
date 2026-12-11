@@ -64,8 +64,8 @@ namespace CombatEditor.Authoring
         static void DrawStateConditions(SerializedProperty array, CombatAbilityLibrary library)
         {
             if (array.arraySize == 0) EditorGUILayout.LabelField("至少添加一个条件；需要初始执行一次时，可使用固定条件并勾选初始执行。", EditorStyles.wordWrappedMiniLabel);
-            var kinds = new[] { CombatConditionKind.Attribute, CombatConditionKind.Tag, CombatConditionKind.Effect, CombatConditionKind.Always };
-            var labels = new[] { "属性比较", "标签判断", "Buff 判断", "固定条件" };
+            var kinds = new[] { CombatConditionKind.Attribute, CombatConditionKind.Tag, CombatConditionKind.Effect, CombatConditionKind.EffectStacks, CombatConditionKind.Always };
+            var labels = new[] { "属性比较", "标签判断", "Buff 判断", "Buff 层数", "固定条件" };
             for (int i = 0; i < array.arraySize; i++)
             {
                 var condition = array.GetArrayElementAtIndex(i);
@@ -74,8 +74,8 @@ namespace CombatEditor.Authoring
                     if (RowHeader("条件 " + (i + 1), array, i)) break;
                     var kind = condition.FindPropertyRelative("kind");
                     int index = Array.IndexOf(kinds, (CombatConditionKind)kind.intValue);
-                    var choices = index < 0 ? new[] { "属性比较", "标签判断", "Buff 判断", "固定条件", "无效类型，请重新选择" } : labels;
-                    EditorGUI.BeginChangeCheck(); index = EditorGUILayout.Popup("条件类型", index < 0 ? 4 : index, choices);
+                    var choices = index < 0 ? new[] { "属性比较", "标签判断", "Buff 判断", "Buff 层数", "固定条件", "无效类型，请重新选择" } : labels;
+                    EditorGUI.BeginChangeCheck(); index = EditorGUILayout.Popup("条件类型", index < 0 ? kinds.Length : index, choices);
                     if (EditorGUI.EndChangeCheck() && index < kinds.Length) kind.intValue = (int)kinds[index];
                     var subject = condition.FindPropertyRelative("subject");
                     EditorGUILayout.LabelField("条件对象", subject.intValue == (int)CombatConditionSubject.Self ? "自身" : "无效：状态规则只能检查自身");
@@ -86,6 +86,9 @@ namespace CombatEditor.Authoring
                             DrawAttributeReference(condition.FindPropertyRelative("key"), library, "比较属性"); Field(condition, "comparison"); Field(condition, "value"); break;
                         case CombatConditionKind.Tag: Field(condition, "key", "标签标识"); break;
                         case CombatConditionKind.Effect: DrawEffectReference(condition.FindPropertyRelative("key"), library, "持有的 Buff"); break;
+                        case CombatConditionKind.EffectStacks:
+                            DrawEffectReference(condition.FindPropertyRelative("key"), library, "比较层数的 Buff");
+                            Field(condition, "comparison"); Field(condition, "value", "层数"); break;
                     }
                     Field(condition, "expected", "要求判断成立", "勾选要求判断成立；取消则要求判断不成立");
                 }
@@ -140,6 +143,7 @@ namespace CombatEditor.Authoring
             var item = array.GetArrayElementAtIndex(array.arraySize++);
             item.FindPropertyRelative("target").intValue = (int)target;
             item.FindPropertyRelative("effectId").stringValue = "";
+            item.FindPropertyRelative("stackCount").intValue = 1;
             item.FindPropertyRelative("durationOverride").floatValue = 0;
             item.isExpanded = true; array.isExpanded = true;
         }
@@ -173,6 +177,17 @@ namespace CombatEditor.Authoring
                 if (target.intValue != (int)CombatEffectTarget.Self && GUILayout.Button("将作用对象改为自身")) target.intValue = (int)CombatEffectTarget.Self;
             }
         }
+        internal static void DrawAppliedStacks(SerializedProperty property)
+        {
+            var label = new GUIContent("施加层数", "单次触发施加的层数。最终层数受 Buff 定义的层数上限和重复施加方式影响。");
+            var rect = EditorGUILayout.GetControlRect();
+            using (var scope = new EditorGUI.PropertyScope(rect, label, property))
+            {
+                EditorGUI.BeginChangeCheck();
+                int value = EditorGUI.IntField(rect, scope.content, Mathf.Max(1, property.intValue));
+                if (EditorGUI.EndChangeCheck()) property.intValue = Mathf.Max(1, value);
+            }
+        }
         public static void DrawEffectApplications(SerializedProperty array, CombatAbilityLibrary library, bool selfOnly)
         {
             if (array == null || array.arraySize == 0) return;
@@ -196,6 +211,7 @@ namespace CombatEditor.Authoring
                     }
                     else
                     {
+                        DrawAppliedStacks(item.FindPropertyRelative("stackCount"));
                         bool custom = duration.floatValue != 0;
                         bool next = EditorGUILayout.Toggle("自定义持续时间", custom);
                         if (next != custom) duration.floatValue = next ? Mathf.Max(.01f, effect?.duration ?? 1) : 0;
@@ -329,7 +345,7 @@ namespace CombatEditor.Authoring
             if (EditorGUI.EndChangeCheck() && index < gestures.Length) gesture.intValue = (int)gestures[index];
             EditorGUILayout.LabelField("读取当前前台角色的输入；各可操作角色的输入配置应包含此输入标识。", EditorStyles.wordWrappedMiniLabel);
         }
-        public static void DrawEffect(SerializedProperty item, CombatAbilityLibrary library)
+        public static void DrawEffect(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null)
         {
             var duration = item.FindPropertyRelative("durationMode");
             Section("持续与重复施加", () =>
@@ -339,10 +355,12 @@ namespace CombatEditor.Authoring
                     Field(item, "duration", "默认持续时间（秒）", "动作时间轴中的时间点施加或命中结果规则可覆盖该值；卡肉期间仍正常计时");
                 if (duration.enumValueIndex != (int)CombatEffectDurationMode.Instant)
                 {
+                    Field(item, "clearOnConfirmedHit", "受击时清除", "承受普通命中或破防时清除该 Buff 的全部层数，成功格挡与弹反会保留。");
                     Field(item, "stackPolicy");
                     if (item.FindPropertyRelative("stackPolicy").enumValueIndex == (int)CombatEffectStackPolicy.Stack)
                         Field(item, "maxStacks");
                 }
+                DrawBuffForm(item.FindPropertyRelative("formChange"), set);
             });
             bool instant = duration.enumValueIndex == (int)CombatEffectDurationMode.Instant;
             Section(instant ? "立即属性变化" : "持有期间属性修饰", () =>
@@ -369,6 +387,40 @@ namespace CombatEditor.Authoring
                 DrawModifiers(periodic, library);
             });
             Section("提前移除条件", () => DrawConditions(item.FindPropertyRelative("removalConditions"), library, true));
+        }
+
+        static void DrawBuffForm(SerializedProperty change, CombatActionSet set)
+        {
+            var enabled = change.FindPropertyRelative("enabled");
+            EditorGUILayout.PropertyField(enabled, new GUIContent("生效时切换形态", "切换施加给 Buff 接收者，当前动作继续播放。"));
+            if (!enabled.boolValue) return;
+            using (new CombatInspectorIndentScope())
+            {
+                var switchModule = change.FindPropertyRelative("switchModule");
+                EditorGUILayout.PropertyField(switchModule, new GUIContent("切换战斗模组"));
+                if (switchModule.boolValue)
+                {
+                    var moduleId = change.FindPropertyRelative("moduleId");
+                    if (set)
+                    {
+                        var names = new List<string> { "基础动作集" };
+                        var ids = new List<string> { "" };
+                        var search = new List<string> { "base" };
+                        foreach (var module in set.modules ?? new List<CombatModule>())
+                        {
+                            if (!module || string.IsNullOrEmpty(module.id)) continue;
+                            names.Add(module.displayName);
+                            ids.Add(module.id);
+                            search.Add(module.displayName + " " + module.id);
+                        }
+                        ChineseInspector.DrawReferencePopup(moduleId, "目标模组", names, ids, search);
+                    }
+                    else EditorGUILayout.PropertyField(moduleId, new GUIContent("目标模组标识", "留空切回基础动作集。"));
+                }
+                EditorGUILayout.PropertyField(change.FindPropertyRelative("locomotion"), new GUIContent("目标移动配置"));
+                EditorGUILayout.PropertyField(change.FindPropertyRelative("weaponMountPath"), new GUIContent("目标武器挂点路径", "从接收者的角色根对象填写路径。"));
+                EditorGUILayout.LabelField("留空的移动配置和武器挂点沿用当前值。可用另一个 Buff 切回原形态。", EditorStyles.wordWrappedMiniLabel);
+            }
         }
         public static void DrawAbility(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set)
         {
@@ -426,7 +478,7 @@ namespace CombatEditor.Authoring
                     { labels.Add(attribute.displayName); ids.Add(attribute.id); search.Add(attribute.displayName + " " + attribute.aliases + " " + attribute.id); }
             ChineseInspector.DrawReferencePopup(property, label, labels, ids, search);
         }
-        static void DrawActionReference(SerializedProperty property, CombatActionSet set, string label = "入口动作")
+        internal static void DrawActionReference(SerializedProperty property, CombatActionSet set, string label = "入口动作")
         {
             var labels = new List<string> { label == "入口动作" ? "未绑定入口" : "未指定动作" }; var ids = new List<string> { "" }; var search = new List<string> { "none" };
             if (set) foreach (var action in CombatConfigurationValidation.CollectActions(set, new List<string>()))
@@ -525,8 +577,9 @@ namespace CombatEditor.Authoring
             }
             return false;
         }
-        public static void DrawConditions(SerializedProperty array, CombatAbilityLibrary library, bool removal, bool strengthening=false, bool buffTrigger=false, bool hitResult=false, bool noTarget=false, bool opportunity=false, CombatAbilityLibrary opportunityTargetLibrary=null)
+        public static void DrawConditions(SerializedProperty array, CombatAbilityLibrary library, bool removal, bool strengthening=false, bool buffTrigger=false, bool hitResult=false, bool noTarget=false, bool opportunity=false, CombatAbilityLibrary opportunityTargetLibrary=null, CombatActionSet inputSet=null)
         {
+            int inputIndex = FindInputCondition(array);
             if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":buffTrigger?"没有额外施加条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
             for (int i = 0; i < array.arraySize; i++)
             {
@@ -547,8 +600,11 @@ namespace CombatEditor.Authoring
                     }
                     else
                     {
-                        ChineseInspector.Draw(kind);
-                        if (kind.enumValueIndex == (int)CombatConditionKind.Attribute || kind.enumValueIndex == (int)CombatConditionKind.Tag || kind.enumValueIndex == (int)CombatConditionKind.Effect)
+                        if (inputSet && (inputIndex < 0 || inputIndex == i))
+                            kind.enumValueIndex = EditorGUILayout.Popup("条件类型", kind.enumValueIndex,
+                                new[] { "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断", "Buff 层数比较", "按键输入" });
+                        else ChineseInspector.Draw(kind);
+                        if (kind.enumValueIndex == (int)CombatConditionKind.Attribute || kind.enumValueIndex == (int)CombatConditionKind.Tag || kind.enumValueIndex == (int)CombatConditionKind.Effect || kind.enumValueIndex == (int)CombatConditionKind.EffectStacks)
                         {
                             var subject=item.FindPropertyRelative("subject");
                             if(noTarget)
@@ -561,6 +617,14 @@ namespace CombatEditor.Authoring
                         }
                     }
                     var value = (CombatConditionKind)kind.enumValueIndex;
+                    if (value == CombatConditionKind.InputPress)
+                    {
+                        var key = item.FindPropertyRelative("key");
+                        DrawPressKey(key, inputSet);
+                        item.FindPropertyRelative("subject").intValue = (int)CombatConditionSubject.Self;
+                        item.FindPropertyRelative("expected").boolValue = true;
+                        continue;
+                    }
                     var referenceLibrary = opportunity && item.FindPropertyRelative("subject").intValue == (int)CombatConditionSubject.Target
                         ? opportunityTargetLibrary : library;
                     if (value == CombatConditionKind.Attribute)
@@ -569,6 +633,11 @@ namespace CombatEditor.Authoring
                     }
                     else if (value == CombatConditionKind.Tag) Field(item, "key", "标签标识", "例如 state.empowered；可用 Buff 的持有期间标签满足该条件");
                     else if (value == CombatConditionKind.Effect) DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "持有的 Buff");
+                    else if (value == CombatConditionKind.EffectStacks)
+                    {
+                        DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "比较层数的 Buff");
+                        Field(item, "comparison"); Field(item, "value", "层数");
+                    }
                     else if (value == CombatConditionKind.Registered)
                     {
                         Field(item, "key", "自定义判断标识");
@@ -589,6 +658,34 @@ namespace CombatEditor.Authoring
                 item.FindPropertyRelative("value").floatValue = 0; item.FindPropertyRelative("expected").boolValue = true;
             }
             if (removal) EditorGUILayout.LabelField("只检查 Buff 接收者的属性与标签；条件全部满足时提前移除。", EditorStyles.wordWrappedMiniLabel);
+        }
+
+        internal static int FindInputCondition(SerializedProperty array)
+        {
+            for (int i = 0; i < array.arraySize; i++)
+                if (array.GetArrayElementAtIndex(i).FindPropertyRelative("kind").intValue == (int)CombatConditionKind.InputPress)
+                    return i;
+            return -1;
+        }
+
+        static void DrawPressKey(SerializedProperty key, CombatActionSet set)
+        {
+            const string tooltip = "仅在区间内新按下一次时触发。按住进入区间时不会触发。";
+            if (set && set.inputProfile)
+            {
+                var labels = new List<string> { "选择按键" };
+                var ids = new List<string> { "" };
+                var search = new List<string> { "" };
+                foreach (var binding in set.inputProfile.bindings ?? new List<CombatInputBinding>())
+                {
+                    if (binding == null || string.IsNullOrWhiteSpace(binding.key) || ids.Contains(binding.key)) continue;
+                    labels.Add(binding.displayName + "（" + binding.key + "）");
+                    ids.Add(binding.key);
+                    search.Add(binding.displayName + " " + binding.aliases + " " + binding.key + " " + binding.controlPath);
+                }
+                ChineseInspector.DrawReferencePopup(key, "按下按键", labels, ids, search, tooltip);
+            }
+            else EditorGUILayout.PropertyField(key, new GUIContent("按下按键", tooltip));
         }
     }
 }

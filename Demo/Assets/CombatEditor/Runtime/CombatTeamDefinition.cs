@@ -15,7 +15,7 @@ namespace CombatEditor
         public CombatTeamMemberDefinition Copy() => (CombatTeamMemberDefinition)MemberwiseClone();
     }
 
-    [CreateAssetMenu(menuName = "战斗编辑器/队伍配置", fileName = "新队伍配置")]
+    [CreateAssetMenu(menuName = "战斗编辑器/敌人与队伍/队伍配置", fileName = "新队伍配置")]
     public sealed class CombatTeamDefinition : ScriptableObject
     {
         public string displayName = "新队伍";

@@ -74,7 +74,7 @@ namespace CombatEditor.Authoring
             {
                 AdvanceMovementExitPreview(MovementExitCutSeconds + fraction * targetDuration, out _);
                 var actor = MovementExitActor.transform;
-                return new CombatMotionPose(actor.position, actor.eulerAngles.y);
+                return new CombatMotionPose(actor.position - actorOffset, actor.eulerAngles.y);
             });
             HideHitRanges();
             contactSphere.SetActive(false);
@@ -87,8 +87,8 @@ namespace CombatEditor.Authoring
             else RebuildLocomotionDriver();
             reason = "预览模型缺少动画组件。";
             if (MovementExitAnimation == null) { ClearMovementExitPreview(); return false; }
-            if (enemyDefinition) player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            else target.transform.SetPositionAndRotation(SimulationTargetBase, Quaternion.Euler(0, targetFacing, 0));
+            if (enemyDefinition) player.transform.SetPositionAndRotation(actorOffset, Quaternion.identity);
+            else target.transform.SetPositionAndRotation(PreviewTargetBase + actorOffset, Quaternion.Euler(0, targetFacing, 0));
             movementExitStarted = false;
             transitionCursor = 0;
             float cursor = CombatValidation.Finite(time) ? Mathf.Clamp(time, 0, MovementExitDuration) : 0;
@@ -104,7 +104,7 @@ namespace CombatEditor.Authoring
             {
                 float actionTime = Mathf.Min(time * movementExitSource.playbackSpeed, movementExitCut);
                 var motion = EnemyPreviewMotion(CombatMotion.Sample(movementExitSource, actionTime));
-                actor.SetPositionAndRotation(motion.position, motion.rotation);
+                actor.SetPositionAndRotation(motion.position + actorOffset, motion.rotation);
                 animation.Seek(movementExitSource, actionTime);
                 transitionCursor = Mathf.Min(time, MovementExitCutSeconds);
                 Cursor = actionTime;
@@ -125,8 +125,7 @@ namespace CombatEditor.Authoring
                 float delta = Mathf.Min(step, remaining);
                 animation.Evaluate(delta);
                 if (!firstMovementStep)
-                    movementExitSpeed = locomotion.control.speedSource == CombatLocomotionSpeedSource.LegacyGait ? MovementExitTargetSpeed :
-                        CombatLocomotionSpeed.Approach(movementExitSpeed, MovementExitTargetSpeed, locomotion.control, delta);
+                    movementExitSpeed = CombatLocomotionSpeed.Approach(movementExitSpeed, MovementExitTargetSpeed, locomotion.control, delta);
                 var displacement = actor.forward * (movementExitSpeed * delta);
                 float yaw = 0;
                 animation.ApplyLocomotionRootMotion(delta, false, ref displacement, ref yaw);
@@ -141,7 +140,7 @@ namespace CombatEditor.Authoring
         }
 
         float MovementExitTargetSpeed => movementExitTarget.role == CombatLocomotionStateRole.Idle || movementExitTarget.role == CombatLocomotionStateRole.Stop
-            ? 0 : CombatLocomotionSpeed.Target(locomotion.control, movementExitTarget, movementExitTarget.gait);
+            ? 0 : CombatLocomotionSpeed.Target(locomotion.control, movementExitTarget);
 
         void ClearMovementExitPreview()
         {

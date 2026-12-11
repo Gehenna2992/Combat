@@ -9,7 +9,6 @@ namespace CombatEditor
         public CombatReactionSnapshot Responses { get; private set; }
         public float Poise { get; private set; }
         public float ResponseLockRemaining { get; private set; }
-        string fallbackReaction;
         readonly HashSet<ContactKey> committedContacts = new HashSet<ContactKey>();
         readonly Queue<ContactKey> contactOrder = new Queue<ContactKey>();
 
@@ -28,7 +27,7 @@ namespace CombatEditor
         }
 
         void InitializeResponses(CombatActionSet set)
-        { Responses = new CombatReactionSnapshot(set.reactionProfile); Poise = Responses.initialPoise; fallbackReaction = set.reactionActionId; }
+        { Responses = new CombatReactionSnapshot(set.reactionProfile); Poise = Responses.initialPoise; }
         void AdvanceResponses(float delta)
         {
             ResponseLockRemaining = Mathf.Max(0, ResponseLockRemaining - delta);
@@ -81,11 +80,9 @@ namespace CombatEditor
             if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { Stop("生命耗尽"); return; }
             if (role == CombatReactionRole.Defender && hit.reactionSuppressed) return;
             var rule = Responses.Select(role, hit);
-            string actionId = rule?.actionId;
-            if (rule == null && role == CombatReactionRole.Defender && CombatHitResolver.IsConfirmedHit(hit.outcome)) actionId = fallbackReaction;
-            if (!string.IsNullOrEmpty(actionId))
+            if (!string.IsNullOrEmpty(rule?.actionId))
             {
-                if (!ForceReaction(actionId, out var reason, rule?.blendSeconds ?? .12f)) Log("受击响应未启动：" + reason);
+                if (!ForceReaction(rule.actionId, out var reason, rule.blendSeconds)) Log("受击响应未启动：" + reason);
             }
             else if (role == CombatReactionRole.Attacker && hit.outcome == HitOutcome.Parried) Stop("攻击被弹反");
             else if (role == CombatReactionRole.Defender && hit.outcome == HitOutcome.GuardBroken) Stop("格挡被击破");

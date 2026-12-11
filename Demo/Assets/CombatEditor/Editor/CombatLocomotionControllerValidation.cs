@@ -83,6 +83,8 @@ namespace CombatEditor.Authoring
             {
                 if (binding == null) { errors.Add("存在空移动状态绑定"); continue; }
                 string prefix = binding.displayName + "：";
+                if (!profile.footstepSet || !profile.footstepSet.Contains(binding.footstepProfile))
+                    errors.Add(prefix + "请从关联脚步集选择素材");
                 if (string.IsNullOrWhiteSpace(binding.id) || !ids.Add(binding.id)) errors.Add(prefix + "绑定标识缺失或重复");
                 if (binding.layer < 0 || binding.layer >= controller.layers.Length) { errors.Add(prefix + "控制器层索引无效"); continue; }
                 if (!paths.Add(binding.layer + ":" + binding.stateFullPath)) errors.Add(prefix + "同一控制器状态被重复绑定");
@@ -111,8 +113,7 @@ namespace CombatEditor.Authoring
                 if (state.transitions.Length != 0 || machines.Exists(machine => machine.anyStateTransitions.Length != 0 || machine.entryTransitions.Length != 0))
                     errors.Add(prefix + "存在自动过渡或 Any State／入口过渡，与外部脚步规划冲突，请使用由规划器独立控制的状态");
                 // Fixed-start rules bind an animation without pretending it has a cyclic gait.
-                // Legacy pair-preview profiles and states used by phase-sync rules still require
-                // complete contact data. The clip/loop/controller checks always remain active.
+                // Pair previews and phase-sync rules require complete contact data.
                 if (RequiresFootsteps(profile, binding.id))
                 {
                     var footErrors = new List<string>(); CombatFootstepPlanner.Validate(binding.footstepProfile, footErrors);
@@ -205,6 +206,18 @@ namespace CombatEditor.Authoring
                 if (child.directBlendParameter == parameter || UsesParameter(child.motion as BlendTree, parameter)) return true;
             return false;
         }
+        internal static AnimationClip FindStateClip(CombatLocomotionProfile profile, CombatLocomotionStateBinding binding)
+        {
+            if (!(profile.controller is AnimatorController controller)) return null;
+            var layers = controller.layers;
+            if (binding.layer < 0 || binding.layer >= layers.Length) return null;
+            var layer = layers[binding.layer];
+            if (!layer.stateMachine) return null;
+            var states = new List<StatePath>();
+            Collect(layer.stateMachine, layer.name, states, new List<AnimatorStateMachine>());
+            return states.Find(item => item.path == binding.stateFullPath).state?.motion as AnimationClip;
+        }
+
         static void Collect(AnimatorStateMachine machine, string path, List<StatePath> states, List<AnimatorStateMachine> machines)
         {
             machines.Add(machine);

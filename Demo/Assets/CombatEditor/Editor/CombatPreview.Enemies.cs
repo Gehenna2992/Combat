@@ -34,7 +34,6 @@ namespace CombatEditor.Authoring
             StopEnemyBrain();
             World?.Dispose();
             World = new CombatSandbox(enemyPlayerSet, enemyDefinition.actionSet, distance, enemyDefinition.initialHealth);
-            World.target.position = SimulationTargetBase;
             EnableExecutionDiagnostics();
             World.target.rotation = Quaternion.Euler(0, targetFacing, 0);
             World.target.runner.SetResource(enemyDefinition.initialResource);
@@ -57,8 +56,8 @@ namespace CombatEditor.Authoring
                 World.player.runner.Request(new CombatActionRequest { actionId = playerAction.id,
                     source = CombatActionRequestSource.Preview, policy = CombatActionRequestPolicy.RespectInterruptWindows });
             Simulating = true; Cursor = 0; contactSphere.SetActive(false);
-            player.transform.SetPositionAndRotation(World.player.position, World.player.rotation);
-            target.transform.SetPositionAndRotation(World.target.position, World.target.rotation);
+            player.transform.SetPositionAndRotation(World.player.position + actorOffset, World.player.rotation);
+            target.transform.SetPositionAndRotation(World.target.position + actorOffset, World.target.rotation);
             EnemyBrain.Tick(0);
             presentationAudio?.SetPaused(false);FlushPresentation();
         }
@@ -87,9 +86,9 @@ namespace CombatEditor.Authoring
                 var axis = World.target.position - World.player.position; axis.y = 0;
                 if (axis.sqrMagnitude < .000001f) axis = Vector3.forward;
                 World.target.position = World.player.position + axis.normalized * distance;
-                target.transform.SetPositionAndRotation(World.target.position, World.target.rotation);
+                target.transform.SetPositionAndRotation(World.target.position + actorOffset, World.target.rotation);
             }
-            else if (target) target.transform.position = SimulationTargetBase;
+            else if (target) target.transform.position = PreviewTargetBase + actorOffset;
         }
 
         public void SetEnemyHealth(float value)
@@ -119,18 +118,12 @@ namespace CombatEditor.Authoring
             Cursor = CombatValidation.Finite(time) && CombatValidation.Finite(action.duration)
                 ? Mathf.Clamp(time, 0, Mathf.Max(0, action.duration)) : 0;
             var motion = CombatMotion.Sample(action, Cursor);
-            var baseRotation = Quaternion.Euler(0, targetFacing, 0);
-            player.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
-            target.transform.SetPositionAndRotation(SimulationTargetBase + baseRotation * motion.position,
-                baseRotation * motion.rotation);
+            motion = EnemyPreviewMotion(motion);
+            player.transform.SetPositionAndRotation(actorOffset, Quaternion.identity);
+            target.transform.SetPositionAndRotation(motion.position + actorOffset, motion.rotation);
             targetAnimation.Seek(action, Cursor); contactSphere.SetActive(false);
             Range(action, Cursor, target.transform);
-            SetPath(targetPath, ref targetPathMesh, t =>
-            {
-                var sample = CombatMotion.Sample(action, t * action.duration);
-                return new CombatMotionPose(SimulationTargetBase + baseRotation * sample.position,
-                    targetFacing + sample.yaw);
-            });
+            SetPath(targetPath, ref targetPathMesh, t => EnemyPreviewMotion(CombatMotion.Sample(action, t * action.duration)));
             sourcePath.SetActive(false);
             SeekPresentation(action, Cursor, target, targetAnimation);
         }
@@ -138,7 +131,7 @@ namespace CombatEditor.Authoring
         CombatMotionPose EnemyPreviewMotion(CombatMotionPose sample)
         {
             if (!enemyDefinition) return sample;
-            return new CombatMotionPose(SimulationTargetBase + Quaternion.Euler(0, targetFacing, 0) * sample.position,
+            return new CombatMotionPose(PreviewTargetBase + Quaternion.Euler(0, targetFacing, 0) * sample.position,
                 targetFacing + sample.yaw);
         }
 

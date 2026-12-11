@@ -280,7 +280,7 @@ namespace CombatEditor.Authoring
             {
                 float sampleTime = Mathf.Lerp(selectedHit.start, end, (float)i / samples);
                 var motion = EnemyPreviewMotion(CombatMotion.Sample(action, sampleTime));
-                sampler.root.transform.SetPositionAndRotation(motion.position, motion.rotation); sampler.Seek(action, sampleTime);
+                sampler.root.transform.SetPositionAndRotation(motion.position + actorOffset, motion.rotation); sampler.Seek(action, sampleTime);
                 if (!CombatHitGeometry.TryResolve(sampler.root.transform, sampler.animator, selectedHit, out var hit, out var reason))
                 { WarnPresentation(reason); havePrevious = false; continue; }
                 if (havePrevious && CombatHitGeometry.CanSweep(previous, hit, selectedHit.detection.maxSweepDistance))

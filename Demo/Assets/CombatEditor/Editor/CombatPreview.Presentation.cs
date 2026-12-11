@@ -220,6 +220,31 @@ namespace CombatEditor.Authoring
             if (CombatEffectPlacement.TryResolve(effect.actor.transform, effect.actor.GetComponentInChildren<Animator>(),
                 effect.cue, out var position, out var rotation, out _)) effect.visual.transform.SetPositionAndRotation(position, rotation);
         }
+        void OffsetPresentation(Vector3 delta)
+        {
+            foreach (var effect in presentationEffects)
+            {
+                if (!effect.visual) continue;
+                effect.visual.transform.position += delta;
+                effect.anchorMatrix = Matrix4x4.Translate(delta) * effect.anchorMatrix;
+                foreach (var particleSystem in effect.visual.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    if (particleSystem.main.simulationSpace != ParticleSystemSimulationSpace.World ||
+                        particleSystem.particleCount == 0) continue;
+                    var particles = new ParticleSystem.Particle[particleSystem.particleCount];
+                    int count = particleSystem.GetParticles(particles);
+                    for (int i = 0; i < count; i++) particles[i].position += delta;
+                    particleSystem.SetParticles(particles, count);
+                }
+                foreach (var trail in effect.trails)
+                {
+                    if (!trail.renderer || trail.positions.Count == 0) continue;
+                    for (int i = 0; i < trail.positions.Count; i++) trail.positions[i] += delta;
+                    trail.renderer.Clear();
+                    trail.renderer.AddPositions(trail.positions.ToArray());
+                }
+            }
+        }
         void RemoveCue(GameObject actor, long serial, string id) => RemoveEffects(effect => effect.actor == actor && effect.instance?.Serial == serial && effect.cue?.id == id);
         void RemoveActionCues(GameObject actor, long serial) => RemoveEffects(effect => effect.actor == actor && effect.instance?.Serial == serial);
         void RemoveEffects(Predicate<PreviewEffect> predicate)
@@ -242,7 +267,7 @@ namespace CombatEditor.Authoring
             FlushPresentation(); presentationAudio?.Tick();
         }
         void OnPresentationContact(CombatSandbox.Actor source, CombatSandbox.Actor victim, CombatHitResult result)
-        { if (result.feedback != null) presentationPending.Enqueue(() => PlayFeedback(result.feedback, result.point, result.normal,
+        { if (result.feedback != null) presentationPending.Enqueue(() => PlayFeedback(result.feedback, result.point + actorOffset, result.normal,
             false, CombatHitResolver.IsConfirmedHit(result.outcome))); }
         public void PlayFeedback(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, bool manual = false, bool blood = true)
         {
@@ -283,10 +308,12 @@ namespace CombatEditor.Authoring
             if (manualShake) shakeElapsed += delta;
             return true;
         }
-        void SeekPresentation(CombatAction action, float time, GameObject actor, CombatAnimationDriver animation)
+        void SeekPresentation(CombatAction action, float time, GameObject actor, CombatAnimationDriver animation, CombatEffectCue selectedEffect = null)
         {
             if (action == null || !CombatValidation.Finite(time) || !CombatValidation.Finite(action.duration) || time < 0) return;
-            var cues = (action.effectCues ?? new List<CombatEffectCue>()).Where(cue => cue != null && cue.prefab &&
+            var cues = (action.effectCues ?? new List<CombatEffectCue>())
+                .Select(cue => selectedEffect != null && selectedEffect.id == cue?.id ? selectedEffect : cue)
+                .Where(cue => cue != null && cue.prefab &&
                 CombatValidation.Finite(cue.start) && CombatValidation.Finite(cue.end) && cue.start >= 0 &&
                 time >= cue.start && time < cue.end).OrderBy(cue => cue.start).ToList();
             if (cues.Count == 0) return;
@@ -297,7 +324,7 @@ namespace CombatEditor.Authoring
             void Sample(float t)
             {
                 var motion = EnemyPreviewMotion(CombatMotion.Sample(action, t));
-                actor.transform.SetPositionAndRotation(motion.position, motion.rotation); animation.Seek(action, t);
+                actor.transform.SetPositionAndRotation(motion.position + actorOffset, motion.rotation); animation.Seek(action, t);
             }
             Sample(current);
             int samples = 0;

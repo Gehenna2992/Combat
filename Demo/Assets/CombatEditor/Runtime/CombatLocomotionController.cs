@@ -28,6 +28,7 @@ namespace CombatEditor
         }
         readonly CombatLocomotionProfile profile;
         readonly CombatAnimationDriver driver;
+        readonly Func<CombatLocomotionTransitionRule, CombatActionRequestResult> requestAction;
         readonly int controlLayer;
         readonly Dictionary<string, Pending> requests = new Dictionary<string, Pending>();
         readonly HashSet<string> eligible = new HashSet<string>();
@@ -41,17 +42,16 @@ namespace CombatEditor
         float movementInterruptSpeed;
         float movingInputSeconds;
         float sourceStateSeconds;
+        float stationaryInputSeconds;
         string timedStateId;
         string actionEventId, turningStateId;
         CombatLocomotionStateBinding warnedMotionBinding;
         CombatLocomotionTrigger actionEventTrigger;
         float turnStartYaw, turnTargetYaw, turnStartPhase;
-        public CombatLocomotionGait Gait { get; private set; } = CombatLocomotionGait.Walk;
         public Vector3 Velocity => velocity;
         public float MovingInputSeconds => movingInputSeconds;
         public float SourceStateSeconds => sourceStateSeconds;
         public float TargetSpeed { get; private set; }
-        bool LegacySpeed => profile.control.speedSource == CombatLocomotionSpeedSource.LegacyGait;
         public string LastReason { get; private set; } = "";
         public CombatLocomotionDecision LastDecision { get; private set; }
         public CombatLocomotionProfile Profile => profile;
@@ -62,8 +62,7 @@ namespace CombatEditor
             var state = FindState(false, out var info);
             var next = FindState(true, out _);
             string text = "自动移动 · " + (profile ? profile.displayName : "未绑定") +
-                (LegacySpeed ? "\n兼容步态：" + (Gait == CombatLocomotionGait.Run ? "跑步" : "走路") :
-                    "\n速度来源：" + (profile.control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "统一目标速度" : "当前状态目标速度")) +
+                "\n速度来源：" + (profile.control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "统一目标速度" : "当前状态目标速度") +
                 "　控制速度：" + velocity.magnitude.ToString("F3") + " 米／秒" +
                 "　目标速度：" + TargetSpeed.ToString("F3") + " 米／秒" +
                 "\n连续移动输入：" + movingInputSeconds.ToString("F3") + " 秒（松键或战斗动作开始后重置）" +
@@ -78,7 +77,7 @@ namespace CombatEditor
                     LastDecision.Status == CombatLocomotionDecisionStatus.Started ? "已开始" :
                     LastDecision.Status == CombatLocomotionDecisionStatus.Expired ? "已超时" :
                     LastDecision.Status == CombatLocomotionDecisionStatus.Ready ? "可执行" :
-                    LastDecision.Status == CombatLocomotionDecisionStatus.Ambiguous ? "规则冲突" : "已拒绝";
+                    "已拒绝";
                 text += "\n最近衔接：" + (LastDecision.Rule?.displayName ?? LastDecision.Plan?.Target?.displayName ?? "—") +
                     " · " + status + "\n原因：" + LastDecision.Reason;
                 if (LastDecision.Status == CombatLocomotionDecisionStatus.Waiting)
@@ -88,9 +87,10 @@ namespace CombatEditor
             return text;
         }
 
-        public CombatLocomotionController(CombatLocomotionProfile profile, CombatAnimationDriver driver)
+        public CombatLocomotionController(CombatLocomotionProfile profile, CombatAnimationDriver driver,
+            Func<CombatLocomotionTransitionRule, CombatActionRequestResult> requestAction = null)
         {
-            this.profile = profile; this.driver = driver;
+            this.profile = profile; this.driver = driver; this.requestAction = requestAction;
             controlLayer = profile?.states?.Find(state => state != null && state.role == CombatLocomotionStateRole.Idle)?.layer ?? 0;
         }
 
@@ -130,7 +130,6 @@ namespace CombatEditor
                     turningStateId = null;
                     ResetSpeedTracking();
                     movementInterruptEntrySpeed = entrySpeed;
-                    if (LegacySpeed && target.gait != CombatLocomotionGait.Any) Gait = target.gait;
                     string summary = source.Definition.displayName + "／" + window.displayName + " → " + reason +
                         " · 起步控制速度 " + entrySpeed.ToString("0.###") + " 米／秒";
                     LastDecision = new CombatLocomotionDecision
@@ -154,7 +153,7 @@ namespace CombatEditor
             actionEventTrigger = trigger;
             float deadline = .35f;
             foreach (var rule in profile.transitions ?? new List<CombatLocomotionTransitionRule>())
-                if (rule != null && rule.enabled && rule.trigger == trigger &&
+                if (rule != null && rule.enabled && !rule.requestAction && rule.trigger == trigger &&
                     rule.completedActionIds != null && rule.completedActionIds.Contains(actionId))
                     deadline = Mathf.Max(deadline, rule.maxWaitSeconds);
             actionEventExpires = clock + deadline;
@@ -197,6 +196,7 @@ namespace CombatEditor
                 speedBeforeAction = null;
             }
             movingInputSeconds = moving ? movingInputSeconds + delta : 0;
+            stationaryInputSeconds = moving ? 0 : stationaryInputSeconds + delta;
             ObserveDirection(input, moving);
 
             var source = FindState(false, out var state);
@@ -207,9 +207,7 @@ namespace CombatEditor
             var visible = transitioning ? FindState(true, out _) ?? source : source;
             TrackStateDuration(visible, delta);
             if (source == null) { Notify("当前 Controller 状态没有移动绑定，请检查状态路径和默认 Idle。", true); velocity = Vector3.zero; return; }
-            if (LegacySpeed && source.role == CombatLocomotionStateRole.Idle && !transitioning && !moving && profile.control.resetModeWhenIdle)
-                Gait = CombatLocomotionGait.Walk;
-            if (!transitioning && !directInterrupt) Select(source, state, input, moving, yaw, grounded, conditions, predicates, delta);
+            if (!transitioning && !directInterrupt && Select(source, state, input, moving, yaw, grounded, conditions, predicates, delta)) return;
 
             // A newly admitted rule can expose its target immediately, before the first blend tick.
             var target = FindState(true, out _) ?? FindState(false, out _);
@@ -217,12 +215,12 @@ namespace CombatEditor
             // A rule starts its target this tick; begin counting there, including blend time.
             if (visible?.id != timedStateId) TrackStateDuration(visible, 0);
             if (visible == null) return;
-            float speed = CombatLocomotionSpeed.Target(profile.control, visible, Gait) * input.magnitude;
+            float speed = CombatLocomotionSpeed.Target(profile.control, visible) * input.magnitude;
             bool stationaryState = visible.role == CombatLocomotionStateRole.Idle || visible.role == CombatLocomotionStateRole.Stop;
             if (stationaryState || !moving) speed = 0;
             TargetSpeed = speed;
             float acceleratedSpeed = directInterrupt ? velocity.magnitude :
-                LegacySpeed ? speed : CombatLocomotionSpeed.Approach(velocity.magnitude, speed, profile.control, delta);
+                CombatLocomotionSpeed.Approach(velocity.magnitude, speed, profile.control, delta);
             bool waitingTurn = LastDecision?.Rule?.trigger == CombatLocomotionTrigger.QuickTurn &&
                 LastDecision.Status == CombatLocomotionDecisionStatus.Waiting && eligible.Contains(LastDecision.Rule.id);
             bool waitingStop = !moving && LastDecision?.Rule?.departureMode == CombatLocomotionDepartureMode.NextFootstep &&
@@ -279,7 +277,7 @@ namespace CombatEditor
         }
 
         void ResetSpeedTracking()
-        { movingInputSeconds = TargetSpeed = sourceStateSeconds = 0; timedStateId = null; driver?.ReleaseMovementAnimationRate(); }
+        { movingInputSeconds = stationaryInputSeconds = TargetSpeed = sourceStateSeconds = 0; timedStateId = null; driver?.ReleaseMovementAnimationRate(); }
 
         void TrackStateDuration(CombatLocomotionStateBinding state, float delta)
         {
@@ -327,15 +325,12 @@ namespace CombatEditor
             return null;
         }
 
-        bool MatchesGait(CombatLocomotionTransitionRule rule) => !LegacySpeed ||
-            rule.requiredGait == CombatLocomotionGait.Any || rule.requiredGait == Gait;
-
         bool InDirectionChangeGap(CombatLocomotionStateBinding source, bool grounded)
         {
             // Releasing one direction before pressing its opposite can produce a few neutral ticks.
             if (directions.Count == 0 || clock - lastMovingAt >= DirectionChangeGapSeconds) return false;
-            return profile.transitions?.Exists(rule => rule != null && rule.enabled && rule.sourceId == source.id &&
-                rule.trigger == CombatLocomotionTrigger.QuickTurn && MatchesGait(rule) &&
+            return profile.transitions?.Exists(rule => rule != null && rule.enabled && !rule.requestAction && rule.sourceId == source.id &&
+                rule.trigger == CombatLocomotionTrigger.QuickTurn &&
                 rule.inputRequirement != CombatLocomotionInputRequirement.Stationary &&
                 (rule.groundedRequirement == CombatLocomotionGroundedRequirement.Any ||
                     (rule.groundedRequirement == CombatLocomotionGroundedRequirement.Grounded) == grounded)) == true;
@@ -344,7 +339,7 @@ namespace CombatEditor
         bool Triggered(CombatLocomotionTransitionRule rule, CombatLocomotionStateBinding source, AnimatorStateInfo state,
             bool moving, bool grounded, Pending pending)
         {
-            if (!MatchesGait(rule)) return false;
+            if (rule.requestAction) return !moving && sourceStateSeconds + .000001f >= rule.minimumSourceStateSeconds;
             if (rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted)
                 return moving && MatchesActionEvent(rule);
             if (rule.inputRequirement == CombatLocomotionInputRequirement.Moving && !moving ||
@@ -363,10 +358,7 @@ namespace CombatEditor
                         : turnExpires > clock && Vector2.Angle(quickTurnDirection, currentInput) < 45);
                 case CombatLocomotionTrigger.ActionCompleted: return MatchesActionEvent(rule);
                 case CombatLocomotionTrigger.StateEnding:
-                    if (!source.footstepProfile || source.footstepProfile.looping) return false;
-                    float duration = source.footstepProfile.Duration;
-                    float blendPhase = duration > 0 ? rule.EffectiveSettings.blendSeconds * state.speed * state.speedMultiplier / duration : 0;
-                    return state.normalizedTime >= (rule.useSourceWindow ? rule.windowStart : Mathf.Clamp01(1 - blendPhase));
+                    return source.footstepProfile && !source.footstepProfile.looping && state.normalizedTime >= rule.windowStart;
                 default: return false;
             }
         }
@@ -375,13 +367,13 @@ namespace CombatEditor
 
         static int CompareRulePrecedence(CombatLocomotionTransitionRule rule, CombatLocomotionTransitionRule selected)
         {
-            bool interrupted = rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted;
-            bool selectedInterrupted = selected.trigger == CombatLocomotionTrigger.ActionMovementInterrupted;
+            bool interrupted = !rule.requestAction && rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted;
+            bool selectedInterrupted = !selected.requestAction && selected.trigger == CombatLocomotionTrigger.ActionMovementInterrupted;
             return interrupted == selectedInterrupted ? rule.priority.CompareTo(selected.priority) : interrupted.CompareTo(selectedInterrupted);
         }
         Vector2 currentInput;
 
-        void Select(CombatLocomotionStateBinding source, AnimatorStateInfo state, Vector2 input, bool moving, float yaw,
+        bool Select(CombatLocomotionStateBinding source, AnimatorStateInfo state, Vector2 input, bool moving, float yaw,
             bool grounded, CombatConditionContext conditions, IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates, float delta)
         {
             currentInput = input; eligible.Clear();
@@ -390,6 +382,8 @@ namespace CombatEditor
             foreach (var rule in profile.transitions ?? new List<CombatLocomotionTransitionRule>())
             {
                 if (rule == null || !rule.enabled || rule.sourceId != source.id) continue;
+                if (rule.requestAction && (requestAction == null || delta <= 0 || moving ||
+                    stationaryInputSeconds + .000001f < rule.minimumSourceStateSeconds)) continue;
                 requests.TryGetValue(rule.id, out var pending);
                 if (!Triggered(rule, source, state, moving, grounded, pending)) continue;
                 eligible.Add(rule.id);
@@ -405,7 +399,7 @@ namespace CombatEditor
                 request.conditionContext = conditions; request.registeredConditions = predicates;
                 request.elapsedSeconds = clock - pending.startedAt;
                 request.grounded = grounded;
-                request.speed = rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted ? movementInterruptSpeed : velocity.magnitude;
+                request.speed = !rule.requestAction && rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted ? movementInterruptSpeed : velocity.magnitude;
                 request.movingInputSeconds = movingInputSeconds;
                 request.sourceStateSeconds = sourceStateSeconds;
                 request.turnAngle = rule.trigger == CombatLocomotionTrigger.QuickTurn ? pending.turnAngle :
@@ -436,29 +430,33 @@ namespace CombatEditor
             if (LastDecision?.Status == CombatLocomotionDecisionStatus.Waiting &&
                 !requests.ContainsKey(LastDecision.Rule.id))
             { LastDecision = null; Notify("移动等待已取消，继续响应当前输入。", false); }
-            if (selected == null) return;
-            if (ambiguous) { Notify("多个自动移动规则同时满足且优先级相同，请调整优先级或触发条件。", true); return; }
+            if (selected == null) return false;
+            if (ambiguous) { Notify("多个自动移动规则同时满足且优先级相同，请调整优先级或触发条件。", true); return false; }
             if (selectedDecision.Status != CombatLocomotionDecisionStatus.Ready)
             {
                 LastDecision = selectedDecision;
                 if (selectedDecision.Status == CombatLocomotionDecisionStatus.Rejected)
                 { selected.terminal = true; Notify(selectedRule.displayName + "：" + selectedDecision.Reason, true); }
-                return;
+                return false;
+            }
+            if (selectedRule.requestAction)
+            {
+                selected.terminal = true;
+                var action = requestAction(selectedRule);
+                selectedDecision.Status = action.Accepted ? CombatLocomotionDecisionStatus.Started : CombatLocomotionDecisionStatus.Rejected;
+                selectedDecision.Reason = action.Reason;
+                LastDecision = selectedDecision;
+                Notify(selectedRule.displayName + "：" + action.Reason, !action.Accepted);
+                return action.Accepted;
             }
             if (!driver.TryRequestLocomotion(profile, selected.request, out var result))
             {
                 LastDecision = result;
                 if (result.Status != CombatLocomotionDecisionStatus.Waiting)
                 { selected.terminal = true; Notify(selectedRule.displayName + "：" + result.Reason, true); }
-                return;
+                return false;
             }
             LastDecision = result;
-            if (LegacySpeed)
-            {
-                if (selectedRule.modeAfter == CombatLocomotionModeChange.Walk) Gait = CombatLocomotionGait.Walk;
-                if (selectedRule.modeAfter == CombatLocomotionModeChange.Run) Gait = CombatLocomotionGait.Run;
-                if (result.Plan.Target.role == CombatLocomotionStateRole.Idle && profile.control.resetModeWhenIdle) Gait = CombatLocomotionGait.Walk;
-            }
             if (selectedRule.trigger == CombatLocomotionTrigger.QuickTurn)
             {
                 turningStateId = selectedRule.targetId; turnStartYaw = yaw;
@@ -471,6 +469,7 @@ namespace CombatEditor
                 actionEventTrigger == CombatLocomotionTrigger.ActionMovementInterrupted) actionEventId = null;
             requests.Clear();
             Notify("移动衔接：" + source.displayName + " → " + result.Plan.Target.displayName + "（" + selectedRule.displayName + "）", false);
+            return false;
         }
 
         bool CanFinishStartIntoLoop(CombatLocomotionTransitionRule stop, CombatLocomotionStateBinding source,
@@ -484,9 +483,8 @@ namespace CombatEditor
             foreach (var rule in profile.transitions)
             {
                 var target = rule == null ? null : profile.Find(rule.targetId);
-                if (rule == null || !rule.enabled || rule.sourceId != source.id || rule.trigger != CombatLocomotionTrigger.StateEnding ||
+                if (rule == null || !rule.enabled || rule.requestAction || rule.sourceId != source.id || rule.trigger != CombatLocomotionTrigger.StateEnding ||
                     rule.inputRequirement == CombatLocomotionInputRequirement.Moving ||
-                    LegacySpeed && rule.requiredGait != CombatLocomotionGait.Any && rule.requiredGait != Gait ||
                     target?.role != CombatLocomotionStateRole.Loop || !target.footstepProfile || !target.footstepProfile.looping) continue;
                 var continuation = new CombatLocomotionRequest { ruleId = rule.id, speed = request.speed,
                     movingInputSeconds = movingInputSeconds,

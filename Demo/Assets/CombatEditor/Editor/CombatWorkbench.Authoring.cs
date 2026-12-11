@@ -198,7 +198,7 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField("请选择目标动作，再配置触发输入。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space();EditorGUILayout.LabelField("触发输入",EditorStyles.boldLabel);
             using(new CombatInspectorIndentScope())DrawInputSequence(edge.FindPropertyRelative("sequence"));
-            CombatPreInputGUI.Draw(edge,true);
+            CombatPreInputGUI.Draw(edge);
             EditorGUILayout.Space();EditorGUILayout.LabelField("触发条件与混合",EditorStyles.boldLabel);
             using(new CombatInspectorIndentScope())
             {
@@ -240,9 +240,7 @@ namespace CombatEditor.Authoring
             int interrupts=action.interruptWindows?.Count(item=>item!=null)??0;
             int buffs=action.buffCues?.Count(item=>item!=null)??0;
             int markers=action.syncMarkers?.Count(item=>item!=null)??0;
-            bool activation=action.skill?.enabled==true||action.cost>0||action.requirements?.Count>0||
-                value?.abilityLibrary?.abilities?.Exists(item=>item!=null&&item.actionId==action.id)==true;
-            if(activation)parts.Add("启动配置");
+            if(action.skill?.enabled==true)parts.Add("启动配置");
             if(windows>0)parts.Add("判定窗口 "+windows);
             if(transitions>0)parts.Add("跳转 "+transitions);
             if(interrupts>0)parts.Add("打断 "+interrupts);
@@ -250,8 +248,7 @@ namespace CombatEditor.Authoring
             if(action.sustain?.enabled==true)parts.Add("持续维持");
             if(action.tracking?.enabled==true)parts.Add("攻击追踪");
             if(!string.IsNullOrEmpty(action.comboGroupId)&&action.comboRecordMode==CombatComboRecordMode.TimelinePoint)parts.Add("连招记录点");
-            if(action.comboResumePolicy!=CombatComboResumePolicy.Disabled&&
-                (action.comboResumePolicy==CombatComboResumePolicy.Window||action.allowComboResume))parts.Add("连招恢复");
+            if(action.comboResumePolicy==CombatComboResumePolicy.Window)parts.Add("连招恢复");
             if(markers>0)parts.Add("同步标记 "+markers);
             return parts.Count==0?"在时间轴右键添加所需内容。":"已配置："+string.Join(" · ",parts);
         }
@@ -276,9 +273,7 @@ namespace CombatEditor.Authoring
                     EditorGUILayout.LabelField($"{Selected.duration:0.###} 秒",EditorStyles.miniLabel);
                     EditorGUILayout.LabelField(ActionContentSummary(set,Selected),EditorStyles.wordWrappedMiniLabel);
                     if(GUILayout.Button("编辑动画片段")){serialized.ApplyModifiedProperties();timeline.SelectAnimation();serialized.Update();}
-                    bool hasActivation=Selected.skill?.enabled==true||Selected.cost>0||Selected.requirements?.Count>0||
-                        set.abilityLibrary?.abilities?.Exists(item=>item!=null&&item.actionId==Selected.id)==true;
-                    if(hasActivation&&GUILayout.Button("编辑启动配置")){serialized.ApplyModifiedProperties();timeline.SelectActivation();serialized.Update();}
+                    if(timeline.HasActivation&&GUILayout.Button("编辑"+timeline.ActivationTitle)){serialized.ApplyModifiedProperties();timeline.SelectActivation();serialized.Update();}
                     if(Selected.sustain?.enabled==true&&GUILayout.Button("编辑持续维持段")){serialized.ApplyModifiedProperties();timeline.SelectSustain();serialized.Update();}
                     if(Selected.tracking?.enabled==true&&GUILayout.Button("编辑攻击追踪")){serialized.ApplyModifiedProperties();timeline.SelectTracking();serialized.Update();}
                 }

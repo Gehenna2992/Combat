@@ -49,9 +49,8 @@ namespace CombatEditor.Authoring
                     if (entry != null && entry.targetId == actionId) labels.Add(scope + "：" + entry.displayName);
             }
             Add(set?.idleTransitions, "公共入口");
-            foreach (var module in set?.modules ?? new List<CombatModule>()) if (module)
-            {Add(module.entryTransitions, module.displayName+"（当前模组时可用）");if(module.entryActionId==actionId&&module.entryTransitions?.Any(entry=>entry!=null&&entry.targetId==actionId)!=true)labels.Add(module.displayName+"：默认攻击入口（当前模组时可用）");}
-            if (set && set.entryActionId == actionId && !labels.Any()) labels.Add("默认攻击入口");
+            foreach (var module in set?.modules ?? Enumerable.Empty<CombatModule>())
+                if (module) Add(module.entryTransitions, module.displayName + "（当前模组时可用）");
             return labels.Count > 0 ? string.Join("；", labels.Distinct()) : "暂无输入入口，可由技能或逻辑请求打断；按键触发需先配置公共／模组输入入口。";
         }
 
@@ -102,7 +101,7 @@ namespace CombatEditor.Authoring
                     PopupWindow.Show(rect, new ActionPicker(set, ownerId, windowId));
                 }
             }
-            EditorGUILayout.Space(6); CombatPreInputGUI.Draw(window,false);
+            EditorGUILayout.Space(6); CombatPreInputGUI.Draw(window);
             EditorGUILayout.Space(6);
             using (new CombatInspectorIndentScope())
             {
@@ -158,7 +157,7 @@ namespace CombatEditor.Authoring
                 var mode = exit.FindPropertyRelative("startMode");
                 mode.intValue = EditorGUILayout.Popup(new GUIContent("起播方式"), mode.intValue, new[] { "指定目标时间", "指定落地标记" });
                 if (mode.intValue == (int)CombatMovementInterruptStartMode.Footstep)
-                    DrawLandingMarker(exit.FindPropertyRelative("targetFootstepId"), material);
+                    DrawLandingMarker(exit.FindPropertyRelative("targetFootstepId"), profile.footstepSet, material);
                 else
                 {
                     var time = exit.FindPropertyRelative("targetStartTime");
@@ -176,7 +175,7 @@ namespace CombatEditor.Authoring
             }
         }
 
-        static void DrawLandingMarker(SerializedProperty markerId, CombatFootstepProfile material)
+        static void DrawLandingMarker(SerializedProperty markerId, CombatFootstepSet set, CombatFootstepProfile material)
         {
             var markers = material?.markers?.Where(marker => marker != null &&
                 (marker.kind == CombatFootstepEvent.LeftDown || marker.kind == CombatFootstepEvent.RightDown))
@@ -186,8 +185,8 @@ namespace CombatEditor.Authoring
             int previous = markers.FindIndex(marker => marker.id == markerId.stringValue) + 1;
             int index = EditorGUILayout.Popup(new GUIContent("目标落地标记"), previous, names.ToArray());
             if (index != previous) markerId.stringValue = index == 0 ? "" : markers[index - 1].id;
-            if (markers.Count == 0 && material && GUILayout.Button("编辑目标脚步标记…", EditorStyles.miniButton))
-                EditorApplication.delayCall += () => { if (material) CombatWorkbench.OpenLocomotion(footstep: material); };
+            if (markers.Count == 0 && set && set.Contains(material) && GUILayout.Button("编辑目标脚步标记…", EditorStyles.miniButton))
+                EditorApplication.delayCall += () => { if (set && set.Contains(material)) CombatWorkbench.OpenFootstepSet(set, material); };
         }
 
         static void DrawExistingMovementRules(CombatLocomotionProfile profile, string actionId)

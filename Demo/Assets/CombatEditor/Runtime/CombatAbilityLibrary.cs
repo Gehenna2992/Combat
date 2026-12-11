@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    [CreateAssetMenu(menuName = "战斗编辑器/技能与状态库", fileName = "新技能与状态库")]
+    [CreateAssetMenu(menuName = "战斗编辑器/战斗配置/技能与状态库", fileName = "新技能与状态库")]
     public sealed class CombatAbilityLibrary : ScriptableObject
     {
         public string displayName = "新技能与状态库";

@@ -5,6 +5,21 @@ using UnityEngine;
 namespace CombatEditor
 {
     [Serializable]
+    public sealed class CombatAudioBuffBranch : CombatBuffBranch
+    {
+        public AudioClip clip;
+        public float volume = 1;
+        public CombatAudioBuffBranch Copy() => CopyBranch<CombatAudioBuffBranch>();
+    }
+
+    [Serializable]
+    public sealed class CombatEffectBuffBranch : CombatBuffBranch
+    {
+        public GameObject prefab;
+        public CombatEffectBuffBranch Copy() => CopyBranch<CombatEffectBuffBranch>();
+    }
+
+    [Serializable]
     public sealed class CombatAudioCue
     {
         public string id = Guid.NewGuid().ToString("N");
@@ -13,7 +28,22 @@ namespace CombatEditor
         public AudioClip clip;
         public float volume = 1;
         public bool repeatOnLoop = true;
-        public CombatAudioCue Copy() => (CombatAudioCue)MemberwiseClone();
+        public List<CombatAudioBuffBranch> buffBranches = new List<CombatAudioBuffBranch>();
+
+        public CombatAudioCue Copy()
+        {
+            var copy = (CombatAudioCue)MemberwiseClone();
+            copy.buffBranches = buffBranches?.ConvertAll(branch => branch?.Copy()) ?? new List<CombatAudioBuffBranch>();
+            return copy;
+        }
+
+        internal CombatAudioCue ApplyBranch(CombatAudioBuffBranch branch)
+        {
+            var copy = (CombatAudioCue)MemberwiseClone();
+            copy.clip = branch.clip;
+            copy.volume = branch.volume;
+            return copy;
+        }
     }
 
     public enum CombatEffectAttachment { ActorRoot, Bone, TransformPath }
@@ -31,7 +61,21 @@ namespace CombatEditor
         public string transformPath = "";
         public Vector3 positionOffset, rotationOffset;
         public bool follow = true;
-        public CombatEffectCue Copy() => (CombatEffectCue)MemberwiseClone();
+        public List<CombatEffectBuffBranch> buffBranches = new List<CombatEffectBuffBranch>();
+
+        public CombatEffectCue Copy()
+        {
+            var copy = (CombatEffectCue)MemberwiseClone();
+            copy.buffBranches = buffBranches?.ConvertAll(branch => branch?.Copy()) ?? new List<CombatEffectBuffBranch>();
+            return copy;
+        }
+
+        public CombatEffectCue ApplyBranch(CombatEffectBuffBranch branch)
+        {
+            var copy = (CombatEffectCue)MemberwiseClone();
+            copy.prefab = branch.prefab;
+            return copy;
+        }
     }
 
     public static class CombatEffectPlacement
@@ -75,7 +119,7 @@ namespace CombatEditor
 
     public static class CombatPresentationValidation
     {
-        public static void Validate(CombatAction action, List<string> errors, string prefix = "")
+        public static void Validate(CombatAction action, List<string> errors, string prefix = "", CombatAbilityLibrary library = null)
         {
             // Absent lists belong to assets authored before presentation tracks existed.
             var ids = new HashSet<string>();
@@ -86,6 +130,16 @@ namespace CombatEditor
                 if (!CombatValidation.Finite(cue.start) || cue.start < 0 || cue.start >= action.duration) errors.Add(prefix + cue.name + "：音效时间应在动作范围内");
                 if (!CombatValidation.Finite(cue.volume) || cue.volume < 0 || cue.volume > 1) errors.Add(prefix + cue.name + "：音量应在 0～1 之间");
                 if (!cue.clip) errors.Add(prefix + cue.name + "：未选择音效资源");
+                if (cue.buffBranches == null || cue.buffBranches.Count == 0) continue;
+                var branchIds = new HashSet<string>();
+                foreach (var branch in cue.buffBranches)
+                {
+                    string label = prefix + cue.name + "／" + (branch?.displayName ?? "Buff 分支") + "：";
+                    if (!CombatValidation.ValidateBuffBranch(branch, branchIds, library, errors, label)) continue;
+                    if (!branch.clip) errors.Add(label + "未选择音效资源");
+                    if (!CombatValidation.Finite(branch.volume) || branch.volume < 0 || branch.volume > 1)
+                        errors.Add(label + "音量应在 0～1 之间");
+                }
             }
             ids.Clear();
             if (action.effectCues != null) foreach (var cue in action.effectCues)
@@ -100,6 +154,14 @@ namespace CombatEditor
                     errors.Add(prefix + cue.name + "：骨骼挂点无效");
                 if (cue.attachment == CombatEffectAttachment.TransformPath && string.IsNullOrWhiteSpace(cue.transformPath)) errors.Add(prefix + cue.name + "：未填写特效挂点路径");
                 if (!Finite(cue.positionOffset) || !Finite(cue.rotationOffset)) errors.Add(prefix + cue.name + "：特效偏移存在非法数值");
+                if (cue.buffBranches == null || cue.buffBranches.Count == 0) continue;
+                var branchIds = new HashSet<string>();
+                foreach (var branch in cue.buffBranches)
+                {
+                    string label = prefix + cue.name + "／" + (branch?.displayName ?? "Buff 分支") + "：";
+                    if (CombatValidation.ValidateBuffBranch(branch, branchIds, library, errors, label) && !branch.prefab)
+                        errors.Add(label + "未选择特效资源");
+                }
             }
             ValidateCameraShots(action, errors, prefix, ids);
         }

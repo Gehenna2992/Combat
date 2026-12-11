@@ -16,7 +16,6 @@ namespace CombatEditor.Authoring
             public int Row;
             public Vector2 Range;
             public object Value;
-            public List<Vector2> TriggerRanges;
             public string Key => Kind + ":" + Id;
             public float VisualStart => Value is ActionTransition edge ? ReceiveStart(edge) : Value is CombatInterruptWindow window ? ReceiveStart(window) : Range.x;
         }
@@ -38,10 +37,9 @@ namespace CombatEditor.Authoring
             var result = new List<TimelineEntry>();
             if (action == null) return result;
             void Add(CombatTimelineItem kind, string id, int row, float start, float end, object value)
-                => result.Add(new TimelineEntry { Kind = kind, Id = id, Row = row, Range = new Vector2(start, end), Value = value,
-                    TriggerRanges = (value as CombatWindow)?.effectRules?.ConvertAll(rule => rule == null ? Vector2.zero : new Vector2(rule.triggerStart, rule.triggerEnd)) });
+                => result.Add(new TimelineEntry { Kind = kind, Id = id, Row = row, Range = new Vector2(start, end), Value = value });
             foreach (var item in action.windows ?? new List<CombatWindow>())
-                if (item != null && item.kind != CombatWindowKind.Invulnerable) Add(CombatTimelineItem.Window, item.id, WindowRow(item.kind), item.start, item.end, item);
+                if (item != null) Add(CombatTimelineItem.Window, item.id, WindowRow(item.kind), item.start, item.end, item);
             foreach (var item in action.transitions ?? new List<ActionTransition>())
                 if (item != null) Add(CombatTimelineItem.Transition, item.id, FirstTransitionRow + EffectiveTransitions.FindIndex(edge => edge.id == item.id), item.start, item.end, item);
             for (int i = 0; i < InterruptWindows.Count; i++) { var item = InterruptWindows[i]; Add(CombatTimelineItem.InterruptWindow, item.id, FirstInterruptRow + i, item.start, item.end, item); }
@@ -64,21 +62,23 @@ namespace CombatEditor.Authoring
             return result;
         }
         List<TimelineEntry> SelectedItems() => Entries().FindAll(item => multiSelection.Contains(item.Key));
-        bool IsWorkspaceSelected(CombatTimelineItem kind, string id = null) => track == kind && trackId == id || multiSelection.Contains(kind + ":" + id);
-        void ResetWorkspaceSelection() { multiSelection.Clear(); cameraKeyframeId = null; batchOriginal.Clear(); batchDragging = false; EndMarquee(); }
+        bool IsWorkspaceSelected(CombatTimelineItem kind, string id = null) => buffBranchId == null && track == kind && trackId == id || multiSelection.Contains(kind + ":" + id);
+        void ResetWorkspaceSelection() { multiSelection.Clear(); cameraKeyframeId = null; buffBranchId = null; batchOriginal.Clear(); batchDragging = false; EndMarquee(); }
         void ValidateWorkspaceSelection()
         {
             var valid = new HashSet<string>(Entries().Select(item => item.Key));
             multiSelection.RemoveWhere(key => !valid.Contains(key));
             if (SelectedCameraKeyframe == null) cameraKeyframeId = null;
+            if (SelectedBuffBranch == null) buffBranchId = null;
         }
         void SyncPrimarySelection()
         {
+            if (SelectedBuffBranch == null) buffBranchId = null;
             if (!preserveWorkspaceSelection)
             {
                 multiSelection.Clear();
                 string key = track + ":" + trackId;
-                if (Entries().Exists(item => item.Key == key)) multiSelection.Add(key);
+                if (buffBranchId == null && Entries().Exists(item => item.Key == key)) multiSelection.Add(key);
             }
             EnsureSelectionTrackVisible(); UpdateLabels();
         }
@@ -88,7 +88,7 @@ namespace CombatEditor.Authoring
             var item = Entries().Find(entry => entry.Kind == kind && entry.Id == id);
             if (item == null) return false;
             if (!additive) multiSelection.Clear();
-            multiSelection.Add(item.Key); track = kind; trackId = id; cameraKeyframeId = null;
+            multiSelection.Add(item.Key); track = kind; trackId = id; cameraKeyframeId = null; buffBranchId = null;
             preserveWorkspaceSelection = true;
             try { RevealSelection(); SelectionChanged?.Invoke(); } finally { preserveWorkspaceSelection = false; }
             return true;
@@ -98,6 +98,7 @@ namespace CombatEditor.Authoring
             var before = new HashSet<string>(multiSelection);
             preserveWorkspaceSelection = true;
             try { SelectAt(point, !evt.shiftKey); } finally { preserveWorkspaceSelection = false; }
+            if (SelectedBuffBranch != null) { evt.StopPropagation(); return true; }
             string key = track + ":" + trackId;
             bool editable = Entries().Exists(item => item.Key == key);
             if (evt.shiftKey)
@@ -131,6 +132,7 @@ namespace CombatEditor.Authoring
         {
             var selected = SelectedItems();
             cameraKeyframeId = null;
+            buffBranchId = null;
             if (selected.Count == 0) { track = CombatTimelineItem.Action; trackId = null; }
             else { track = selected[selected.Count - 1].Kind; trackId = selected[selected.Count - 1].Id; }
         }
@@ -154,7 +156,7 @@ namespace CombatEditor.Authoring
             if (!marqueeActive) return;
             marqueeActive = false; int captured = marqueePointer; marqueePointer = -1;
             if (canvas != null && canvas.HasPointerCapture(captured)) canvas.ReleasePointer(captured);
-            canvas?.MarkDirtyRepaint();
+            UpdateLabels(); canvas.MarkDirtyRepaint();
         }
         void DrawMarquee(Painter2D p)
         {
@@ -176,7 +178,6 @@ namespace CombatEditor.Authoring
             {
                 case CombatTimelineItem.Window:
                     var w = (CombatWindow)item.Value;
-                    ShiftWindowTriggerRanges(w, item.TriggerRanges, range.x - item.Range.x * timeScale, owner.duration, timeScale);
                     w.start = range.x; w.end = range.y; break;
                 case CombatTimelineItem.Transition: var t = (ActionTransition)item.Value; t.start = range.x; t.end = range.y; if(t.preInput!=null)t.preInput.seconds*=timeScale; break;
                 case CombatTimelineItem.InterruptWindow: var i = (CombatInterruptWindow)item.Value; i.start = range.x; i.end = range.y; if(i.preInput!=null)i.preInput.seconds*=timeScale; break;
@@ -195,33 +196,6 @@ namespace CombatEditor.Authoring
                 case CombatTimelineItem.ComboResumeWindow: owner.comboResumeStart = range.x; owner.comboResumeEnd = range.y; break;
             }
         }
-        static void ShiftWindowTriggerRanges(CombatWindow window, List<Vector2> original, float delta, float duration, float timeScale = 1)
-        {
-            for (int i = 0; i < (window.effectRules?.Count ?? 0) && i < (original?.Count ?? 0); i++)
-            {
-                var rule = window.effectRules[i]; if (rule?.useTriggerRange != true) continue;
-                // Old migrated ranges can span several hit windows. Shift from the gesture
-                // snapshot, then trim only the part outside the action; reversing restores it.
-                rule.triggerStart = Mathf.Clamp(original[i].x * timeScale + delta, 0, duration);
-                rule.triggerEnd = Mathf.Clamp(original[i].y * timeScale + delta, 0, duration);
-            }
-        }
-        static bool CanShiftWindowTriggerRanges(CombatWindow window, List<Vector2> original, float delta, float duration, float timeScale = 1)
-        {
-            for (int i = 0; i < (window.effectRules?.Count ?? 0) && i < (original?.Count ?? 0); i++)
-            {
-                if (window.effectRules[i]?.useTriggerRange != true) continue;
-                float start = Mathf.Clamp(original[i].x * timeScale + delta, 0, duration), end = Mathf.Clamp(original[i].y * timeScale + delta, 0, duration);
-                if (float.IsNaN(start) || float.IsNaN(end) || end <= start) return false;
-            }
-            return true;
-        }
-        bool CanMoveEntryRanges(List<TimelineEntry> items, float delta, float duration, float timeScale = 1)
-        {
-            if (items.Exists(item => item.Value is CombatWindow window && !CanShiftWindowTriggerRanges(window, item.TriggerRanges, delta, duration, timeScale)))
-                return BatchFailure("命中规则的旧触发范围会移出动作：请先调整该范围，或在命中配置中改为沿用窗口范围。");
-            ClearBatchFailure(); return true;
-        }
         void ClearBatchFailure()
         { if (string.IsNullOrEmpty(LastBatchError)) return; LastBatchError = ""; BatchFeedback?.Invoke(""); }
         public bool MoveSelectedItems(float seconds)
@@ -229,13 +203,13 @@ namespace CombatEditor.Authoring
             if (SelectedCameraKeyframe != null) return EditCameraKeyframeTime(SelectedRange.x + seconds);
             var items = SelectedItems(); if (!set || items.Count == 0 || float.IsNaN(seconds) || float.IsInfinity(seconds)) return false;
             float delta = ClampBatchDelta(items, seconds); if (Mathf.Approximately(delta, 0)) return false;
-            if (!CanMoveEntryRanges(items, delta, action.duration)) return false;
+            ClearBatchFailure();
             preserveWorkspaceSelection = true;
             try { Mutate("成组移动时间轴配置", () => { foreach (var item in items) SetEntryRange(action, item, item.Range + Vector2.one * delta); }); }
             finally { preserveWorkspaceSelection = false; }
             return true;
         }
-        static CombatWindow CopyWindow(CombatWindow source, string id, Dictionary<string, string> scopes)
+        static CombatWindow CopyWindow(CombatWindow source, string id)
         {
             var copy = source.Copy();
             copy.id = id;
@@ -253,23 +227,18 @@ namespace CombatEditor.Authoring
                     foreach (var choice in opportunity.choices ?? Enumerable.Empty<CombatOpportunityChoice>())
                         if (choice != null) choice.id = Guid.NewGuid().ToString("N");
                 }
-
-                if (string.IsNullOrEmpty(rule.sharedScopeId)) continue;
-                if (!scopes.TryGetValue(rule.sharedScopeId, out var scope))
-                    scopes[rule.sharedScopeId] = scope = Guid.NewGuid().ToString("N");
-                rule.sharedScopeId = scope;
             }
             return copy;
         }
 
-        static TimelineEntry CopyEntry(TimelineEntry item, Dictionary<string, string> scopes)
+        static TimelineEntry CopyEntry(TimelineEntry item)
         {
             object copy = null;
             string id = Guid.NewGuid().ToString("N");
             switch (item.Kind)
             {
                 case CombatTimelineItem.Window:
-                    copy = CopyWindow((CombatWindow)item.Value, id, scopes); break;
+                    copy = CopyWindow((CombatWindow)item.Value, id); break;
                 case CombatTimelineItem.Transition: var transition = ((ActionTransition)item.Value).Copy(); transition.id = id; transition.inheritedComboGroupId = null; copy = transition; break;
                 case CombatTimelineItem.InterruptWindow: var interrupt = ((CombatInterruptWindow)item.Value).Copy(); interrupt.id = id; copy = interrupt; break;
                 case CombatTimelineItem.Buff: var buff = ((CombatBuffCue)item.Value).Copy(); buff.id = id; copy = buff; break;
@@ -280,14 +249,14 @@ namespace CombatEditor.Authoring
                 case CombatTimelineItem.Sustain: copy = ((CombatSustainDefinition)item.Value).Copy(); break;
                 case CombatTimelineItem.Tracking: copy = ((CombatAttackTracking)item.Value).Copy(); break;
             }
-            return new TimelineEntry { Kind = item.Kind, Id = copy == null || item.Id == null ? null : id, Range = item.Range, Value = copy,
-                TriggerRanges = item.TriggerRanges == null ? null : new List<Vector2>(item.TriggerRanges) };
+            return new TimelineEntry { Kind = item.Kind, Id = copy == null || item.Id == null ? null : id, Range = item.Range, Value = copy };
         }
         public bool CopySelectedItems()
         {
+            if (SelectedBuffBranch != null) return BatchFailure("选择原时间轴条目可连同 Buff 分支一起复制。");
             if (SelectedCameraKeyframe != null) return BatchFailure("点击镜头区间后即可复制整段镜头。");
             var selected = SelectedItems(); if (selected.Count == 0) return BatchFailure("请选择可编辑窗口；动画、启动事件和共享跳转需单独配置。");
-            var scopes = new Dictionary<string, string>(); clipboard = selected.ConvertAll(item => CopyEntry(item, scopes)); clipboardOwner = set;
+            clipboard = selected.ConvertAll(CopyEntry); clipboardOwner = set;
             clipboardOrigin = selected.Min(item => item.Range.x); clipboardDuration = action.duration;
             LastBatchError = ""; BatchFeedback?.Invoke(""); return true;
         }
@@ -306,13 +275,7 @@ namespace CombatEditor.Authoring
             delta = preserveTimes ? 0 : anchor - clipboardOrigin;
             if (maximum + delta <= target.duration) return true;
 
-            // Resize the group with one transform, including migrated hit-rule ranges.
-            // Do not snap individual results: doing so can collapse short windows.
-            foreach (var item in clipboard)
-                if (item.Value is CombatWindow window)
-                    for (int i = 0; i < (window.effectRules?.Count ?? 0) && i < (item.TriggerRanges?.Count ?? 0); i++)
-                        if (window.effectRules[i]?.useTriggerRange == true)
-                            maximum = Mathf.Max(maximum, item.TriggerRanges[i].y);
+            // Use one time transform for the group to preserve short windows.
             if (preserveTimes)
             {
                 if (!CombatValidation.Finite(clipboardDuration) || clipboardDuration <= 0)
@@ -340,14 +303,13 @@ namespace CombatEditor.Authoring
             if (clipboard.Exists(item => { var range = PasteRange(item, scale, delta, target.duration);
                 return !EntryIsPoint(item) && range.y <= range.x || item.Kind == CombatTimelineItem.Audio && range.x >= target.duration; }))
                 return BatchFailure("粘贴后的时间范围无效：请检查来源配置。");
-            if (!CanMoveEntryRanges(clipboard, delta, target.duration, scale)) return false;
             if (clipboard.Exists(item => item.Kind == CombatTimelineItem.Sustain) && target.sustain?.enabled == true ||
                 clipboard.Exists(item => item.Kind == CombatTimelineItem.Tracking) && target.tracking?.enabled == true ||
                 clipboard.Exists(item => item.Kind == CombatTimelineItem.ComboRecordPoint) && (string.IsNullOrEmpty(target.comboGroupId) || target.comboRecordMode == CombatComboRecordMode.TimelinePoint) ||
                 clipboard.Exists(item => item.Kind == CombatTimelineItem.ComboResumeWindow) && target.comboResumePolicy != CombatComboResumePolicy.Disabled &&
-                    (target.comboResumePolicy == CombatComboResumePolicy.Window || target.allowComboResume))
+                    target.comboResumePolicy == CombatComboResumePolicy.Window)
                 return BatchFailure("目标动作已有对应追踪、维持段或连招窗口，或尚未加入连招组；请先处理冲突。");
-            var scopes = new Dictionary<string, string>(); var copies = clipboard.ConvertAll(item => CopyEntry(item, scopes));
+            var copies = clipboard.ConvertAll(CopyEntry);
             Mutate("粘贴时间轴配置", () =>
             {
                 foreach (var item in copies)
@@ -365,7 +327,7 @@ namespace CombatEditor.Authoring
                         case CombatTimelineItem.Sustain: target.sustain = (CombatSustainDefinition)item.Value; break;
                         case CombatTimelineItem.Tracking: target.tracking = (CombatAttackTracking)item.Value; break;
                         case CombatTimelineItem.ComboRecordPoint: target.comboRecordMode = CombatComboRecordMode.TimelinePoint; break;
-                        case CombatTimelineItem.ComboResumeWindow: target.comboResumePolicy = CombatComboResumePolicy.Window; target.allowComboResume = true; break;
+                        case CombatTimelineItem.ComboResumeWindow: target.comboResumePolicy = CombatComboResumePolicy.Window; break;
                     }
                     SetEntryRange(target, item, PasteRange(item, scale, delta, target.duration), scale);
                 }
@@ -398,7 +360,7 @@ namespace CombatEditor.Authoring
                         case CombatTimelineItem.Sustain: action.sustain.enabled = false; break;
                         case CombatTimelineItem.Tracking: action.tracking.enabled = false; break;
                         case CombatTimelineItem.ComboRecordPoint: action.comboRecordMode = CombatComboRecordMode.Started; break;
-                        case CombatTimelineItem.ComboResumeWindow: action.comboResumePolicy = CombatComboResumePolicy.Disabled; action.allowComboResume = false; break;
+                        case CombatTimelineItem.ComboResumeWindow: action.comboResumePolicy = CombatComboResumePolicy.Disabled; break;
                     }
                 }
                 multiSelection.Clear(); track = CombatTimelineItem.Action; trackId = null;

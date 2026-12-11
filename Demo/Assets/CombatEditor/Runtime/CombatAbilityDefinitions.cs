@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine;
 
 namespace CombatEditor
 {
@@ -7,8 +8,7 @@ namespace CombatEditor
     public enum CombatEffectStackPolicy { Stack, Refresh, Replace, Ignore }
     public enum CombatAttributeOperation { Add, Multiply, Override }
     public enum CombatEffectTarget { Self, Target }
-    public enum CombatBuffCueMode { PointTimed = 0, HeldRange = 1, HitRange = 2, ActionStart = 3 }
-    public enum CombatBuffHitFrequency { OncePerTarget, EveryHit }
+    public enum CombatBuffCueMode { PointTimed = 0, ActionStart = 3, ConditionRange = 4 }
     public enum CombatHitEffectTrigger { Hit, Miss, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
     public enum CombatHitEffectFrequency { OncePerAction, OncePerTarget, EveryHit }
 
@@ -103,12 +103,14 @@ namespace CombatEditor
         public CombatEffectDurationMode durationMode = CombatEffectDurationMode.Duration;
         public float duration = 1;
         public int maxStacks = 1;
+        public bool clearOnConfirmedHit;
         public CombatEffectStackPolicy stackPolicy = CombatEffectStackPolicy.Refresh;
         public List<CombatAttributeModifier> modifiers = new List<CombatAttributeModifier>();
         public List<CombatAttributeModifier> periodicModifiers = new List<CombatAttributeModifier>();
         public float period = 1;
         public List<string> grantedTags = new List<string>();
         public List<CombatCondition> removalConditions = new List<CombatCondition>();
+        public CombatFormChange formChange = new CombatFormChange();
         public CombatEffectDefinition Copy()
         {
             var result = (CombatEffectDefinition)MemberwiseClone();
@@ -116,6 +118,7 @@ namespace CombatEditor
             result.periodicModifiers = periodicModifiers?.ConvertAll(item => item?.Copy());
             result.grantedTags = grantedTags == null ? null : new List<string>(grantedTags);
             result.removalConditions = removalConditions?.ConvertAll(item => item?.Copy());
+            result.formChange = formChange?.Copy();
             return result;
         }
     }
@@ -125,8 +128,14 @@ namespace CombatEditor
     {
         public string effectId;
         public CombatEffectTarget target;
+        [Min(1)] public int stackCount = 1;
         public float durationOverride;
-        public CombatEffectApplication Copy() => (CombatEffectApplication)MemberwiseClone();
+        public CombatEffectApplication Copy()
+        {
+            var result = (CombatEffectApplication)MemberwiseClone();
+            result.stackCount = Math.Max(1, stackCount);
+            return result;
+        }
     }
 
     [Serializable]
@@ -179,12 +188,7 @@ namespace CombatEditor
         public CombatHitEffectFrequency frequency = CombatHitEffectFrequency.OncePerAction;
         public List<CombatCondition> conditions = new List<CombatCondition>();
         public List<CombatEffectApplication> applications = new List<CombatEffectApplication>();
-        // Compatibility scope preserves action-wide deduplication for rules migrated into several windows.
         public string requiredAbilityId = "";
-        public string sharedScopeId = "";
-        public bool useTriggerRange;
-        public float triggerStart;
-        public float triggerEnd;
         public List<CombatAttributeChange> attributeChanges = new List<CombatAttributeChange>();
         public List<CombatActionOpportunity> opportunities = new List<CombatActionOpportunity>();
         public CombatHitEffectRule Copy()
@@ -205,22 +209,7 @@ namespace CombatEditor
         public string displayName = "新技能";
         public string aliases = "ability skill";
         public string actionId;
-        public float cooldown;
-        public List<CombatAbilityCost> costs = new List<CombatAbilityCost>();
-        public List<CombatCondition> conditions = new List<CombatCondition>();
-        public List<CombatEffectApplication> onActivateEffects = new List<CombatEffectApplication>();
-        public List<CombatEffectApplication> onHitEffects = new List<CombatEffectApplication>();
-        public List<CombatAbilityDamageRule> damageRules = new List<CombatAbilityDamageRule>();
-        public CombatAbilityDefinition Copy()
-        {
-            var result = (CombatAbilityDefinition)MemberwiseClone();
-            result.costs = costs?.ConvertAll(item => item?.Copy());
-            result.conditions = conditions?.ConvertAll(item => item?.Copy());
-            result.onActivateEffects = onActivateEffects?.ConvertAll(item => item?.Copy());
-            result.onHitEffects = onHitEffects?.ConvertAll(item => item?.Copy());
-            result.damageRules = damageRules?.ConvertAll(item => item?.Copy());
-            return result;
-        }
+        public CombatAbilityDefinition Copy() => (CombatAbilityDefinition)MemberwiseClone();
     }
 
     [Serializable]
@@ -230,13 +219,15 @@ namespace CombatEditor
         public string displayName = "状态效果";
         public string effectId;
         public CombatEffectTarget target;
+        [Min(1)] public int stackCount = 1;
         public CombatBuffCueMode mode;
         public float start = .2f;
         public float end = .5f;
         public float duration;
-        public CombatBuffHitFrequency hitFrequency = CombatBuffHitFrequency.OncePerTarget;
+        public bool clearOnTrigger;
         public string requiredAbilityId = "";
         public List<CombatCondition> conditions = new List<CombatCondition>();
+        public string InputPressKey => conditions?.Find(item => item?.kind == CombatConditionKind.InputPress)?.key;
         public CombatBuffCue Copy()
         {
             var result = (CombatBuffCue)MemberwiseClone();

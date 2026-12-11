@@ -33,16 +33,25 @@ namespace CombatEditor
             return result;
         }
 
-        public static void ValidateConditions(List<CombatCondition> conditions, List<string> errors, string name)
+        public static void ValidateConditions(List<CombatCondition> conditions, List<string> errors, string name, bool allowInputPress = false)
         {
             if (conditions == null) { errors.Add(name + "条件列表不能为空"); return; }
             foreach (var condition in conditions)
             {
+                bool comparesValue = condition?.kind == CombatConditionKind.Attribute || condition?.kind == CombatConditionKind.EffectStacks;
                 if (condition == null || !Enum.IsDefined(typeof(CombatConditionKind), condition.kind) ||
                     !Enum.IsDefined(typeof(CombatConditionSubject), condition.subject) ||
-                    condition.kind==CombatConditionKind.Attribute&&(!Enum.IsDefined(typeof(CombatAttributeComparison), condition.comparison) || !CombatValidation.Finite(condition.value)))
+                    comparesValue && (!Enum.IsDefined(typeof(CombatAttributeComparison), condition.comparison) || !CombatValidation.Finite(condition.value)) ||
+                    condition.kind == CombatConditionKind.EffectStacks && (condition.value < 0 || condition.value != (float)Math.Truncate(condition.value)))
                 { errors.Add(name + "条件类型或数值无效"); continue; }
-                if ((condition.kind == CombatConditionKind.Attribute || condition.kind == CombatConditionKind.Tag || condition.kind == CombatConditionKind.Registered || condition.kind == CombatConditionKind.Effect) &&
+                if (condition.kind == CombatConditionKind.InputPress)
+                {
+                    if (!allowInputPress) errors.Add(name + "按键输入只能作为 Buff 区间窗口的施加条件");
+                    else if (condition.subject != CombatConditionSubject.Self || !condition.expected ||
+                        string.IsNullOrWhiteSpace(condition.key)) errors.Add(name + "按键输入需要指定有效的按键");
+                    continue;
+                }
+                if ((condition.kind == CombatConditionKind.Attribute || condition.kind == CombatConditionKind.Tag || condition.kind == CombatConditionKind.Registered || condition.kind == CombatConditionKind.Effect || condition.kind == CombatConditionKind.EffectStacks) &&
                     string.IsNullOrWhiteSpace(condition.key)) errors.Add(name + "条件标识不能为空");
             }
         }

@@ -5,6 +5,11 @@ namespace CombatEditor
 {
     public sealed partial class CombatActionActor
     {
+        [SerializeField, Tooltip("Buff 生效时可把这件武器挂到配置的角色节点。")]
+        Transform formWeapon;
+        Transform mountedWeapon, originalWeaponParent;
+        Vector3 originalWeaponPosition;
+        Quaternion originalWeaponRotation;
         CombatLocomotionController locomotionController;
         CombatLocomotionProfile preparedLocomotion;
         public CombatLocomotionController LocomotionController => locomotionController;
@@ -51,9 +56,69 @@ namespace CombatEditor
                 CombatRuntimeConsole.Report(this, CombatRuntimeDiagnosticSeverity.Error, "自动移动未启动：" + reason);
                 return;
             }
-            locomotionController = new CombatLocomotionController(preparedLocomotion, animationDriver);
+            locomotionController = new CombatLocomotionController(preparedLocomotion, animationDriver, RequestLocomotionAction);
             locomotionController.Changed += ReportLocomotion;
         }
+
+        string ApplyFormPresentation(CombatFormChange change)
+        {
+            Transform mount = null;
+            if (!string.IsNullOrWhiteSpace(change.weaponMountPath))
+            {
+                mount = transform.Find(change.weaponMountPath);
+                if (!formWeapon || !mount || formWeapon == transform || mount == formWeapon || mount.IsChildOf(formWeapon))
+                    return "武器或目标挂点无效，请检查角色的形态武器和挂点路径";
+            }
+
+            var profile = change.locomotion;
+            if (profile && locomotionController?.Profile != profile)
+            {
+                if (animationDriver == null || profile.control?.enabled != true)
+                    return "目标移动配置需要启用自动移动，且角色已经初始化动画";
+                var errors = new List<string>();
+                if (!CombatLocomotionRules.Validate(profile, errors)) return string.Join("；", errors);
+                var idle = profile.states.Find(state => state?.role == CombatLocomotionStateRole.Idle);
+                if (!animationDriver.TryPlayLocomotionState(profile, idle.id, 0, out string reason)) return reason;
+
+                if (locomotionController != null) locomotionController.Changed -= ReportLocomotion;
+                locomotionController = new CombatLocomotionController(profile, animationDriver, RequestLocomotionAction);
+                locomotionController.Changed += ReportLocomotion;
+                if (Runner?.Current != null) locomotionController.ActionStarted();
+            }
+
+            if (mount)
+            {
+                if (mountedWeapon != formWeapon)
+                {
+                    RestoreFormWeapon();
+                    mountedWeapon = formWeapon;
+                    originalWeaponParent = formWeapon.parent;
+                    originalWeaponPosition = formWeapon.localPosition;
+                    originalWeaponRotation = formWeapon.localRotation;
+                }
+                formWeapon.SetParent(mount, false);
+                formWeapon.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            }
+            return null;
+        }
+
+        void RestoreFormWeapon()
+        {
+            if (mountedWeapon)
+            {
+                mountedWeapon.SetParent(originalWeaponParent, false);
+                mountedWeapon.SetLocalPositionAndRotation(originalWeaponPosition, originalWeaponRotation);
+            }
+            mountedWeapon = null;
+        }
+
+        CombatActionRequestResult RequestLocomotionAction(CombatLocomotionTransitionRule rule)
+            => Runner.Request(new CombatActionRequest
+            {
+                actionId = rule.requestedActionId,
+                policy = CombatActionRequestPolicy.IdleOnly,
+                blendSeconds = rule.actionBlendSeconds
+            });
 
         void ReportLocomotion(string reason, bool warning)
             => CombatRuntimeConsole.Report(this, warning ? CombatRuntimeDiagnosticSeverity.Warning : CombatRuntimeDiagnosticSeverity.Information, reason);

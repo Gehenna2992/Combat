@@ -53,7 +53,7 @@ namespace CombatEditor
         }
         public static bool CanPerfectDodgeThreat(CombatActionRunner defender) => defender != null &&
             defender.States.Has(CombatWindowKind.PerfectDodge) &&
-            (defender.States.Has(CombatWindowKind.Invulnerable) || defender.Effects.HasTag(CombatTags.Invulnerable));
+            defender.Effects.HasTag(CombatTags.Invulnerable);
         public static float ThreatRadius(CombatActionRunner defender)
         {
             if (!CanPerfectDodgeThreat(defender)) return 0;
@@ -99,7 +99,7 @@ namespace CombatEditor
             HitOutcome outcome = HitOutcome.Hit;
             float resourceDamage = 0, parryStun = 0, chip = 0;
             string reason = "攻击实际接触，未被有效防御";
-            if (defense.Has(CombatWindowKind.Invulnerable) || victim?.HasTag(CombatTags.Invulnerable) == true)
+            if (victim?.HasTag(CombatTags.Invulnerable) == true)
             {
                 outcome = defense.Has(CombatWindowKind.PerfectDodge) ? HitOutcome.PerfectDodged : HitOutcome.Dodged;
                 reason = threatOnly ? "攻击进入近身威胁范围；无敌与完美闪避窗口同时有效" : "攻击实际接触；无敌状态有效";
@@ -172,6 +172,7 @@ namespace CombatEditor
             defender.RecordCommittedContact(hit, victimAction, CombatReactionRole.Defender);
             if (IsConfirmedHit(hit.outcome) && sourceAction != null && sourceAction.Serial == hit.attackSerial) sourceAction.ConfirmedHit = true;
             applyEffects?.Invoke();
+            if (IsConfirmedHit(hit.outcome)) defender.Effects.ClearEffectsOnConfirmedHit();
             if (defender.Effects.GetBase(CombatAttributeKeys.Health) <= 0) defender.Stop("生命耗尽");
             else if (defender.Current == victimAction)
             {

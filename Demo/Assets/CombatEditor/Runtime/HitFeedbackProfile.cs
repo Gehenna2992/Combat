@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    [CreateAssetMenu(menuName = "战斗编辑器/打击反馈", fileName = "新打击反馈")]
+    [CreateAssetMenu(menuName = "战斗编辑器/镜头与反馈/打击反馈", fileName = "新打击反馈")]
     public sealed class HitFeedbackProfile : ScriptableObject
     {
         public string displayName = "剑击反馈";

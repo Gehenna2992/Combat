@@ -23,15 +23,17 @@ namespace CombatEditor.Authoring
         bool bottomExpanded;
         [SerializeField] float expandedBottomHeight=200;
 
-        public static void OpenLocomotion(CombatLocomotionProfile profile=null,
-            CombatFootstepProfile footstep=null,bool network=false)
-            => OpenLocomotionWorkspace(profile, footstep, network);
+        public static void OpenLocomotion(CombatLocomotionProfile profile = null, bool network = false)
+            => OpenLocomotionWorkspace(profile, network);
+
+        internal static void OpenFootstepSet(CombatFootstepSet set, CombatFootstepProfile entry = null)
+            => OpenLocomotionWorkspace(null, false, footstepSet: set, entry: entry);
 
         internal static void OpenLocomotionRule(CombatLocomotionProfile profile, string ruleId)
-            => OpenLocomotionWorkspace(profile, null, false, ruleId);
+            => OpenLocomotionWorkspace(profile, false, ruleId);
 
-        static void OpenLocomotionWorkspace(CombatLocomotionProfile profile, CombatFootstepProfile footstep,
-            bool network, string ruleId = null)
+        static void OpenLocomotionWorkspace(CombatLocomotionProfile profile, bool network, string ruleId = null,
+            CombatFootstepSet footstepSet = null, CombatFootstepProfile entry = null)
         {
             var window=GetWindow<CombatWorkbench>();
             window.titleContent=new GUIContent("战斗工作台");
@@ -39,8 +41,8 @@ namespace CombatEditor.Authoring
             window.SetWorkbenchPage(true);
             if (!string.IsNullOrEmpty(ruleId))
                 window.locomotionWorkspace.LocateTransitionConfiguration(profile, ruleId);
-            else if(profile||footstep||network)
-                window.locomotionWorkspace.ConfigureWorkspace(profile,footstep,network);
+            else if(profile||network||footstepSet)
+                window.locomotionWorkspace.ConfigureWorkspace(profile,network,footstepSet,entry);
             window.Show();CombatWindowControls.Restore(window);
         }
 
@@ -96,8 +98,6 @@ namespace CombatEditor.Authoring
         {
             var menu=new ToolbarMenu(){text="配置与工具",name="战斗工具菜单"};
             AddCommonConfigurationTools(menu);
-            menu.menu.AppendAction("维护/迁移旧技能配置到动作时间轴",_=>{MigrateLegacySkillBuffs();RefreshAll();},
-                _=>set&&CombatActionTimelineMigration.HasLegacyConfiguration(set.abilityLibrary,set)?DropdownMenuAction.Status.Normal:DropdownMenuAction.Status.Hidden);
             menu.menu.AppendAction("定位当前动作集",_=>{if(set){Selection.activeObject=set;EditorGUIUtility.PingObject(set);}},
                 _=>set?DropdownMenuAction.Status.Normal:DropdownMenuAction.Status.Disabled);
             menu.menu.AppendSeparator();
@@ -202,7 +202,6 @@ namespace CombatEditor.Authoring
         {
             diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));diagnostics?.ClearGroup(DiagnosticGroup("combat.simulation"));
             diagnostics?.ClearGroup(DiagnosticGroup("combat.motion.bake"));
-            diagnostics?.ClearGroup(DiagnosticGroup("combat.buff-migration"));
         }
 
         void SaveAndRefresh()
@@ -218,20 +217,8 @@ namespace CombatEditor.Authoring
             set=asset;selected=Mathf.Max(0,asset?.actions?.FindIndex(action=>action!=null&&action.id==actionId)??0);
             motionMessage=null;ClearCombatOperationDiagnostics();
             rootVisualElement.Q<ObjectField>("战斗动作集")?.SetValueWithoutNotify(set);
-            MigrateLegacySkillBuffs();
             RefreshAll();
         }
 
-        void MigrateLegacySkillBuffs()
-        {
-            if(!set||!CombatActionTimelineMigration.HasLegacyConfiguration(set.abilityLibrary,set))return;
-            var migration=CombatActionTimelineMigration.MigrateLibrary(set.abilityLibrary,set);
-            if(migration.Errors.Count>0)
-                diagnostics?.SetGroup(DiagnosticGroup("combat.buff-migration"),migration.Errors.Select((message,index)=>
-                    CombatDiagnosticEntry.Error("migration-"+index,"动作时间轴迁移",message,set)));
-            else if(migration.Changed)
-                SetCombatDiagnostic("combat.buff-migration",CombatDiagnosticEntry.Info("migrated","动作时间轴迁移",
-                    "已迁移 "+migration.AddedItems+" 项启动配置、条件强化与命中规则；支持撤销，原资产已备份。",set));
-        }
     }
 }

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    [CreateAssetMenu(menuName = "战斗编辑器/战斗模组", fileName = "新战斗模组")]
+    [CreateAssetMenu(menuName = "战斗编辑器/战斗配置/战斗模组", fileName = "新战斗模组")]
     public sealed class CombatModule : ScriptableObject
     {
         public string id = Guid.NewGuid().ToString("N");

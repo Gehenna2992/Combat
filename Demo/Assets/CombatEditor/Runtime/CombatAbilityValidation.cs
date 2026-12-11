@@ -8,18 +8,15 @@ namespace CombatEditor
         public static List<string> Validate(CombatAbilityLibrary library)
         {
             var errors = new List<string>();
-            if (!library) return errors;
+            if (!library) { errors.Add("请为动作集绑定技能与状态库"); return errors; }
             if (library.attributes == null || library.effects == null || library.abilities == null)
             { errors.Add("技能与状态库：属性、效果和技能列表不能为空"); return errors; }
             var attributes = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var builtin in CombatAttributeKeys.Defaults()) attributes.Add(builtin.id);
-            var authoredAttributes = new HashSet<string>(StringComparer.Ordinal);
             foreach (var value in library.attributes)
             {
                 if (value == null) { errors.Add("技能与状态库：存在空属性"); continue; }
                 string name = value.displayName + "：";
-                ValidateId(value.id, authoredAttributes, errors, name + "属性");
-                if (!string.IsNullOrWhiteSpace(value.id)) attributes.Add(value.id);
+                ValidateId(value.id, attributes, errors, name + "属性");
                 if (!CombatValidation.Finite(value.defaultValue) || !CombatValidation.Finite(value.minimum) ||
                     !CombatValidation.Finite(value.maximum) || value.maximum < value.minimum ||
                     value.defaultValue < value.minimum || value.defaultValue > value.maximum)
@@ -28,6 +25,8 @@ namespace CombatEditor
                     value.id == CombatAttributeKeys.DamageTakenMultiplier) && value.minimum < 0)
                     errors.Add(name + "生命值、战斗资源和伤害倍率的最小值不能小于零");
             }
+            foreach (var required in CombatAttributeKeys.Defaults())
+                if (!attributes.Contains(required.id)) errors.Add("技能与状态库缺少必需属性：" + required.displayName + "（" + required.id + "）");
             var effects = new HashSet<string>(StringComparer.Ordinal);
             foreach (var value in library.effects)
             {
@@ -46,37 +45,6 @@ namespace CombatEditor
                 ValidateId(value.id, abilities, errors, name + "技能");
                 if (string.IsNullOrWhiteSpace(value.actionId)) errors.Add(name + "技能必须绑定入口动作");
                 else if (!actions.Add(value.actionId)) errors.Add(name + "同一入口动作只能绑定一个技能");
-                if (!CombatValidation.Finite(value.cooldown) || value.cooldown < 0) errors.Add(name + "冷却时间必须是有限非负数");
-                if (value.costs == null) errors.Add(name + "技能消耗列表不能为空");
-                else
-                {
-                    var costs = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var cost in value.costs)
-                    {
-                        if (cost == null) { errors.Add(name + "存在空技能消耗"); continue; }
-                        if (string.IsNullOrWhiteSpace(cost.attributeId) || !attributes.Contains(cost.attributeId)) errors.Add(name + "消耗属性不存在：" + cost.attributeId);
-                        else if (!costs.Add(cost.attributeId)) errors.Add(name + "同一消耗属性请合并为一项");
-                        if (!CombatValidation.Finite(cost.amount) || cost.amount < 0) errors.Add(name + "技能消耗必须是有限非负数");
-                    }
-                }
-                ValidateConditions(value.conditions, attributes, errors, name + "释放：", false);
-                ValidateEffectConditionReferences(value.conditions, library, errors, name + "释放：");
-                ValidateApplications(value.onActivateEffects, library, errors, name + "释放时：");
-                ValidateApplications(value.onHitEffects, library, errors, name + "命中时：");
-                if (value.damageRules == null) errors.Add(name + "条件伤害强化列表不能为空");
-                else
-                {
-                    var ruleIds = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var rule in value.damageRules)
-                    {
-                        if (rule == null) { errors.Add(name + "存在空条件伤害强化"); continue; }
-                        string label = name + rule.displayName + "：";
-                        ValidateId(rule.id, ruleIds, errors, label + "条件伤害强化");
-                        if (!CombatValidation.Finite(rule.multiplier) || rule.multiplier < 0) errors.Add(label + "伤害倍率必须是有限非负数");
-                        ValidateConditions(rule.conditions, attributes, errors, label, false);
-                        ValidateEffectConditionReferences(rule.conditions, library, errors, label);
-                    }
-                }
             }
             return errors;
         }
@@ -101,6 +69,14 @@ namespace CombatEditor
                 value.durationMode == CombatEffectDurationMode.Duration && value.duration <= 0)
                 errors.Add(name + "限时状态效果的持续时间必须是有限正数");
             if (value.maxStacks < 1) errors.Add(name + "最大层数至少为一层");
+            var change = value.formChange;
+            if (change?.enabled == true)
+            {
+                if (!change.switchModule && !change.locomotion && string.IsNullOrWhiteSpace(change.weaponMountPath))
+                    errors.Add(name + "请选择要切换的战斗模组、移动配置或武器挂点");
+                if (change.locomotion && (change.locomotion.control?.enabled != true || !change.locomotion.controller))
+                    errors.Add(name + "目标移动配置需要启用自动移动并指定 Animator Controller");
+            }
             ValidateModifiers(value.modifiers, attributes, errors, name, value.durationMode != CombatEffectDurationMode.Instant);
             ValidateModifiers(value.periodicModifiers, attributes, errors, name + "周期：", false);
             if (!CombatValidation.Finite(value.period) || value.period <= 0) errors.Add(name + "周期间隔必须是有限正数");
@@ -123,10 +99,10 @@ namespace CombatEditor
             var errors = new List<string>();
             if (!set) return errors;
             errors.AddRange(Validate(set.abilityLibrary));
+            if (!set.abilityLibrary) return errors;
             var actions = CombatConfigurationValidation.CollectActions(set, new List<string>());
             var attributes = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var attribute in CombatAttributeKeys.Defaults()) attributes.Add(attribute.id);
-            if (set.abilityLibrary && set.abilityLibrary.attributes != null)
+            if (set.abilityLibrary.attributes != null)
                 foreach (var attribute in set.abilityLibrary.attributes)
                     if (attribute != null && !string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
             if (set.abilityLibrary && set.abilityLibrary.abilities != null)
@@ -150,7 +126,6 @@ namespace CombatEditor
                 if (action == null) continue;
                 string name = action.displayName + "：";
                 ValidateActionSkill(action, set.abilityLibrary, attributes, errors, name);
-                ValidateEffectConditionReferences(action.requirements, set.abilityLibrary, errors, name);
                 foreach (var window in action.windows ?? new List<CombatWindow>())
                     if (window != null) ValidateHitRules(action, window, set.abilityLibrary, attributes, errors, name + window.displayName + "：");
                 if (action.buffCues == null) { errors.Add(name + "状态效果时间轴列表不能为空"); continue; }
@@ -162,28 +137,35 @@ namespace CombatEditor
                     ValidateId(cue.id, ids, errors, label + "时间轴片段");
                     bool modeValid = Enum.IsDefined(typeof(CombatBuffCueMode), cue.mode);
                     if (!modeValid || !Enum.IsDefined(typeof(CombatEffectTarget), cue.target)) errors.Add(label + "效果目标或施加方式无效");
-                    if (!Enum.IsDefined(typeof(CombatBuffHitFrequency), cue.hitFrequency)) errors.Add(label + "命中触发次数无效");
                     if (!string.IsNullOrEmpty(cue.requiredAbilityId) &&
                         (!set.abilityLibrary || set.abilityLibrary.abilities == null ||
                         !set.abilityLibrary.abilities.Exists(ability => ability != null && ability.id == cue.requiredAbilityId)))
                         errors.Add(label + "限定技能不存在于当前技能库");
-                    ValidateConditions(cue.conditions, attributes, errors, label + "触发：", false);
+                    bool input = cue.mode == CombatBuffCueMode.ConditionRange;
+                    ValidateConditions(cue.conditions, attributes, errors, label + "触发：", false, input);
                     ValidateEffectConditionReferences(cue.conditions, set.abilityLibrary, errors, label);
                     var effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(cue.effectId) : null;
                     if (effect == null) errors.Add(label + "状态效果不存在，请在当前动作集的技能与状态库中配置");
+                    string inputKey = cue.InputPressKey;
+                    if (input && cue.conditions?.FindAll(condition => condition?.kind == CombatConditionKind.InputPress).Count > 1)
+                        errors.Add(label + "一个 Buff 窗口只能配置一个按键输入条件");
+                    if (input && (string.IsNullOrWhiteSpace(inputKey) || set.inputProfile &&
+                        set.inputProfile.bindings?.Exists(binding => binding?.key == inputKey) != true))
+                        errors.Add(label + "请选择有效的触发按键");
+                    if (input && cue.clearOnTrigger && action.buffCues.Exists(other => other != null &&
+                        other.mode == CombatBuffCueMode.ConditionRange && !other.clearOnTrigger && other.InputPressKey == inputKey &&
+                        other.target == cue.target && other.effectId == cue.effectId && other.start < cue.end && other.end > cue.start))
+                        errors.Add(label + "同一按键施加和清空同一个 Buff 的窗口不能重叠");
+                    if (input && cue.clearOnTrigger && effect?.durationMode == CombatEffectDurationMode.Instant)
+                        errors.Add(label + "瞬时效果没有可以清空的层数");
                     if (!CombatValidation.Finite(cue.start) || cue.start < 0 || cue.start > action.duration ||
-                        (cue.mode == CombatBuffCueMode.HeldRange || cue.mode == CombatBuffCueMode.HitRange) && cue.start == action.duration)
+                        input && cue.start == action.duration)
                         errors.Add(label + "状态效果起点必须位于动作时长内");
                     if (cue.mode == CombatBuffCueMode.ActionStart && (cue.start != 0 || cue.end != 0))
                         errors.Add(label + "动作启动事件固定显示在动作零秒位置");
-                    if (cue.mode == CombatBuffCueMode.HeldRange || cue.mode == CombatBuffCueMode.HitRange)
-                    {
-                        if (!CombatValidation.Finite(cue.end) || cue.end <= cue.start || cue.end > action.duration)
-                            errors.Add(label + (cue.mode == CombatBuffCueMode.HitRange ? "命中触发范围" : "区间持有") + "的结束时间必须大于起点，且不超过动作时长");
-                        if (cue.mode == CombatBuffCueMode.HeldRange && effect != null && effect.durationMode == CombatEffectDurationMode.Instant)
-                            errors.Add(label + "瞬时效果不能配置区间持有，请使用时间点施加");
-                    }
-                    if (cue.mode == CombatBuffCueMode.PointTimed || cue.mode == CombatBuffCueMode.HitRange || cue.mode == CombatBuffCueMode.ActionStart)
+                    if (input && (!CombatValidation.Finite(cue.end) || cue.end <= cue.start || cue.end > action.duration))
+                        errors.Add(label + "窗口的结束时间必须大于起点，且不超过动作时长");
+                    if (cue.mode == CombatBuffCueMode.PointTimed || cue.mode == CombatBuffCueMode.ActionStart)
                     {
                         if (!CombatValidation.Finite(cue.duration) || cue.duration < 0) errors.Add(label + "触发效果的持续时间必须是有限非负数，零表示沿用效果定义");
                         if (effect != null && effect.durationMode == CombatEffectDurationMode.Instant && cue.duration > 0)
@@ -253,9 +235,6 @@ namespace CombatEditor
                 ValidateAttributeChanges(rule.attributeChanges, attributes, errors, label, false);
                 foreach (var opportunity in rule.opportunities ?? new List<CombatActionOpportunity>())
                     CombatOpportunityValidation.ValidateDefinition(opportunity, errors, label);
-                if (rule.useTriggerRange && (!CombatValidation.Finite(rule.triggerStart) || !CombatValidation.Finite(rule.triggerEnd) ||
-                    rule.triggerStart < 0 || rule.triggerEnd <= rule.triggerStart || rule.triggerEnd > action.duration))
-                    errors.Add(label + "兼容触发范围必须位于动作时长内且结束大于开始");
                 if (rule.trigger == CombatHitEffectTrigger.Miss && (rule.conditions?.Exists(condition => condition != null && condition.subject == CombatConditionSubject.Target) == true ||
                     rule.applications?.Exists(application => application != null && application.target == CombatEffectTarget.Target) == true ||
                     rule.attributeChanges?.Exists(change => change != null && change.target == CombatEffectTarget.Target) == true))
@@ -318,7 +297,7 @@ namespace CombatEditor
         static void ValidateEffectConditionReferences(List<CombatCondition> conditions, CombatAbilityLibrary library, List<string> errors, string name)
         {
             foreach (var condition in conditions ?? new List<CombatCondition>())
-                if (condition != null && condition.kind == CombatConditionKind.Effect && (!library || library.FindEffect(condition.key) == null))
+                if ((condition?.kind == CombatConditionKind.Effect || condition?.kind == CombatConditionKind.EffectStacks) && (!library || library.FindEffect(condition.key) == null))
                     errors.Add(name + "条件 Buff 不存在：" + condition.key);
         }
 
@@ -343,9 +322,9 @@ namespace CombatEditor
         }
 
         static void ValidateConditions(List<CombatCondition> conditions, HashSet<string> attributes,
-            List<string> errors, string name, bool removal)
+            List<string> errors, string name, bool removal, bool allowInputPress = false)
         {
-            CombatConfigurationValidation.ValidateConditions(conditions, errors, name);
+            CombatConfigurationValidation.ValidateConditions(conditions, errors, name, allowInputPress);
             if (conditions == null) return;
             foreach (var condition in conditions)
             {

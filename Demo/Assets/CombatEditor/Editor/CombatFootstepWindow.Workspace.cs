@@ -16,6 +16,7 @@ namespace CombatEditor.Authoring
         bool workspaceActive, embeddedOwner;
         [SerializeField] bool materialPickerMode;
         VisualElement ViewRoot => workspaceRoot ?? rootVisualElement;
+        UnityEngine.Object WorkspaceAsset => FootstepMode ? (UnityEngine.Object)footstepSet : profile;
         public bool WorkspaceActive => workspaceRoot != null && workspaceActive;
         internal CombatActionSet LinkedActionSet => profile ? profile.actionSet : null;
 
@@ -54,7 +55,7 @@ namespace CombatEditor.Authoring
         void PauseWorkspacePlayback()
         {
             posePlaying = false; preview?.PauseLocomotion(); CancelWorkspaceNavigation();
-            if (play != null) play.text = standalone ? "播放素材" : "播放来源 → 目标";
+            if (play != null) play.text = FootstepMode ? "播放素材" : "播放来源 → 目标";
         }
 
         public void CancelWorkspaceNavigation()
@@ -74,12 +75,18 @@ namespace CombatEditor.Authoring
             }
         }
 
-        public void ConfigureWorkspace(CombatLocomotionProfile profile = null, CombatFootstepProfile footstep = null, bool network = false)
+        public void ConfigureWorkspace(CombatLocomotionProfile profile = null, bool network = false, CombatFootstepSet set = null, CombatFootstepProfile entry = null)
         {
-            if (!profile && !footstep) return;
-            PauseWorkspacePlayback(); ClearTimelineSelections(); ClearWorkspaceDiagnostics();
+            if (!profile && !set) return;
             if (profile) this.profile = profile;
-            standalone = footstep; materialPickerMode = footstep != null;
+            if (set)
+            {
+                filter = "";
+                SelectFootstepSet(set, entry);
+                return;
+            }
+            PauseWorkspacePlayback(); ClearTimelineSelections(); ClearWorkspaceDiagnostics();
+            standalone = null; materialPickerMode = false;
             sourceId = targetId = selectedBindingId = selectedTransitionId = null;
             sourceCut = 0; networkGraphMode = network;
             RefreshAll();
@@ -88,9 +95,9 @@ namespace CombatEditor.Authoring
 
         void RefreshAssetSelectors()
         {
-            bool material = materialPickerMode || standalone;
+            bool material = FootstepMode;
             var state = ViewRoot.Q<ObjectField>("移动状态绑定选择");
-            var feet = ViewRoot.Q<ObjectField>("单独脚步素材选择");
+            var feet = ViewRoot.Q<ObjectField>("脚步集选择");
             if (state != null) state.style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
             if (feet != null) feet.style.display = material ? DisplayStyle.Flex : DisplayStyle.None;
             var mode = ViewRoot.Q<ToolbarMenu>("移动编辑模式");
@@ -116,7 +123,7 @@ namespace CombatEditor.Authoring
             // A diagnostic belongs to the rule and cut that produced it, even after the user opens asset settings.
             var diagnosticProfile = profile;
             var rule = SelectedTransition;
-            if (rule == null && profile && !standalone)
+            if (rule == null && profile && !FootstepMode)
             {
                 // Free preview may have a matching saved rule; never guess between parallel branches.
                 var matches = profile.transitions?.Where(item => item != null && item.sourceId == sourceId && item.targetId == targetId).Take(2).ToArray();
@@ -132,7 +139,7 @@ namespace CombatEditor.Authoring
             };
             diagnostics?.SetGroup("locomotion.preview", new[] {
                 new CombatDiagnosticEntry("current-preview", severity, "移动预览", message,
-                    standalone ? (UnityEngine.Object)standalone : profile, locate)
+                    standalone ? (UnityEngine.Object)standalone : WorkspaceAsset, locate)
             });
         }
 
@@ -140,7 +147,7 @@ namespace CombatEditor.Authoring
         {
             var rule = diagnosticProfile ? diagnosticProfile.FindTransition(ruleId) : null;
             if (rule == null) return false;
-            if (profile != diagnosticProfile || standalone) ConfigureWorkspace(diagnosticProfile);
+            if (profile != diagnosticProfile || FootstepMode) ConfigureWorkspace(diagnosticProfile);
             materialPickerMode = false;
             if (!MatchesTransitionSearch(diagnosticProfile, rule, filter)) filter = "";
             networkGraphMode = false;
@@ -151,7 +158,7 @@ namespace CombatEditor.Authoring
             var list = stateList;
             list?.schedule.Execute(() =>
             {
-                if (profile != diagnosticProfile || standalone || selectedTransitionId != ruleId) return;
+                if (profile != diagnosticProfile || FootstepMode || selectedTransitionId != ruleId) return;
                 var row = list.Q<Button>("移动规则-" + ruleId);
                 if (row != null) list.ScrollTo(row);
             });
@@ -180,17 +187,18 @@ namespace CombatEditor.Authoring
         sealed class WorkspaceState
         {
             public CombatLocomotionProfile profile;
-            public CombatFootstepProfile standalone;
+            public CombatFootstepSet footstepSet;
             public GameObject previewModel;
             public bool hasPreviewLighting;
             public float previewLightIntensity;
-            public string profileGuid, standaloneGuid, modelGuid;
+            public string profileGuid, modelGuid;
+            public string footstepSetGuid, footstepObjectId;
             public string sourceId, targetId, selectedBindingId, selectedTransitionId, filter;
             public float sourceCut, blendSeconds, targetAnchorTime;
             public bool synchronizeRate, useTargetAnchor, networkGraphMode, materialPickerMode;
             public CombatFoot anchorFoot;
             public CombatPreviewCamera camera;
-            public string simulatedIntent, simulatedSelfTags, simulatedTargetTags;
+            public string simulatedSelfTags, simulatedTargetTags;
             public string simulatedSelfAttributes, simulatedTargetAttributes, simulatedRegistered;
             public float simulatedSpeed, simulatedAngle, simulatedWaiting, simulatedResource;
             public bool simulatedGrounded;
@@ -200,14 +208,16 @@ namespace CombatEditor.Authoring
 
         public string CaptureWorkspaceState() => JsonUtility.ToJson(new WorkspaceState
         {
-            profile = profile, standalone = standalone, previewModel = previewModel,
+            profile = profile, footstepSet = footstepSet, previewModel = previewModel,
             hasPreviewLighting = true, previewLightIntensity = previewLightIntensity,
-            profileGuid = AssetGuid(profile), standaloneGuid = AssetGuid(standalone), modelGuid = AssetGuid(previewModel),
+            profileGuid = AssetGuid(profile), modelGuid = AssetGuid(previewModel),
+            footstepSetGuid = AssetGuid(footstepSet),
+            footstepObjectId = standalone && AssetDatabase.Contains(standalone) ? GlobalObjectId.GetGlobalObjectIdSlow(standalone).ToString() : "",
             sourceId = sourceId, targetId = targetId, selectedBindingId = selectedBindingId, selectedTransitionId = selectedTransitionId, filter = filter,
             sourceCut = sourceCut, blendSeconds = blendSeconds, targetAnchorTime = targetAnchorTime,
             synchronizeRate = synchronizeRate, useTargetAnchor = useTargetAnchor, networkGraphMode = networkGraphMode, materialPickerMode = materialPickerMode,
             anchorFoot = anchorFoot, camera = previewCamera,
-            simulatedIntent = simulatedIntent, simulatedSelfTags = simulatedSelfTags, simulatedTargetTags = simulatedTargetTags,
+            simulatedSelfTags = simulatedSelfTags, simulatedTargetTags = simulatedTargetTags,
             simulatedSelfAttributes = simulatedSelfAttributes, simulatedTargetAttributes = simulatedTargetAttributes, simulatedRegistered = simulatedRegistered,
             simulatedSpeed = simulatedSpeed, simulatedAngle = simulatedAngle, simulatedWaiting = simulatedWaiting, simulatedResource = simulatedResource, simulatedGrounded = simulatedGrounded,
             inspectorFoldouts = CaptureInspectorFoldouts(), paneLayout = paneLayout
@@ -222,13 +232,17 @@ namespace CombatEditor.Authoring
             if (state == null) return;
             PauseWorkspacePlayback(); ClearTimelineSelections(); ClearWorkspaceDiagnostics();
             preview?.Dispose(); preview = null; configuredModel = null; configuredStandalone = null; previewProfile = null; previewController = null;
-            profile = RestoreAsset(state.profileGuid, state.profile); standalone = RestoreAsset(state.standaloneGuid, state.standalone); previewModel = RestoreAsset(state.modelGuid, state.previewModel);
+            profile = RestoreAsset(state.profileGuid, state.profile); previewModel = RestoreAsset(state.modelGuid, state.previewModel);
+            footstepSet = RestoreAsset(state.footstepSetGuid, state.footstepSet);
+            standalone = footstepSet && GlobalObjectId.TryParse(state.footstepObjectId ?? "", out var footstepId)
+                ? GlobalObjectId.GlobalObjectIdentifierToObjectSlow(footstepId) as CombatFootstepProfile
+                : null;
             previewLightIntensity = state.hasPreviewLighting ? CombatPreviewLighting.Normalize(state.previewLightIntensity) : 1;
             sourceId = state.sourceId; targetId = state.targetId; selectedBindingId = state.selectedBindingId; selectedTransitionId = state.selectedTransitionId; filter = state.filter ?? "";
             sourceCut = state.sourceCut; blendSeconds = state.blendSeconds; targetAnchorTime = state.targetAnchorTime;
             synchronizeRate = state.synchronizeRate; useTargetAnchor = state.useTargetAnchor; networkGraphMode = state.networkGraphMode; materialPickerMode = state.materialPickerMode;
             anchorFoot = state.anchorFoot; previewCamera = state.camera ?? new CombatPreviewCamera();
-            simulatedIntent = state.simulatedIntent; simulatedSelfTags = state.simulatedSelfTags; simulatedTargetTags = state.simulatedTargetTags;
+            simulatedSelfTags = state.simulatedSelfTags; simulatedTargetTags = state.simulatedTargetTags;
             simulatedSelfAttributes = state.simulatedSelfAttributes; simulatedTargetAttributes = state.simulatedTargetAttributes; simulatedRegistered = state.simulatedRegistered;
             simulatedSpeed = state.simulatedSpeed; simulatedAngle = state.simulatedAngle; simulatedWaiting = state.simulatedWaiting; simulatedResource = state.simulatedResource; simulatedGrounded = state.simulatedGrounded;
             RestoreInspectorFoldouts(state.inspectorFoldouts);
@@ -246,7 +260,6 @@ namespace CombatEditor.Authoring
 
         void RestoreSimulatorFields()
         {
-            ViewRoot.Q<TextField>("模拟移动意图")?.SetValueWithoutNotify(simulatedIntent ?? "");
             ViewRoot.Q<TextField>("模拟自身标签")?.SetValueWithoutNotify(simulatedSelfTags ?? "");
             ViewRoot.Q<TextField>("模拟目标标签")?.SetValueWithoutNotify(simulatedTargetTags ?? "");
             ViewRoot.Q<TextField>("模拟自身属性")?.SetValueWithoutNotify(simulatedSelfAttributes ?? "");

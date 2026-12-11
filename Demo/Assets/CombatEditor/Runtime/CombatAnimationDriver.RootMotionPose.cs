@@ -46,8 +46,7 @@ namespace CombatEditor
             while (rootMotionPoses.Count <= slot) rootMotionPoses.Add(null);
             var data = action.rootMotion;
             bool eligible = action.motionSource == CombatMotionSource.BakedRootMotion &&
-                !action.clip.humanMotion && (!animator.avatar || !animator.avatar.isHuman) &&
-                data != null && data.poseCompensationVersion != 0;
+                !action.clip.humanMotion && (!animator.avatar || !animator.avatar.isHuman);
             if (!eligible)
             { graph.Connect(clips[slot], 0, mixer, slot); return; }
             if (!CombatMotion.TryValidatePoseCompensation(action, out string reason))

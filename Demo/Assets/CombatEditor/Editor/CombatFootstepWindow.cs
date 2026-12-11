@@ -62,12 +62,6 @@ namespace CombatEditor.Authoring
             if (asset) { window.ClearTimelineSelections(); window.PauseWorkspacePlayback(); window.ClearWorkspaceDiagnostics(); window.profile = asset; window.standalone = null; window.materialPickerMode = false; window.sourceId = window.targetId = window.selectedBindingId = window.selectedTransitionId = null; }
             window.Show(); if (window.sourceTimeline != null) window.RefreshAll();
         }
-        public static void OpenFootstep(CombatFootstepProfile asset)
-        {
-            var window = StandaloneWindow(); window.ClearTimelineSelections(); window.preview?.PauseLocomotion(); window.posePlaying = false; window.ClearWorkspaceDiagnostics(); window.standalone = asset; window.materialPickerMode = true; window.selectedTransitionId = null;
-            window.titleContent = new GUIContent("移动衔接"); window.minSize = new Vector2(860, 600); window.Show();
-            if (window.sourceTimeline != null) window.RefreshAll();
-        }
         void OnEnable()
         {
             SeedInspectorFoldouts();
@@ -119,6 +113,7 @@ namespace CombatEditor.Authoring
         void DrawPreviewViewport()
         {
             var rect = GUILayoutUtility.GetRect(100, 100, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+            if (FootstepMode && !standalone) return;
             if (PreviewSuspended)
             {
                 var message = new GUIStyle(EditorStyles.centeredGreyMiniLabel) { wordWrap = true };
@@ -140,26 +135,41 @@ namespace CombatEditor.Authoring
             var selector = new ObjectField("状态绑定") { objectType = typeof(CombatLocomotionProfile), allowSceneObjects = false, value = profile, name = "移动状态绑定选择" };
             selector.style.flexGrow = 1; selector.style.minWidth = 230; selector.style.maxWidth = 500;
             selector.RegisterValueChangedCallback(evt => { ClearTimelineSelections(); PauseWorkspacePlayback(); ClearWorkspaceDiagnostics(); profile = evt.newValue as CombatLocomotionProfile; standalone = null; materialPickerMode = false; sourceId = targetId = selectedBindingId = selectedTransitionId = null; RefreshAll(); }); bar.Add(selector);
-            var materialSelector = new ObjectField("脚步素材") { objectType = typeof(CombatFootstepProfile), allowSceneObjects = false, value = standalone, name = "单独脚步素材选择" };
+            var materialSelector = FootstepSetField("脚步集", footstepSet);
+            materialSelector.name = "脚步集选择";
             materialSelector.style.flexGrow = 1; materialSelector.style.minWidth = 230; materialSelector.style.maxWidth = 500;
-            materialSelector.tooltip = "可以先标记动画素材，之后再绑定到控制器状态。";
-            materialSelector.RegisterValueChangedCallback(evt => { PauseWorkspacePlayback(); ClearWorkspaceDiagnostics(); standalone = evt.newValue as CombatFootstepProfile; selectedTransitionId = null; ClearTimelineSelections(); RefreshAll(); }); bar.Add(materialSelector);
+            materialSelector.RegisterValueChangedCallback(evt => { filter = ""; SelectFootstepSet(evt.newValue as CombatFootstepSet); }); bar.Add(materialSelector);
             var editMode = new ToolbarMenu { text = "编辑模式", name = "移动编辑模式" }; bar.Add(editMode);
-            editMode.menu.AppendAction("状态衔接", _ => { materialPickerMode = false; standalone = null; ClearTimelineSelections(); PauseWorkspacePlayback(); ClearWorkspaceDiagnostics(); RefreshAll(); }, _ => !materialPickerMode && !standalone ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
-            editMode.menu.AppendAction("脚步素材", _ => { materialPickerMode = true; RefreshAssetSelectors(); }, _ => materialPickerMode || standalone ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
+            editMode.menu.AppendAction("状态衔接", _ =>
+            {
+                if (!FootstepMode) return;
+                PauseWorkspacePlayback(); ClearTimelineSelections(); ClearWorkspaceDiagnostics();
+                materialPickerMode = false; standalone = null; filter = ""; RefreshAll();
+            }, _ => !FootstepMode ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
+            editMode.menu.AppendAction("脚步素材", _ =>
+            {
+                if (FootstepMode) return;
+                filter = ""; SelectFootstepSet((profile ? profile.footstepSet : null) ?? footstepSet);
+            }, _ => FootstepMode ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
             bar.Add(new ToolbarButton(() => { RefreshAll(); AssetDatabase.SaveAssets(); }) { text = "保存与校验" });
             var tools = new ToolbarMenu { text = "工具", name = "移动工作区工具" }; bar.Add(tools);
             tools.menu.AppendAction("新建／移动状态绑定", _ => CreateProfile());
-            tools.menu.AppendAction("定位当前资产", _ => Selection.activeObject = standalone ? (UnityEngine.Object)standalone : profile, _ => profile || standalone ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
+            tools.menu.AppendAction("新建／脚步集", _ => CreateFootstepSet());
+            tools.menu.AppendAction("定位当前资产", _ => Selection.activeObject = WorkspaceAsset,
+                _ => WorkspaceAsset ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
             tools.menu.AppendSeparator();
             tools.menu.AppendAction("使用手册", _ => CombatUserManualWindow.Open());
             if(workspaceRoot==null)CombatWindowControls.Add(this,bar);
             var body = CombatWorkbench.Split("脚步列表分隔", 0, 190, TwoPaneSplitViewOrientation.Horizontal); ViewRoot.Add(body);
             var left = new VisualElement(); left.style.minWidth = 150; body.Add(left);
-            var leftBar = Toolbar(); left.Add(leftBar); leftBar.Add(new Label("移动状态")); leftBar.Add(new ToolbarButton(AddBinding) { text = "＋ 状态" });
-            search = new TextField { value = filter, name = "移动状态搜索", tooltip = "搜索状态或衔接规则的中文名称、英文别名、移动意图和控制器状态路径" };
+            var leftBar = Toolbar(); left.Add(leftBar);
+            leftBar.Add(new Label("移动状态") { name = "移动列表标题" });
+            leftBar.Add(new ToolbarButton(AddBinding) { text = "＋ 状态", name = "添加移动状态" });
+            leftBar.Add(new ToolbarButton(AddBlankFootstep) { text = "＋ 素材", name = "添加脚步素材" });
+            search = new TextField { value = filter, name = "移动状态搜索", tooltip = "搜索状态或衔接规则的中文名称、英文别名和控制器状态路径" };
             search.RegisterValueChangedCallback(evt => { filter = evt.newValue; RefreshList(); }); left.Add(search);
             stateList = new ScrollView { name = "移动状态列表" }; stateList.style.flexGrow = 1; left.Add(stateList);
+            RegisterFootstepDrop();
             left.Add(new Button(OpenMovementSettings) { text = "绑定资产设置 · 移动速度", name = "移动绑定概要" });
             var content = new VisualElement(); content.style.minWidth = 650; body.Add(content);
             var split = CombatWorkbench.Split("脚步配置分隔", 1, 280, TwoPaneSplitViewOrientation.Horizontal); content.Add(split);
@@ -270,32 +280,40 @@ namespace CombatEditor.Authoring
         { var binding = profile?.states?.Find(item => item != null && Choice(item) == choice); targetId = binding?.id; selectedBindingId = targetId; selectedTransitionId = null; ClearTimelineSelections(); RefreshAll(); }
         void SetSourceCut(float value)
         {
-            sourceCut = CombatValidation.Finite(value) ? Mathf.Clamp(value, 0, standalone ? standalone.Duration : Source?.footstepProfile?.Duration ?? 0) : 0;
+            sourceCut = CombatValidation.Finite(value) ? Mathf.Clamp(value, 0, sourceTimeline?.Profile?.Duration ?? 0) : 0;
             sourceCutField?.SetValueWithoutNotify(sourceCut); sourceTimeline?.SetCursor(sourceCut); InvalidateSimulation(); RefreshPreview(0);
         }
         void RefreshAll()
         {
             if (sourceTimeline == null) return;
             refreshing = true;
+            bool material = FootstepMode;
+            if (material && (!footstepSet || footstepSet.entries?.Contains(standalone) != true))
+                standalone = footstepSet ? footstepSet.entries?.FirstOrDefault(item => item) : null;
             RestoreRuleSelection();
             RefreshAssetSelectors();
             search?.SetValueWithoutNotify(filter);
             ViewRoot.Q<ObjectField>("移动状态绑定选择").SetValueWithoutNotify(profile);
-            ViewRoot.Q<ObjectField>("单独脚步素材选择").SetValueWithoutNotify(standalone);
-            ViewRoot.Q<Label>("脚步预览标题").text = standalone ? "脚步素材姿态预览" : "基础控制器衔接预览";
-            ViewRoot.Q("移动绑定概要").style.display = standalone ? DisplayStyle.None : DisplayStyle.Flex;
+            ViewRoot.Q<ObjectField>("脚步集选择").SetValueWithoutNotify(footstepSet);
+            ViewRoot.Q<Label>("移动列表标题").text = material ? "脚步素材" : "移动状态";
+            search.tooltip = material ? "搜索素材名称、别名和动画片段" : "搜索状态或衔接规则的中文名称、英文别名、移动意图和控制器状态路径";
+            var addMaterial = ViewRoot.Q("添加脚步素材");
+            addMaterial.style.display = material ? DisplayStyle.Flex : DisplayStyle.None;
+            addMaterial.SetEnabled(footstepSet);
+            ViewRoot.Q("添加移动状态").style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
+            ViewRoot.Q<Label>("脚步预览标题").text = material ? "脚步素材姿态预览" : "基础控制器衔接预览";
+            ViewRoot.Q("移动绑定概要").style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
             ViewRoot.Q<FloatField>("移动混合时长").SetValueWithoutNotify(blendSeconds);
             ViewRoot.Q<ToolbarToggle>("移动速度协调").SetValueWithoutNotify(synchronizeRate);
             ViewRoot.Q<ToolbarToggle>("使用目标脚步锚点").SetValueWithoutNotify(useTargetAnchor);
             ViewRoot.Q<PopupField<string>>("目标锚脚").SetValueWithoutNotify(anchorFoot == CombatFoot.Left ? "左脚" : "右脚");
             ViewRoot.Q<FloatField>("目标脚步锚点").SetValueWithoutNotify(targetAnchorTime);
             ViewRoot.Q("目标锚点配置").style.display = useTargetAnchor ? DisplayStyle.Flex : DisplayStyle.None;
-            pickerTools.style.display = blendTools.style.display = anchorTools.style.display = standalone ? DisplayStyle.None : DisplayStyle.Flex;
-            targetTimeline.style.display = targetTitle.style.display = standalone ? DisplayStyle.None : DisplayStyle.Flex;
-            sourceCutField.label = standalone ? "素材时间（秒）" : "预览切换时间（秒）";
-            elapsed.label = standalone ? "素材时间（秒）" : "播放时间（秒）";
-            ViewRoot.Q("移动预览定位切换").style.display = standalone ? DisplayStyle.None : DisplayStyle.Flex;
-            playbackSummary.style.display = standalone ? DisplayStyle.None : DisplayStyle.Flex;
+            pickerTools.style.display = blendTools.style.display = anchorTools.style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
+            targetTimeline.style.display = targetTitle.style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
+            elapsed.label = material ? "素材时间（秒）" : "播放时间（秒）";
+            ViewRoot.Q("移动预览定位切换").style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
+            playbackSummary.style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
             var states = profile?.states?.Where(item => item != null).ToList() ?? new List<CombatLocomotionStateBinding>();
             if (SelectedTransition == null)
             {
@@ -306,22 +324,16 @@ namespace CombatEditor.Authoring
             var choices = states.Select(Choice).Distinct().ToList(); if (choices.Count == 0 || Source == null || Target == null) choices.Add("未选择");
             sourcePicker.choices = choices; targetPicker.choices = choices;
             sourcePicker.SetValueWithoutNotify(Choice(Source)); targetPicker.SetValueWithoutNotify(Choice(Target));
-            sourceTitle.text = standalone ? "单素材：" + standalone.displayName : "来源动画：" + (Source?.footstepProfile?.displayName ?? "未绑定脚步素材");
+            sourceTitle.text = material ? (standalone ? FootstepName(standalone) : "请选择脚步素材") : "来源动画：" + (Source?.footstepProfile?.displayName ?? "未绑定脚步素材");
             targetTitle.text = "目标切入：" + (Target?.footstepProfile?.displayName ?? "未绑定脚步素材");
-            sourceTimeline.Bind(standalone ? standalone : Source?.footstepProfile); targetTimeline.Bind(Target?.footstepProfile);
-            sourceCut = CombatValidation.Finite(sourceCut) ? Mathf.Clamp(sourceCut, 0, standalone ? standalone.Duration : Source?.footstepProfile?.Duration ?? 0) : 0; sourceCutField.SetValueWithoutNotify(sourceCut); sourceTimeline.SetCursor(sourceCut);
+            sourceTimeline.Bind(material ? standalone : Source?.footstepProfile); targetTimeline.Bind(material ? null : Target?.footstepProfile);
+            sourceCut = CombatValidation.Finite(sourceCut) ? Mathf.Clamp(sourceCut, 0, sourceTimeline.Profile?.Duration ?? 0) : 0; sourceCutField.SetValueWithoutNotify(sourceCut); sourceTimeline.SetCursor(sourceCut);
             RefreshList(); RefreshInspector(); RefreshNetworkView(); RefreshRulePreviewControls(); InvalidateSimulation(); Validate(); refreshing = false; RefreshPreview(preview?.LocomotionCursor ?? 0);
         }
         void RefreshList()
         {
             if (stateList == null) return; stateList.Clear();
-            if (standalone)
-            {
-                stateList.Add(new Label("单素材标记模式") { style = { unityFontStyleAndWeight = FontStyle.Bold } });
-                stateList.Add(new Label(standalone.displayName) { style = { whiteSpace = WhiteSpace.Normal } });
-                stateList.Add(new Button(() => { standalone = null; materialPickerMode = false; ClearTimelineSelections(); PauseWorkspacePlayback(); ClearWorkspaceDiagnostics(); RefreshAll(); }) { text = "返回状态衔接" });
-                stateList.Add(new Button(() => { ClearTimelineSelections(); RefreshInspector(); }) { text = "素材设置" }); return;
-            }
+            if (FootstepMode) { RefreshFootstepList(); return; }
             int visibleStates = 0;
             foreach (var binding in profile?.states ?? new List<CombatLocomotionStateBinding>())
             {
@@ -359,8 +371,18 @@ namespace CombatEditor.Authoring
                 inspector.Add(new Button(() => activeTimeline?.DeleteSelected()) { text = "删除此标记" }); return;
             }
             var binding = SelectedBinding;
-            if (standalone)
-            { detailTitle.text = standalone.displayName; AddFootstepFields(standalone); return; }
+            if (FootstepMode)
+            {
+                detailTitle.text = standalone ? FootstepName(standalone) : "脚步集";
+                if (standalone)
+                {
+                    AddFootstepFields(standalone);
+                    var entry = standalone;
+                    inspector.Add(new Button(() => RemoveFootstep(entry)) { text = "从脚步集移除" });
+                }
+                if (!footstepSet) inspector.Add(new Button(CreateFootstepSet) { text = "新建脚步集" });
+                return;
+            }
             if (SelectedTransition != null) { RefreshTransitionInspector(); return; }
             if (binding == null)
             {
@@ -370,6 +392,7 @@ namespace CombatEditor.Authoring
                 AddText("搜索别名", profile.aliases, value => profile.aliases = value, profile);
                 var controller = new ObjectField("基础动画控制器") { objectType = typeof(RuntimeAnimatorController), allowSceneObjects = false, value = profile.controller, name = "移动基础控制器" };
                 controller.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动控制器", () => profile.controller = evt.newValue as RuntimeAnimatorController)); inspector.Add(controller);
+                AddLocomotionFootstepSetField();
                 AddControlFields();
                 AddFloat("协调最小倍率", profile.minimumRateScale, value => profile.minimumRateScale = value, profile);
                 AddFloat("协调最大倍率", profile.maximumRateScale, value => profile.maximumRateScale = value, profile);
@@ -383,9 +406,7 @@ namespace CombatEditor.Authoring
             var layer = new IntegerField("控制器层索引") { value = binding.layer, isDelayed = true }; layer.RegisterValueChangedCallback(evt => Mutate(profile, "修改状态层", () => binding.layer = evt.newValue)); inspector.Add(layer);
             AddFloat("Animator 基础播放倍率", binding.baselineSpeed, value => binding.baselineSpeed = value, profile);
             AddText("专属播放倍率参数", binding.speedParameter, value => binding.speedParameter = value, profile);
-            var footstep = new ObjectField("脚步配置") { objectType = typeof(CombatFootstepProfile), allowSceneObjects = false, value = binding.footstepProfile, name = "状态脚步配置" };
-            footstep.RegisterValueChangedCallback(evt => Mutate(profile, "绑定脚步配置", () => binding.footstepProfile = evt.newValue as CombatFootstepProfile)); inspector.Add(footstep);
-            inspector.Add(new Button(() => CreateFootstep(binding)) { text = "新建脚步配置" });
+            AddBindingFootstepField(binding);
             var actions = new VisualElement(); actions.style.flexDirection = FlexDirection.Row;
             actions.Add(new Button(() => { selectedTransitionId = null; sourceId = binding.id; RefreshAll(); }) { text = "设为来源" }); actions.Add(new Button(() => { selectedTransitionId = null; targetId = binding.id; RefreshAll(); }) { text = "设为目标" }); inspector.Add(actions);
             inspector.Add(new Button(() => AddTransition(binding.id, targetId)) { text = "从此状态添加衔接规则", name = "从状态添加移动衔接" });
@@ -402,7 +423,17 @@ namespace CombatEditor.Authoring
             AddText("素材名称", data.displayName, value => data.displayName = value, data);
             AddText("素材搜索别名", data.aliases, value => data.aliases = value, data);
             var clip = new ObjectField("动画片段") { objectType = typeof(AnimationClip), allowSceneObjects = false, value = data.clip };
-            clip.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步动画", () => data.clip = evt.newValue as AnimationClip)); inspector.Add(clip);
+            clip.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步动画", () =>
+            {
+                var animation = evt.newValue as AnimationClip;
+                if (!data.clip && animation)
+                {
+                    data.looping = animation.isLooping;
+                    if (data.displayName == "新脚步素材") data.name = data.displayName = animation.name;
+                }
+                data.clip = animation;
+            }));
+            inspector.Add(clip);
             var looping = new Toggle("循环素材") { value = data.looping }; looping.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步循环", () => data.looping = evt.newValue)); inspector.Add(looping);
             var fps = new IntegerField("编辑帧率") { value = data.authoringFps, isDelayed = true }; fps.RegisterValueChangedCallback(evt => Mutate(data, "修改标记吸帧", () => data.authoringFps = Mathf.Clamp(evt.newValue, 1, 240))); inspector.Add(fps);
             inspector.Add(new Button(() => Selection.activeObject = data) { text = "定位脚步资产" });
@@ -426,29 +457,25 @@ namespace CombatEditor.Authoring
             });
         }
         void DeleteBinding(CombatLocomotionStateBinding binding)
-        { Mutate(profile, "删除移动状态绑定", () => { profile.states.Remove(binding); profile.transitions?.RemoveAll(rule => rule != null && (rule.sourceId == binding.id || rule.targetId == binding.id)); if (selectedBindingId == binding.id) selectedBindingId = null; }); }
+        { Mutate(profile, "删除移动状态绑定", () => { profile.states.Remove(binding); profile.transitions?.RemoveAll(rule => rule != null && (rule.sourceId == binding.id || !rule.requestAction && rule.targetId == binding.id)); if (selectedBindingId == binding.id) selectedBindingId = null; }); }
         void CreateProfile()
         {
             string path = EditorUtility.SaveFilePanelInProject("创建移动状态绑定", "移动状态绑定", "asset", "选择移动状态绑定的保存位置。"); if (string.IsNullOrEmpty(path)) return;
-            var value = CreateInstance<CombatLocomotionProfile>(); CombatLocomotionSpeed.InitializeNew(value); AssetDatabase.CreateAsset(value, path); Undo.RegisterCreatedObjectUndo(value, "创建移动状态绑定"); ClearWorkspaceDiagnostics(); profile = value; standalone = null; materialPickerMode = false; sourceId = targetId = selectedBindingId = selectedTransitionId = null; RefreshAll();
+            var value = CreateInstance<CombatLocomotionProfile>(); AssetDatabase.CreateAsset(value, path); Undo.RegisterCreatedObjectUndo(value, "创建移动状态绑定"); ClearWorkspaceDiagnostics(); profile = value; standalone = null; materialPickerMode = false; sourceId = targetId = selectedBindingId = selectedTransitionId = null; RefreshAll();
             ViewRoot.Q<ObjectField>("移动状态绑定选择").SetValueWithoutNotify(profile);
-        }
-        void CreateFootstep(CombatLocomotionStateBinding binding)
-        {
-            string path = EditorUtility.SaveFilePanelInProject("创建脚步配置", binding.displayName + "脚步", "asset", "每个动画素材可复用一个脚步配置。"); if (string.IsNullOrEmpty(path)) return;
-            var value = CreateInstance<CombatFootstepProfile>(); value.displayName = binding.displayName + "脚步"; AssetDatabase.CreateAsset(value, path); Undo.RegisterCreatedObjectUndo(value, "创建脚步配置");
-            Mutate(profile, "绑定新脚步配置", () => binding.footstepProfile = value);
         }
         void Validate()
         {
             if (validationMessage == null) return;
-            var errors = standalone ? new List<string>() : CombatLocomotionControllerValidation.Validate(profile);
+            var errors = FootstepMode ? new List<string>() : CombatLocomotionControllerValidation.Validate(profile);
             if (standalone) CombatFootstepPlanner.Validate(standalone, errors);
-            var warnings = standalone ? new List<CombatLocomotionControllerValidation.ExecutionWarning>() : CombatLocomotionControllerValidation.GetExecutionWarnings(profile);
+            var warnings = FootstepMode ? new List<CombatLocomotionControllerValidation.ExecutionWarning>() : CombatLocomotionControllerValidation.GetExecutionWarnings(profile);
             validationMessage.text = errors.Count > 0 ? string.Join("\n", errors) : warnings.Count > 0 ? "状态绑定校验通过，但有 " + warnings.Count + " 项衔接执行风险；详见 Console。" : "校验通过。标记精度与动作姿态仍需逐帧检查。";
             var entries = new List<CombatDiagnosticEntry>();
             UnityEngine.Object context = standalone ? (UnityEngine.Object)standalone : profile;
-            if (!context) entries.Add(CombatDiagnosticEntry.Info("select-asset", "移动校验", "请选择移动状态绑定，或在“编辑模式”中选择脚步素材。"));
+            if (FootstepMode && !standalone)
+                entries.Add(CombatDiagnosticEntry.Info("select-material", "脚步标记", footstepSet ? "请选择或添加脚步素材。" : "请选择或新建脚步集。", footstepSet));
+            else if (!context) entries.Add(CombatDiagnosticEntry.Info("select-asset", "移动校验", "请选择移动状态绑定，或在“编辑模式”中选择脚步素材。"));
             else if (errors.Count == 0)
             {
                 if (warnings.Count == 0) entries.Add(CombatDiagnosticEntry.Info("valid", "移动校验", "移动配置校验通过。", context));
@@ -465,7 +492,7 @@ namespace CombatEditor.Authoring
                 entries.Add(CombatDiagnosticEntry.Warning("execution-" + (warning.Rule?.id ?? "state") + "-" + i, "移动衔接", warning.Message, context,
                     ruleId == null ? (Action)null : () => LocateTransitionConfiguration(diagnosticProfile, ruleId)));
             }
-            var materials = standalone ? new[] { standalone } : profile?.states?.Where(item => item != null).Select(item => item.footstepProfile).Where(item => item).Distinct().ToArray();
+            var materials = FootstepMode ? (standalone ? new[] { standalone } : null) : profile?.states?.Where(item => item != null).Select(item => item.footstepProfile).Where(item => item).Distinct().ToArray();
             if (materials != null)
                 for (int i = 0; i < materials.Length; i++)
                 {
@@ -480,6 +507,26 @@ namespace CombatEditor.Authoring
             RefreshTimelineTransitionMarkers(false);
             if (PreviewSuspended) { ReleaseEditPreview(); ShowPreviewPause(); RepaintWorkspace(); return; }
             if (previewMessage == null) return;
+            if (SelectedTransition?.requestAction == true)
+            {
+                posePlaying = false;
+                preview?.PauseLocomotion();
+                play?.SetEnabled(false);
+                ViewRoot.Q("移动预览定位切换")?.SetEnabled(false);
+                elapsed?.SetEnabled(false);
+                playbackSummary.text = "";
+                SetPreviewDiagnostic("进入 Play 模式，在来源状态松开移动输入，验证自动执行的战斗动作。", CombatDiagnosticSeverity.Information);
+                RepaintWorkspace();
+                return;
+            }
+            ViewRoot.Q("移动预览定位切换")?.SetEnabled(true);
+            elapsed?.SetEnabled(true);
+            if (FootstepMode && !standalone)
+            {
+                play.SetEnabled(false); elapsed.SetEnabled(false);
+                SetPreviewDiagnostic("选择脚步素材后可预览动画。", CombatDiagnosticSeverity.Information);
+                RepaintWorkspace(); return;
+            }
             if (!standalone && !profile)
             {
                 SetPreviewDiagnostic("请选择移动状态绑定后检查衔接，或切换到脚步素材编辑模式。", CombatDiagnosticSeverity.Information);
@@ -547,7 +594,7 @@ namespace CombatEditor.Authoring
         void RefreshTimelineTransitionMarkers(bool planned)
         {
             float? departure = null, entry = null;
-            if (!standalone)
+            if (!FootstepMode)
             {
                 var feet = Source?.footstepProfile;
                 if (feet && feet.clip && feet.Duration > 0)

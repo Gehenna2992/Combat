@@ -30,6 +30,11 @@ namespace CombatEditor
         readonly List<Material> materials = new List<Material>();
         readonly Dictionary<Color, Material> materialCache = new Dictionary<Color, Material>();
         readonly Dictionary<CombatActionActor, GameObject> roots = new Dictionary<CombatActionActor, GameObject>();
+        readonly Dictionary<CombatActionActor, TargetMotion> targetMotions = new Dictionary<CombatActionActor, TargetMotion>();
+        sealed class TargetMotion
+        {
+            public Vector3 origin, offset, velocity;
+        }
         bool gameplayInputEnabled, basicMovement;
         int enemyNumber;
         Light mainLight, fillLight;
@@ -94,7 +99,7 @@ namespace CombatEditor
             targetDistance = initialTargetDistance;
             foreach (var root in generated)
                 if (root) { root.SetActive(false); Destroy(root); }
-            generated.Clear(); enemies.Clear(); roots.Clear(); Player = null; enemyNumber = 0;
+            generated.Clear(); enemies.Clear(); roots.Clear(); targetMotions.Clear(); Player = null; enemyNumber = 0;
             if (!playerSet || CombatValidation.Validate(playerSet).Count > 0)
             {
                 CombatRuntimeConsole.Report(null, CombatRuntimeDiagnosticSeverity.Error, "试打玩家动作集无效，请修复工作台 Console 中的配置问题后重置。");
@@ -167,6 +172,7 @@ namespace CombatEditor
         public void RemoveEnemy(CombatActionActor actor)
         {
             if (!actor || !enemies.Remove(actor)) return;
+            targetMotions.Remove(actor);
             CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Information, "已移除试打敌人。");
             if (roots.TryGetValue(actor, out var root))
             {
@@ -235,6 +241,39 @@ namespace CombatEditor
             return true;
         }
 
+        public void GetTargetMotion(CombatActionActor actor, out Vector3 offset, out Vector3 velocity)
+        {
+            offset = velocity = Vector3.zero;
+            if (!actor || !targetMotions.TryGetValue(actor, out var motion)) return;
+            offset = motion.offset;
+            velocity = motion.velocity;
+        }
+
+        public bool TrySetTargetMotion(CombatActionActor actor, Vector3 offset, Vector3 velocity, out string reason)
+        {
+            reason = null;
+            if (actor == Player || !TryGetActorPose(actor, out var position, out float yaw))
+            { reason = "请选择当前模拟中的敌人或待机目标。"; return false; }
+            if (!Finite(offset) || !Finite(velocity))
+            { reason = "目标偏移和速度必须是有效数值。"; return false; }
+            if (!targetMotions.TryGetValue(actor, out var motion)) motion = new TargetMotion { origin = position };
+            if (!offset.Equals(motion.offset) && !TrySetActorPose(actor, position + (offset - motion.offset), yaw, out reason)) return false;
+            motion.offset = offset;
+            motion.velocity = velocity;
+            targetMotions[actor] = motion;
+            return true;
+        }
+
+        public bool TryResetTargetMotion(CombatActionActor actor, out string reason)
+        {
+            reason = null;
+            if (!actor || !targetMotions.TryGetValue(actor, out var motion)) return true;
+            if (!TryGetActorPose(actor, out _, out float yaw) || !TrySetActorPose(actor, motion.origin, yaw, out reason))
+            { reason = reason ?? "目标已离开当前模拟。"; return false; }
+            targetMotions.Remove(actor);
+            return true;
+        }
+
         /// <summary>立即摆放模拟角色并同步碰撞。仅改变空间位置，不重建动作、Buff 或 AI。</summary>
         public bool TrySetActorPose(CombatActionActor actor, Vector3 position, float yaw, out string reason)
         {
@@ -290,6 +329,7 @@ namespace CombatEditor
         }
 
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+        static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
 
         CombatActionActor CreateActor(GameObject prefab, CombatActionSet set, string label, Vector3 position,
             Quaternion rotation, bool input, float health = 100, float resource = 100)
@@ -351,10 +391,29 @@ namespace CombatEditor
             return root.GetComponentInChildren<Rigidbody>(true);
         }
 
+        void Update()
+        {
+            float deltaTime = Time.deltaTime;
+            if (deltaTime <= 0) return;
+            bool moved = false;
+            foreach (var pair in targetMotions)
+            {
+                var actor = pair.Key;
+                var velocity = pair.Value.velocity;
+                if (!actor || !actor.isActiveAndEnabled || actor.health <= 0 || velocity.Equals(Vector3.zero) ||
+                    !roots.TryGetValue(actor, out var root) || !root) continue;
+                var position = root.transform.position + velocity * deltaTime;
+                if (!Finite(position)) continue;
+                root.transform.position = position;
+                moved = true;
+            }
+            if (moved) Physics.SyncTransforms();
+        }
+
         void LateUpdate()
         {
             float deltaTime = Mathf.Min(Time.deltaTime, .1f);
-            if (deltaTime <= 0 || !Player || !basicMovement) return;
+            if (deltaTime <= 0 || !Player || !basicMovement || Player.LocomotionController != null) return;
             if (gameplayInputEnabled && !Player.IsGameplayInputSuspended && Player.Runner?.Current == null && Player.health > 0)
             {
                 Vector3 direction = Player.ResolveWorldMovementInput();

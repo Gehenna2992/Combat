@@ -319,15 +319,25 @@ namespace CombatEditor
 
         public bool TryPlayLocomotionState(CombatLocomotionProfile profile, string bindingId, float normalizedPhase, out string reason)
         {
-            if (!ValidateLocomotionProfile(profile, out reason)) return LocomotionFailure(reason);
+            if (!ValidateLocomotionProfile(profile, out reason, prepareMotion: false)) return LocomotionFailure(reason);
             var binding = profile.Find(bindingId);
             if (!ValidateLocomotionBinding(profile, binding, out reason, false)) return LocomotionFailure(reason);
             if (!CombatValidation.Finite(normalizedPhase) || normalizedPhase < 0 || !binding.footstepProfile.looping && normalizedPhase > 1)
             { reason = "状态起播相位无效；非循环素材只接受零至一，循环素材允许多周期相位"; return LocomotionFailure(reason); }
+            var previous = controller.GetCurrentAnimatorStateInfo(binding.layer);
             CancelLocomotionTransition();
             controller.Play(binding.StateHash, binding.layer, normalizedPhase);
             EvaluateControllerGraph(0);
-            if (!ActualLocomotionState(binding, false, out _, out reason)) return LocomotionFailure(reason);
+            if (!ActualLocomotionState(binding, false, out _, out reason))
+            {
+                if (previous.fullPathHash != 0)
+                {
+                    controller.Play(previous.fullPathHash, binding.layer, previous.normalizedTime);
+                    EvaluateControllerGraph(0);
+                }
+                return LocomotionFailure(reason);
+            }
+            PrepareLocomotionMotion(profile);
             LastLocomotionReason = reason = "移动状态已按指定相位起播";
             if (RuntimeDiagnostics.Enabled) RecordAnimation("移动动画起播「" + binding.displayName + "」", "状态标识：" + binding.StateHash + " · 起播相位 " + Number(normalizedPhase), CombatRuntimeDiagnosticCategory.Movement);
             ObserveAnimationState();
@@ -420,7 +430,7 @@ namespace CombatEditor
             return true;
         }
 
-        bool ValidateLocomotionProfile(CombatLocomotionProfile profile, out string reason)
+        bool ValidateLocomotionProfile(CombatLocomotionProfile profile, out string reason, bool prepareMotion = true)
         {
             reason = "";
             if (!HasController) { reason = "角色尚未绑定基础 Animator Controller"; return false; }
@@ -433,7 +443,7 @@ namespace CombatEditor
             if (profile.states == null || !CombatValidation.Finite(profile.minimumRateScale) || !CombatValidation.Finite(profile.maximumRateScale) ||
                 profile.minimumRateScale <= 0 || profile.maximumRateScale < profile.minimumRateScale)
             { reason = "移动状态列表或速度协调范围无效"; return false; }
-            PrepareLocomotionMotion(profile);
+            if (prepareMotion) PrepareLocomotionMotion(profile);
             return true;
         }
         bool ValidateLocomotionBinding(CombatLocomotionProfile profile, CombatLocomotionStateBinding binding, out string reason, bool requireFootsteps = true)

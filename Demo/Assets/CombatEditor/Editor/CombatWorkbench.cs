@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -16,6 +17,8 @@ namespace CombatEditor.Authoring
         [SerializeField] float targetDistance=1.5f;
         [SerializeField] float targetFacingDegrees=180;
         [SerializeField] float previewLightIntensity=1;
+        [SerializeField] float previewGroundSize=CombatPreview.DefaultGroundSize;
+        [SerializeField] Vector3 previewActorOffset;
         [SerializeField] CombatPreviewCamera previewCamera=new CombatPreviewCamera();
         TextField search;
         ScrollView assets;
@@ -172,7 +175,7 @@ namespace CombatEditor.Authoring
             var distance=new FloatField("目标距离"){value=targetDistance};distance.style.width=160;
             distance.RegisterValueChangedCallback(evt=>{targetDistance=Mathf.Clamp(evt.newValue,.5f,8);distance.SetValueWithoutNotify(targetDistance);RebuildPreview();});previewSettings.Add(distance);
             BuildTargetFacingControl(previewSettings);
-            BuildTargetMotionControls(previewSettings);
+            BuildPreviewPlacementControls(previewSettings);
             previewSettings.Add(CombatPreviewLighting.Build(previewLightIntensity,"预览光源强度",value=>
             {previewLightIntensity=value;if(preview!=null)preview.LightIntensity=value;Repaint();}));
             var viewport=new IMGUIContainer(DrawPreviewViewport)
@@ -251,7 +254,7 @@ namespace CombatEditor.Authoring
             };
             BuildHitInspectorTabs(right);
             detail=new IMGUIContainer(DrawDetails){name="所选项配置"};detail.style.flexGrow=1;right.Add(detail);
-            MigrateLegacySkillBuffs();RefreshAll();SetWorkbenchPageCore(showLocomotion,showEnemy);if(EnemyMode)ShowEnemyOverview();
+            RefreshAll();SetWorkbenchPageCore(showLocomotion,showEnemy);if(EnemyMode)ShowEnemyOverview();
             FinishConsoleBuild();BindPaneLayouts();
         }
         static Toolbar WrappingToolbar()
@@ -313,7 +316,7 @@ namespace CombatEditor.Authoring
             if(cameraProfileViewing){DrawCameraSettings();return;}
             if(targetSelectionViewing){DrawTargetSelectionSettings();return;}
             if(reactionProfileViewing){DrawReactionProfileDetails();return;}
-            if(Selected==null){EditorGUILayout.HelpBox(set?"请在左侧新建或选择动作。":"请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 动作集”创建。",MessageType.Info);return;}
+            if(Selected==null){EditorGUILayout.HelpBox(set?"请在左侧新建或选择动作。":"请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 战斗配置 → 动作集”创建。",MessageType.Info);return;}
             using var hierarchy=ChineseInspector.BeginHierarchy();
             inspectorScroll=EditorGUILayout.BeginScrollView(inspectorScroll);
             // Keep nested controls inside the inspector instead of widening its scroll content.
@@ -359,10 +362,14 @@ namespace CombatEditor.Authoring
                     if(windowIndex>=0)
                     {
                         var window=property.FindPropertyRelative("windows").GetArrayElementAtIndex(windowIndex);
-                        DrawFields(window,"displayName","kind");
-                        if(window.FindPropertyRelative("kind").enumValueIndex==(int)CombatWindowKind.Hit)
-                            DrawSelectedHitWindow(window,serialized);
-                        else DrawSelectedDefenseWindow(window);
+                        if(timeline.SelectedBuffBranch!=null) DrawSelectedHitBuffBranch(window);
+                        else
+                        {
+                            DrawFields(window,"displayName","kind");
+                            if(window.FindPropertyRelative("kind").intValue==(int)CombatWindowKind.Hit)
+                                DrawSelectedHitWindow(window,serialized);
+                            else DrawSelectedDefenseWindow(window);
+                        }
                     }
                     break;
                 case CombatTimelineItem.Transition:
@@ -402,6 +409,7 @@ namespace CombatEditor.Authoring
             EditorGUILayout.EndVertical();
             EditorGUILayout.EndScrollView();
         }
+
         bool DrawMotion(SerializedProperty action)
         {
             DrawFields(action,"motionSource");
@@ -420,8 +428,8 @@ namespace CombatEditor.Authoring
                     var last=CombatMotion.Sample(Selected,Selected.duration);
                     EditorGUILayout.LabelField("根运动采样",$"{data.samples?.Count??0} 点 · {data.sampleRate} 帧／秒");
                     EditorGUILayout.LabelField("总位移／转向",$"{last.position.magnitude:F2} 米／{last.yaw:F1}°");
-                    if(Selected.clip&&!Selected.clip.humanMotion&&data.poseCompensationVersion==0)
-                        EditorGUILayout.HelpBox("这份旧根运动数据未检查骨架中的重复位移，请重新烘焙。",MessageType.Warning);
+                    if(Selected.clip&&!Selected.clip.humanMotion&&!CombatMotion.TryValidatePoseCompensation(Selected,out var reason))
+                        EditorGUILayout.HelpBox(reason,MessageType.Warning);
                 }
                 bake=GUILayout.Button("从预览模型烘焙根运动");
                 EditorGUILayout.HelpBox("提取动画根位移与水平转向，并检查骨架中的重复位移。烘焙不会修改模型、动画或当前场景。",MessageType.None);
@@ -482,8 +490,8 @@ namespace CombatEditor.Authoring
             }
             var kind=timeline.SelectionKind;
             detailTitle.text=Selected==null?"未选择动作":kind==CombatTimelineItem.Animation?"动画片段":
-                kind==CombatTimelineItem.Activation?"启动配置 · "+Selected.displayName:
-                kind==CombatTimelineItem.Window?CombatText.WindowNames[(int)timeline.SelectedWindow.kind]+"窗口 · "+timeline.SelectedWindow.displayName:
+                kind==CombatTimelineItem.Activation?timeline.ActivationTitle+" · "+Selected.displayName:
+                kind==CombatTimelineItem.Window?CombatText.WindowName(timeline.SelectedWindow.kind)+"窗口 · "+timeline.SelectedWindow.displayName:
                 kind==CombatTimelineItem.Transition?(timeline.SelectedTransitionIsInherited?"组内共享跳转 · ":"动作跳转 · ")+timeline.SelectedTransition?.displayName:
                 kind==CombatTimelineItem.InterruptWindow?"打断窗口 · "+timeline.SelectedInterruptWindow?.displayName:
                 kind==CombatTimelineItem.Buff?"Buff · "+timeline.SelectedBuff?.displayName:
@@ -495,6 +503,7 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.Tracking?"攻击追踪 · "+Selected.displayName:
                 kind==CombatTimelineItem.ComboRecordPoint?"连招记录点 · "+Selected.displayName:
                 kind==CombatTimelineItem.ComboResumeWindow?"连招恢复窗口 · "+Selected.displayName:"动作概要 · "+Selected.displayName;
+            if(timeline.SelectedBuffBranch!=null)detailTitle.text="Buff 分支 · "+timeline.SelectedBuffBranch.displayName;
             rangeEditor.style.display=Selected!=null&&kind!=CombatTimelineItem.Action&&kind!=CombatTimelineItem.Activation?DisplayStyle.Flex:DisplayStyle.None;
             rangeTitle.text=kind==CombatTimelineItem.Animation?"源动画取样区间":
                 kind==CombatTimelineItem.SyncMarker?"动作同步标记时间点":
@@ -502,12 +511,13 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.Sustain?"持续维持区间":
                 kind==CombatTimelineItem.Tracking?"攻击追踪生效区间":
                 kind==CombatTimelineItem.ComboResumeWindow?"连招恢复生效区间":timeline.SelectedTransitionIsInherited?"共享窗口映射到本动作的时间（只读）":"本动作内生效区间";
-            if(kind==CombatTimelineItem.Buff)rangeTitle.text=timeline.SelectedBuffIsStart?"Buff 动作启动事件":timeline.SelectedBuffIsPoint?"Buff 施加时间点":timeline.SelectedBuff?.mode==CombatBuffCueMode.HitRange?"Buff 命中触发范围":"Buff 持有区间";
+            if(kind==CombatTimelineItem.Buff)rangeTitle.text=timeline.SelectedBuffIsStart?"Buff 动作启动事件":timeline.SelectedBuffIsPoint?"Buff 施加时间点":"Buff 区间触发";
             if(kind==CombatTimelineItem.Audio)rangeTitle.text="音效触发时间点";
             if(kind==CombatTimelineItem.Effect)rangeTitle.text="特效显示与跟随区间";
             if(kind==CombatTimelineItem.CameraShot)rangeTitle.text=cameraKey==null?"镜头生效区间":"";
             rangeTitle.style.display=cameraKey==null?DisplayStyle.Flex:DisplayStyle.None;
-            bool rangeEditable=!timeline.SelectedTransitionIsInherited&&!timeline.SelectedBuffIsStart&&timeline.SelectionCount<=1;
+            if(timeline.SelectedBuffBranch!=null) rangeTitle.text="继承原时间轴条目的时间";
+            bool rangeEditable=timeline.SelectedBuffBranch==null&&!timeline.SelectedTransitionIsInherited&&!timeline.SelectedBuffIsStart&&timeline.SelectionCount<=1;
             startField.SetEnabled(rangeEditable);endField.SetEnabled(rangeEditable);
             if(timeline.SelectionCount>1)rangeTitle.text="已选 "+timeline.SelectionCount+" 项；在时间轴拖动整组，单选后可编辑起止时间";
             bool point=kind==CombatTimelineItem.SyncMarker||kind==CombatTimelineItem.ComboRecordPoint||kind==CombatTimelineItem.Audio||timeline.SelectedBuffIsPoint||cameraKey!=null;
@@ -517,13 +527,13 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.Sustain?"维持开始（秒）":
                 kind==CombatTimelineItem.Tracking?"追踪开始（秒）":
                 kind==CombatTimelineItem.ComboResumeWindow?"恢复开始（秒）":"开始（秒）";
-            if(kind==CombatTimelineItem.Buff)startField.label=timeline.SelectedBuffIsStart?"启动事件标记（秒）":point?"施加时间（秒）":timeline.SelectedBuff?.mode==CombatBuffCueMode.HitRange?"触发开始（秒）":"持有开始（秒）";
+            if(kind==CombatTimelineItem.Buff)startField.label=timeline.SelectedBuffIsStart?"启动事件标记（秒）":point?"施加时间（秒）":"触发开始（秒）";
             if(kind==CombatTimelineItem.Audio)startField.label="触发时间（秒）";
             if(cameraKey!=null)startField.label="关键帧时间（秒）";
             endField.label=kind==CombatTimelineItem.Sustain?"维持结束（秒）":
                 kind==CombatTimelineItem.Tracking?"追踪结束（秒）":
                 kind==CombatTimelineItem.ComboResumeWindow?"恢复结束（秒）":"结束（秒）";
-            if(kind==CombatTimelineItem.Buff)endField.label=timeline.SelectedBuff?.mode==CombatBuffCueMode.HitRange?"触发结束（秒）":"持有结束（秒）";
+            if(kind==CombatTimelineItem.Buff)endField.label="触发结束（秒）";
             if(timeline.DisplayInFrames){startField.label=startField.label.Replace("（秒）","（帧）");endField.label=endField.label.Replace("（秒）","（帧）");}
             Vector2 range=timeline.SelectedRange;startField.SetValueWithoutNotify(timeline.ToDisplayTime(range.x));endField.SetValueWithoutNotify(timeline.ToDisplayTime(range.y));
             UpdateTransitionSelection();detail?.MarkDirtyRepaint();Repaint();
@@ -569,6 +579,40 @@ namespace CombatEditor.Authoring
         }
         void Select(int index){ClearEnemyDetailContext();reactionProfileViewing=false;targetSelectionViewing=false;selected=index;motionMessage=null;ClearCombatOperationDiagnostics();timeline?.ClearSelection();RefreshList();RefreshSelection();if(Selected!=null)Seek(0);}
         void RefreshSelection(){if(EnemyMode)set=enemy?enemy.actionSet:null;timeline?.Bind(set,Selected);relationships?.Bind(set,selected);RefreshEnemyTree();if(Selected!=null&&scrub!=null)scrub.highValue=Selected.duration;Validate();UpdateDetails();PublishGraphEdits();}
+        void BuildPreviewPlacementControls(VisualElement parent)
+        {
+            previewGroundSize=CombatPreview.NormalizeGroundSize(previewGroundSize);
+            var groundSize=new FloatField("地面边长（米）")
+            {
+                name="预览地面边长", value=previewGroundSize, isDelayed=true,
+                tooltip="预览地面的 X、Z 边长，单位为米。"
+            };
+            groundSize.style.width=200;
+            groundSize.RegisterValueChangedCallback(evt=>
+            {
+                previewGroundSize=CombatPreview.NormalizeGroundSize(evt.newValue);
+                groundSize.SetValueWithoutNotify(previewGroundSize);
+                preview?.SetGroundSize(previewGroundSize);Repaint();
+            });
+            parent.Add(groundSize);
+
+            var offset=new Vector3Field("预览角色偏移（米）")
+            {
+                name="预览角色偏移", value=previewActorOffset,
+                tooltip="沿预览场景的 X、Y、Z 轴一起移动预览中的角色，保持角色间距。"
+            };
+            offset.style.width=320;
+            offset.Query<FloatField>().ForEach(field=>field.isDelayed=true);
+            offset.RegisterValueChangedCallback(evt=>
+            {
+                var value=evt.newValue;
+                if(!CombatValidation.Finite(value.x)||!CombatValidation.Finite(value.y)||!CombatValidation.Finite(value.z))
+                {offset.SetValueWithoutNotify(previewActorOffset);return;}
+                previewActorOffset=value;
+                preview?.SetActorOffset(previewActorOffset);Repaint();
+            });
+            parent.Add(offset);
+        }
         void RebuildPreview()
         {
             CancelTransitionScrub();
@@ -581,10 +625,11 @@ namespace CombatEditor.Authoring
             preview.PreviewedCameraShot=timeline?.SelectedCameraKeyframe!=null?timeline.SelectedCameraShot:null;
             preview.SoundEnabled=previewSoundEnabled;
             preview.LightIntensity=previewLightIntensity;
+            preview.SetGroundSize(previewGroundSize);
+            preview.SetActorOffset(previewActorOffset);
             bool keepTransition=transitionViewing;float time=preview.TransitionCursor;
             if(EnemyMode)preview.ConfigureEnemy(enemy,enemyTestPlayerSet,previewModel,targetDistance,targetFacingDegrees);
             else preview.Configure(set,previewModel,targetDistance,targetFacingDegrees);
-            preview.SetSimulationTargetOffset(trialTargetOffset);preview.SetSimulationTargetVelocity(trialTargetVelocity);
             if(keepTransition)RefreshTransitionPreview(time);else Seek(0);
         }
         void Seek(float time)
@@ -593,7 +638,9 @@ namespace CombatEditor.Authoring
             diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));
             if(Selected==null)return;transitionViewing=false;transitionToggle?.SetValueWithoutNotify(false);
             diagnostics?.ClearGroup(DiagnosticGroup("combat.presentation"));
-            preview?.Seek(Selected,time);UpdateEffectEditor();UpdateHitEditor();scrub?.SetValueWithoutNotify(time);timeline?.SetCursor(time);UpdateStatus();Repaint();
+            var effectBranch = timeline?.SelectedBuffBranch as CombatEffectBuffBranch;
+            var effect = effectBranch == null ? null : timeline.SelectedEffect?.ApplyBranch(effectBranch);
+            preview?.Seek(Selected,time,effect);UpdateEffectEditor();UpdateHitEditor();scrub?.SetValueWithoutNotify(time);timeline?.SetCursor(time);UpdateStatus();Repaint();
         }
         CombatInterruptWindow SelectedMovementExit
         {
@@ -795,11 +842,11 @@ namespace CombatEditor.Authoring
             ValidateEnemy();
             ValidateCameraSettings();
             var errors=CombatValidation.Validate(set);validation.text=errors.Count==0?"配置有效":"发现 "+errors.Count+" 项问题";validation.tooltip=string.Join("\n",errors);
-            if(!set)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("choose-set","配置校验","请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 动作集”创建。"));
+            if(!set)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("choose-set","配置校验","请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 战斗配置 → 动作集”创建。"));
             else if(errors.Count==0)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("valid-set","配置校验","当前动作集配置校验通过。",set));
             else diagnostics?.SetGroup(DiagnosticGroup("combat.validation"),errors.Select((message,index)=>CombatDiagnosticEntry.Error("validation-"+index,"配置校验",message,set)));
         }
-        void AddAction(){if(!set)return;Undo.RecordObject(set,"新建战斗动作");set.actions??=new System.Collections.Generic.List<CombatAction>();set.actions.Add(new CombatAction{displayName=UniqueActionName(set,"新动作"),module=Selected?.module??"基础动作",motionSource=CombatMotionSource.BakedRootMotion});if(string.IsNullOrEmpty(set.entryActionId))set.entryActionId=set.actions.Last().id;selected=set.actions.Count-1;EditorUtility.SetDirty(set);RefreshAll();}
+        void AddAction(){if(!set)return;Undo.RecordObject(set,"新建战斗动作");set.actions??=new System.Collections.Generic.List<CombatAction>();set.actions.Add(new CombatAction{displayName=UniqueActionName(set,"新动作"),module=Selected?.module??"基础动作",motionSource=CombatMotionSource.BakedRootMotion});selected=set.actions.Count-1;EditorUtility.SetDirty(set);RefreshAll();}
         void DeleteAction(CombatActionSet owner,string actionId)
         {
             if(!owner||set!=owner||owner.actions==null)return;

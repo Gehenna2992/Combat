@@ -1,0 +1,84 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3025403b99a148fd9ec652cd0e6ad390, type: 3}
+  m_Name: "\u65B0\u6218\u6597\u6A21\u7EC4"
+  m_EditorClassIdentifier: 
+  id: b135d365091542789ccbf00eb4c86787
+  displayName: "\u65B0\u6218\u6597\u6A21\u7EC4"
+  aliases: combat module
+  actionSet: {fileID: 11400000, guid: 6fe99780a0e11a0479a87e8bc5e87b79, type: 2}
+  actionIds: []
+  entryActionId: fa5ea7acea1649319134e384c6c02aec
+  exitActionId: 
+  entryTransitions:
+  - id: 687ce8656f5943839efee373d6a17b3a
+    displayName: "\u683C\u6321"
+    targetId: 43efeb4911cc46e9bfed56fbe8b457b0
+    targetModuleId: 
+    start: 0
+    end: 1
+    priority: 10
+    bufferSeconds: 0.2
+    preInput:
+      enabled: 0
+      seconds: 0.2
+    sequenceGap: 0.8
+    minimumHold: 0.35
+    blendSeconds: 0.12
+    blendCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    syncMode: 0
+    syncMarker: 
+    targetStart: 0
+    requiresHit: 0
+    conditions: []
+    sequence:
+    - key: guard
+      gesture: 4
+      direction: 0
+      modifiers: []
+  - id: 9458363bc3364c9aa5a76eae2e65bb62
+    displayName: 普攻
+    targetId: fa5ea7acea1649319134e384c6c02aec
+    targetModuleId:
+    start: 0
+    end: 1
+    priority: 0
+    bufferSeconds: 0.2
+    preInput:
+      enabled: 0
+      seconds: 0.2
+    sequenceGap: 0.8
+    minimumHold: 0.35
+    blendSeconds: 0.12
+    blendCurve:
+      serializedVersion: 2
+      m_Curve: []
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    syncMode: 0
+    syncMarker:
+    targetStart: 0
+    requiresHit: 0
+    conditions: []
+    sequence:
+    - key: attack
+      gesture: 0
+      direction: 0
+      modifiers: []
+  entryConditions: []
+  exitConditions: []

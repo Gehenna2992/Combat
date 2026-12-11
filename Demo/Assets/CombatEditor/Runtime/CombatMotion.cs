@@ -27,8 +27,7 @@ namespace CombatEditor
         public float duration;
         public int sampleRate = 60;
         public List<CombatRootMotionSample> samples = new List<CombatRootMotionSample>();
-        // Version zero is legacy trajectory data. Version one also records whether the
-        // Generic pose still contains the same displacement applied to the actor.
+        // Generic clips record whether the baked trajectory also needs pose correction.
         public int poseCompensationVersion;
         public string motionRootPath = "";
         public List<string> poseCompensationPaths = new List<string>();
@@ -165,17 +164,16 @@ namespace CombatEditor
                 Mathf.Abs(last.time - action.duration) > Epsilon || first.position.sqrMagnitude > Epsilon * Epsilon ||
                 Mathf.Abs(first.yaw) > Epsilon)
                 errors.Add(prefix + "根运动必须从零位移与零转向开始，并覆盖动作完整时长");
-            if (data.poseCompensationVersion != 0 && !TryValidatePoseCompensation(action, out string reason))
+            if (action.clip && !action.clip.humanMotion && !TryValidatePoseCompensation(action, out string reason))
                 errors.Add(prefix + reason);
         }
 
-        /// <summary>Checks optional Generic pose metadata; legacy trajectories remain valid.</summary>
+        /// <summary>Checks the Generic pose correction result recorded during baking.</summary>
         public static bool TryValidatePoseCompensation(CombatAction action, out string reason)
         {
             reason = "";
             var data = action?.rootMotion;
             if (!Matches(action, data)) { reason = "根运动姿态校正数据已过期，请重新烘焙"; return false; }
-            if (data.poseCompensationVersion == 0) return true;
             if (data.poseCompensationVersion != 1) { reason = "根运动姿态校正数据版本不受支持，请重新烘焙"; return false; }
             if (!action.clip || action.clip.humanMotion) { reason = "根运动姿态校正仅适用于 Generic 动画"; return false; }
             bool hasPaths = data.poseCompensationPaths != null && data.poseCompensationPaths.Count > 0;

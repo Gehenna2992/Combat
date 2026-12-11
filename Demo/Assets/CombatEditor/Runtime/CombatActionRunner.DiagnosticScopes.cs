@@ -102,7 +102,7 @@ namespace CombatEditor
             text.Append("生命：").Append(Number(Effects.GetBase(CombatAttributeKeys.Health))).Append("　格挡资源：").Append(Number(Resource))
                 .Append("　韧性：").Append(Number(Poise)).Append("／").Append(Number(Responses.initialPoise))
                 .Append("\n受击硬直：").Append(Number(ResponseLockRemaining)).Append(" 秒　卡肉：").Append(Number(FreezeRemaining)).Append(" 秒")
-                .Append("\n无敌：").Append(States.Has(CombatWindowKind.Invulnerable) || Effects.HasTag(CombatTags.Invulnerable) ? "有效" : "未持有")
+                .Append("\n无敌：").Append(Effects.HasTag(CombatTags.Invulnerable) ? "有效" : "未持有")
                 .Append("　霸体标签：").Append(string.IsNullOrEmpty(Responses.superArmorTag) ? "未配置" : Responses.superArmorTag)
                 .Append(Effects.HasTag(Responses.superArmorTag) ? "（已持有）" : "（未持有）");
             foreach (var kind in new[] { CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge })
@@ -137,13 +137,13 @@ namespace CombatEditor
             foreach (var ability in identities)
             {
                 if (!definitions.TryGetValue(ability.actionId ?? "", out var action)) continue;
-                var costs = CostsFor(action, abilitiesByAction.TryGetValue(action.id, out var bound) ? bound : null);
+                var costs = action.skill?.enabled == true ? action.skill.costs : null;
                 text.Append(ability.displayName).Append("（").Append(ability.id).Append("）→ 动作 ").Append(action.id)
                     .Append("\n  冷却剩余：").Append(Number(CooldownRemaining(ability.id))).Append(" 秒；配置冷却：")
-                    .Append(Number(action.skill?.enabled == true ? action.skill.cooldown : ability.cooldown)).Append(" 秒")
-                    .Append("\n  消耗：").Append(costs.Count == 0 ? "无" : string.Join("；", costs.Select(cost =>
+                    .Append(Number(action.skill?.enabled == true ? action.skill.cooldown : 0)).Append(" 秒")
+                    .Append("\n  消耗：").Append(costs == null || costs.Count == 0 ? "无" : string.Join("；", costs.Select(cost =>
                         Effects.GetAttributeDisplayName(cost.attributeId) + " " + Number(cost.amount) + "（基础余额 " + Number(Effects.GetBase(cost.attributeId)) + "）")))
-                    .Append("\n  启动条件：").Append((action.skill?.enabled == true ? action.skill.conditions.Count : ability.conditions.Count) + action.requirements.Count)
+                    .Append("\n  启动条件：").Append(action.skill?.enabled == true ? action.skill.conditions.Count : 0)
                     .Append(" 项；动作所属当前模组：").Append(IsActionAvailable(action.id, ActiveModuleId) ? "是" : "否").Append('\n');
             }
             if (abilitiesById.Count > 32) text.Append("其余 ").Append(abilitiesById.Count - 32).Append(" 项未展开。\n");

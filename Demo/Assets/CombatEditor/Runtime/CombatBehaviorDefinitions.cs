@@ -4,8 +4,7 @@ using System.Collections.Generic;
 namespace CombatEditor
 {
     public enum CombatComboRecordMode { Started, TimelinePoint, HitConfirmed, Completed }
-    // Keep existing serialized values: old actions use Clear=0 / Preserve=1.
-    public enum CombatComboMemoryPolicy { Clear, Preserve, Inherit }
+    public enum CombatComboMemoryPolicy { Clear = 0, Preserve = 1, Inherit = 2 }
     public enum CombatComboResumePolicy { Inherit, Disabled, Window }
     public enum CombatSustainMode { WhileHeld, RepeatPress }
     public enum CombatSustainPlayback { Loop, HoldPose }
@@ -23,8 +22,6 @@ namespace CombatEditor
         public float bufferSeconds = .2f;
         public int priority = 10;
         public float blendSeconds = .12f;
-        // Old groups opt in explicitly, so loading existing assets does not alter interruption behavior.
-        public bool useSharedSettings;
         public CombatComboMemoryPolicy defaultMemoryPolicy = CombatComboMemoryPolicy.Preserve;
         public bool defaultAllowResume = true;
         // Public cancel windows use normalized action progress rather than seconds.

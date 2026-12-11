@@ -35,7 +35,7 @@ namespace CombatEditor
         public CombatDirectionBinding Copy() => (CombatDirectionBinding)MemberwiseClone();
     }
 
-    [CreateAssetMenu(menuName = "战斗编辑器/输入配置", fileName = "新输入配置")]
+    [CreateAssetMenu(menuName = "战斗编辑器/战斗配置/输入配置", fileName = "新输入配置")]
     public sealed class CombatInputProfile : ScriptableObject
     {
         public string displayName = "新输入配置";

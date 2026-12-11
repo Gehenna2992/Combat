@@ -13,10 +13,17 @@ namespace CombatEditor.Authoring
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            if (GUILayout.Button("打开脚步时间轴")) CombatWorkbench.OpenLocomotion(footstep: (CombatFootstepProfile)target);
+            var entry = (CombatFootstepProfile)target;
+            var set = AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GetAssetPath(entry)) as CombatFootstepSet;
+            if (!set || !set.Contains(entry))
+            {
+                EditorGUILayout.HelpBox("请在脚步集中创建和编辑脚步素材。", MessageType.Info);
+                return;
+            }
+            if (GUILayout.Button("打开脚步时间轴")) CombatWorkbench.OpenFootstepSet(set, entry);
             Field("displayName", "素材名称"); Field("aliases", "搜索别名"); Field("clip", "动画片段"); Field("looping", "循环素材"); Field("authoringFps", "编辑帧率");
             var markers = serializedObject.FindProperty("markers");
-            EditorGUILayout.Space(); EditorGUILayout.LabelField(new GUIContent("脚步标记", "时间基于完整素材。优先在时间轴中标记并逐帧检查。循环尾帧与首帧重合；离地／落地事件应留出有效阶段。"), EditorStyles.boldLabel);
+            EditorGUILayout.Space(); EditorGUILayout.LabelField(new GUIContent("脚步标记", "时间基于完整素材，可标记到最后一帧。非循环末帧事件结束前一阶段；循环首尾为同一时刻，同一只脚只标一次。"), EditorStyles.boldLabel);
             for (int i = 0; i < markers.arraySize; i++)
             {
                 var marker = markers.GetArrayElementAtIndex(i);
@@ -43,6 +50,17 @@ namespace CombatEditor.Authoring
         }
         void Field(string property, string label) => EditorGUILayout.PropertyField(serializedObject.FindProperty(property), new GUIContent(label));
     }
+    [CustomEditor(typeof(CombatFootstepSet))]
+    public sealed class CombatFootstepSetInspector : Editor
+    {
+        public override void OnInspectorGUI()
+        {
+            if (!(target is CombatFootstepSet set) || !set) return;
+            EditorGUILayout.LabelField("脚步素材", (set.entries?.Count(entry => entry) ?? 0).ToString());
+            if (GUILayout.Button("打开脚步集")) CombatWorkbench.OpenFootstepSet(set);
+        }
+    }
+
     [CustomEditor(typeof(CombatLocomotionProfile))]
     public sealed class CombatLocomotionInspector : Editor
     {
@@ -53,7 +71,11 @@ namespace CombatEditor.Authoring
             var currentProfile = (CombatLocomotionProfile)target; var previousActionSet = currentProfile.actionSet;
             Field("displayName", "名称"); Field("aliases", "搜索别名"); Field("controller", "基础动画控制器");
             Field("actionSet", "关联战斗动作集");
-            CombatLocomotionInspectorGUI.DrawControl(serializedObject.FindProperty("control"), currentProfile);
+            var footstepSet = serializedObject.FindProperty("footstepSet");
+            var previousSet = currentProfile.footstepSet;
+            EditorGUILayout.PropertyField(footstepSet, new GUIContent("关联脚步集"));
+            var selectedSet = footstepSet.objectReferenceValue as CombatFootstepSet;
+            CombatLocomotionInspectorGUI.DrawControl(serializedObject.FindProperty("control"));
             Field("minimumRateScale", "协调最小倍率"); Field("maximumRateScale", "协调最大倍率");
             var states = serializedObject.FindProperty("states");
             EditorGUILayout.Space(); EditorGUILayout.LabelField("控制器状态绑定", EditorStyles.boldLabel);
@@ -68,9 +90,13 @@ namespace CombatEditor.Authoring
                         binding.isExpanded = EditorGUILayout.Foldout(binding.isExpanded, name.stringValue, true);
                         if (GUILayout.Button("删除", GUILayout.Width(46))) { states.DeleteArrayElementAtIndex(i); break; }
                     }
+                    var material = binding.FindPropertyRelative("footstepProfile");
+                    if (selectedSet != previousSet && (!selectedSet || !selectedSet.Contains(material.objectReferenceValue as CombatFootstepProfile)))
+                        material.objectReferenceValue = null;
                     if (!binding.isExpanded) continue;
                     Relative(binding, "displayName", "状态名称"); Relative(binding, "aliases", "搜索别名"); Relative(binding, "stateFullPath", "完整状态路径");
-                    Relative(binding, "layer", "控制器层索引"); Relative(binding, "footstepProfile", "脚步配置");
+                    Relative(binding, "layer", "控制器层索引");
+                    DrawFootstepBinding(material, selectedSet);
                     CombatLocomotionInspectorGUI.DrawStatePurpose(binding);
                     CombatLocomotionInspectorGUI.DrawStateMotionSource(binding);
                     if (currentProfile.control.speedSource == CombatLocomotionSpeedSource.StateTarget &&
@@ -95,7 +121,7 @@ namespace CombatEditor.Authoring
                 binding.FindPropertyRelative("aliases").stringValue = "locomotion"; binding.FindPropertyRelative("stateFullPath").stringValue = "基础移动.走路";
                 binding.FindPropertyRelative("footstepProfile").objectReferenceValue = null; binding.FindPropertyRelative("layer").intValue = 0;
                 binding.FindPropertyRelative("baselineSpeed").floatValue = 1; binding.FindPropertyRelative("speedParameter").stringValue = "";
-                binding.FindPropertyRelative("role").intValue = 0; binding.FindPropertyRelative("gait").intValue = 0;
+                binding.FindPropertyRelative("role").intValue = 0;
                 binding.FindPropertyRelative("motionSource").intValue = (int)CombatLocomotionMotionSource.BakedRootMotion;
                 binding.FindPropertyRelative("overrideMovementSpeed").boolValue = false; binding.FindPropertyRelative("movementSpeed").floatValue = 2;
                 binding.FindPropertyRelative("adaptAnimationRate").boolValue = false; binding.FindPropertyRelative("animationReferenceSpeed").floatValue = 2;
@@ -109,6 +135,19 @@ namespace CombatEditor.Authoring
             var errors = CombatLocomotionControllerValidation.Validate((CombatLocomotionProfile)target, false);
             if (errors.Count > 0) EditorGUILayout.HelpBox(string.Join("\n", errors), MessageType.Warning);
         }
+        static void DrawFootstepBinding(SerializedProperty property, CombatFootstepSet set)
+        {
+            var current = property.objectReferenceValue as CombatFootstepProfile;
+            var entries = CombatFootstepWindow.FootstepBindingChoices(set);
+            var names = entries.Select(CombatFootstepWindow.FootstepName).ToArray();
+            int selected = Mathf.Max(0, entries.IndexOf(current));
+            using (new EditorGUI.DisabledScope(!set || entries.Count == 1))
+            {
+                int next = EditorGUILayout.Popup("脚步素材", selected, names);
+                if (next != selected) property.objectReferenceValue = entries[next];
+            }
+        }
+
         void Field(string property, string label) => EditorGUILayout.PropertyField(serializedObject.FindProperty(property), new GUIContent(label));
         static void Relative(SerializedProperty parent, string property, string label) => EditorGUILayout.PropertyField(parent.FindPropertyRelative(property), new GUIContent(label, CombatLocomotionInspectorGUI.Tooltip(label)));
     }
@@ -135,28 +174,16 @@ namespace CombatEditor.Authoring
         static readonly string[] Feet = { "左脚", "右脚" };
 
         internal const string EndingProgressLabel = "来源播放进度（%）";
-        internal const string LegacyEndingLabel = "按混合时长提前（兼容）";
         internal const string EndingWindowEndLabel = "最晚离开进度（%）";
 
-        internal static float EstimateEndingProgress(CombatLocomotionStateBinding source, CombatLocomotionTransitionSettings settings)
-        {
-            float duration = source?.footstepProfile?.Duration ?? 0;
-            return duration > 0 ? Mathf.Clamp01(1 - (settings?.blendSeconds ?? 0) * source.baselineSpeed / duration) : 1;
-        }
-
         internal static float EndingWindowEnd(float start, float end) => end > start ? Mathf.Clamp01(end) : 1;
-
-        internal static string EndingProgressTooltip(bool explicitProgress) => explicitProgress ? Tooltip(EndingProgressLabel) :
-            "当前值为按混合时长和来源基础倍率估算的进度。输入百分比可固定触发进度。";
 
         internal static string Tooltip(string label) => label switch
         {
             "触发方式" => "决定何时提出切换请求。来源状态计时从进入该状态开始；动画播放结束适用于非循环素材。请求满足后还会检查来源离开时机与附加条件。",
             "来源状态持续（秒）" => "进入来源状态后经过多少秒才触发。循环播放不重置；切换状态、战斗动作开始或失去控制时重置；暂停时不累计。与跨状态的连续输入时长分开计时。",
             EndingProgressLabel => "适用于非循环素材。填 70 表示播到 70% 后可以切换，填 100 表示完整播完。输入要求和附加条件仍需满足。",
-            LegacyEndingLabel => "兼容旧规则。按姿态混合时长和来源实际播放倍率确定提前量。直接编辑来源播放进度即可改用固定百分比。",
             EndingWindowEndLabel => "限制规则最晚在何时执行。默认 100%，允许播完后继续检查条件。填得不晚于来源播放进度时，会恢复为 100%。",
-            "移动意图标识" => "供已有接入代码使用，标识与请求完全一致。WASD、停止、转身和动作结束可直接选择自动触发方式。",
             "移动输入要求" => "触发时是否仍需移动输入。例如走路两秒后跑步可选择仍有移动输入。松键后不再满足该规则。",
             "优先级（大者优先）" => "同一来源的多条规则同时满足时，优先执行数值最大的规则。同优先级冲突会在 Console 提示。",
             "着地要求" => "筛选角色在地面或腾空时允许执行的规则，不改变角色的落地状态。",
@@ -179,7 +206,7 @@ namespace CombatEditor.Authoring
             "公共策略" => "复用目标起播方式和姿态混合设置。触发、来源窗口与条件仍属于各自规则。",
             "覆盖公共策略" => "将公共设置复制到本规则并单独调整，不修改其他引用公共策略的规则。",
             "启用自动移动衔接" => "由 CombatActionActor 接管基础水平移动、转向和状态衔接。已有自定义移动脚本时请关闭，避免重复移动。Play 模拟与实际角色共用此控制器。",
-            "速度来源" => "决定控制速度的目标。当前状态目标速度允许各状态单独设置，统一目标速度让移动状态共用一个目标。旧步态速度兼容旧资产。",
+            "速度来源" => "决定控制速度的目标。当前状态目标速度允许各状态单独设置，统一目标速度让移动状态共用一个目标。",
             "位移来源" => "手动速度按控制速度移动。烘焙根运动按素材位移和播放倍率移动，缺少有效烘焙时使用手动速度。",
             "加速度（米／秒²）" => "控制速度每秒增加的量。0 表示立即达到目标。输入强度影响目标速度。",
             "减速度（米／秒²）" => "松键或降低目标速度时，控制速度每秒减少的量。待机和停步的目标控制速度为零。",
@@ -205,7 +232,6 @@ namespace CombatEditor.Authoring
             "目标控制速度（米／秒）" => "用于衔接的速度条件和动画倍率适配。位移来源为手动速度时，也决定实际移动速度。",
             "默认目标速度（米／秒）" => "没有单独覆盖速度的移动状态使用此目标；按加速度逐渐达到。",
             "目标速度上限（米／秒）" => "统一速度模式下持续移动向此速度加速，动画切换不改变这个目标。",
-            "回到待机后恢复走路步态" => "仅用于旧步态速度兼容模式。切回 Idle 后将旧步态记录恢复为走路。",
             _ => ""
         };
 
@@ -228,31 +254,17 @@ namespace CombatEditor.Authoring
             DrawEnum(binding.FindPropertyRelative("motionSource"), "位移来源", CombatFootstepWindow.MotionSourceNames);
         }
 
-        public static void DrawControl(SerializedProperty control, CombatLocomotionProfile profile)
+        public static void DrawControl(SerializedProperty control)
         {
             if (control == null) return;
             control.isExpanded = EditorGUILayout.Foldout(control.isExpanded, "运行控制 · 移动速度与转向", true);
             if (!control.isExpanded) return;
             Relative(control, "enabled", "启用自动移动衔接");
-            var speedSource = control.FindPropertyRelative("speedSource"); int previous = speedSource.intValue;
-            int offset = previous == 0 ? 0 : 1;
-            int chosen = EditorGUILayout.Popup(new GUIContent("速度来源", Tooltip("速度来源")), previous - offset, CombatFootstepWindow.SpeedSourceNames.Skip(offset).ToArray()) + offset;
-            if (chosen != previous)
-            {
-                control.serializedObject.ApplyModifiedProperties(); Undo.RecordObject(profile, "修改移动速度来源");
-                if (!CombatLocomotionSpeed.TryUpgrade(profile, (CombatLocomotionSpeedSource)chosen, out string reason)) EditorGUILayout.HelpBox(reason, MessageType.Warning);
-                EditorUtility.SetDirty(profile); control.serializedObject.Update();
-            }
-            if (speedSource.intValue == 0)
-            {
-                Relative(control, "walkSpeed", "走路速度（米／秒）"); Relative(control, "runSpeed", "跑步速度（米／秒）");
-                Relative(control, "resetModeWhenIdle", "回到待机后恢复走路步态");
-            }
-            else
-            {
-                Relative(control, "targetSpeed", speedSource.intValue == 2 ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）");
-                Relative(control, "acceleration", "加速度（米／秒²）");
-            }
+            var speedSource = control.FindPropertyRelative("speedSource");
+            speedSource.enumValueIndex = EditorGUILayout.Popup(new GUIContent("速度来源", Tooltip("速度来源")),
+                speedSource.enumValueIndex, CombatFootstepWindow.SpeedSourceNames);
+            Relative(control, "targetSpeed", speedSource.intValue == (int)CombatLocomotionSpeedSource.GlobalTarget ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）");
+            Relative(control, "acceleration", "加速度（米／秒²）");
             Relative(control, "turnSpeed", "转向速度（度／秒）"); Relative(control, "deceleration", "减速度（米／秒²）");
             Relative(control, "quickTurnSeconds", "转向检测时长（秒）"); Relative(control, "quickTurnMinAngle", "转向最小夹角（度）");
         }
@@ -285,22 +297,38 @@ namespace CombatEditor.Authoring
                         }
                         if (!rule.isExpanded) continue;
                         Relative(rule, "displayName", "规则名称"); Relative(rule, "aliases", "搜索别名"); Relative(rule, "enabled", "启用规则");
-                        DrawState(rule.FindPropertyRelative("sourceId"), "来源状态", profile); DrawState(rule.FindPropertyRelative("targetId"), "目标状态", profile);
-                        DrawTrigger(rule, profile); Relative(rule, "priority", "优先级（大者优先）");
+                        DrawState(rule.FindPropertyRelative("sourceId"), "来源状态", profile);
+                        Relative(rule, "requestAction", "执行战斗动作");
+                        bool action = rule.FindPropertyRelative("requestAction").boolValue;
+                        if (action)
+                        {
+                            DrawActionDestination(rule, profile);
+                            Relative(rule, "minimumSourceStateSeconds", "连续静止时长（秒）");
+                        }
+                        else
+                        {
+                            DrawState(rule.FindPropertyRelative("targetId"), "目标状态", profile);
+                            DrawTrigger(rule, profile);
+                        }
+                        Relative(rule, "priority", "优先级（大者优先）");
                         bool sameState = rule.FindPropertyRelative("trigger").intValue == (int)CombatLocomotionTrigger.ActionMovementInterrupted &&
                             rule.FindPropertyRelative("sourceId").stringValue == rule.FindPropertyRelative("targetId").stringValue;
                         DrawEnum(rule.FindPropertyRelative("groundedRequirement"), "着地要求", Grounded);
                         DrawRange(rule, "useSpeedRange", "速度范围（米／秒）", "minSpeed", "maxSpeed");
-                        Relative(rule, "useMovingInputDuration", "连续移动输入时长");
-                        if (rule.FindPropertyRelative("useMovingInputDuration").boolValue) Relative(rule, "minimumMovingInputSeconds", "至少持续（秒）");
-                        DrawRange(rule, "useTurnAngleRange", "转向角范围（度）", "minTurnAngle", "maxTurnAngle");
-                        ChineseInspector.DrawConditions(rule.FindPropertyRelative("conditions"));
+                        if (!action)
+                        {
+                            Relative(rule, "useMovingInputDuration", "连续移动输入时长");
+                            if (rule.FindPropertyRelative("useMovingInputDuration").boolValue) Relative(rule, "minimumMovingInputSeconds", "至少持续（秒）");
+                            DrawRange(rule, "useTurnAngleRange", "转向角范围（度）", "minTurnAngle", "maxTurnAngle");
+                        }
+                        ChineseInspector.DrawConditions(rule.FindPropertyRelative("conditions"), profile.actionSet);
+                        if (action) continue;
                         DrawEnum(rule.FindPropertyRelative("departureMode"), "离开来源的时机", new[] { "立即（条件满足时）", "等待下一脚步标记" });
                         if (rule.FindPropertyRelative("departureMode").intValue == (int)CombatLocomotionDepartureMode.NextFootstep)
                         {
                             DrawEnum(rule.FindPropertyRelative("departureEvent"), "等待来源事件", new[] { "左脚落地", "左脚离地", "右脚落地", "右脚离地" });
                         }
-                        if (rule.FindPropertyRelative("trigger").intValue == (int)CombatLocomotionTrigger.StateEnding) DrawEndingWindow(rule, profile);
+                        if (rule.FindPropertyRelative("trigger").intValue == (int)CombatLocomotionTrigger.StateEnding) DrawEndingWindow(rule);
                         else DrawRange(rule, "useSourceWindow", "来源时间窗口（归一化）", "windowStart", "windowEnd");
                         DrawEnum(rule.FindPropertyRelative("unavailableMode"), "暂不可衔接时", Unavailable);
                         if (rule.FindPropertyRelative("unavailableMode").intValue == (int)CombatLocomotionUnavailableMode.Wait ||
@@ -334,6 +362,12 @@ namespace CombatEditor.Authoring
             }
         }
 
+        internal static void DrawActionDestination(SerializedProperty rule, CombatLocomotionProfile profile)
+        {
+            CombatAbilityGUI.DrawActionReference(rule.FindPropertyRelative("requestedActionId"), profile.actionSet, "执行动作");
+            Relative(rule, "actionBlendSeconds", "动作混合（秒）");
+        }
+
         public static void DrawSettings(SerializedProperty settings, bool sameState = false)
         {
             if (settings == null) return;
@@ -353,7 +387,12 @@ namespace CombatEditor.Authoring
         static void DrawTrigger(SerializedProperty rule, CombatLocomotionProfile profile)
         {
             var trigger = rule.FindPropertyRelative("trigger"); int previous = trigger.intValue;
-            DrawEnum(trigger, "触发方式", CombatFootstepWindow.TriggerNames);
+            const int firstTrigger = (int)CombatLocomotionTrigger.MovementInput;
+            EditorGUI.BeginChangeCheck();
+            int triggerIndex = previous - firstTrigger;
+            int selectedTrigger = EditorGUILayout.Popup(new GUIContent("触发方式", Tooltip("触发方式")),
+                triggerIndex >= 0 && triggerIndex < CombatFootstepWindow.TriggerNames.Length ? triggerIndex : -1, CombatFootstepWindow.TriggerNames);
+            if (EditorGUI.EndChangeCheck()) trigger.intValue = selectedTrigger + firstTrigger;
             if (previous == (int)CombatLocomotionTrigger.StateEnding && trigger.intValue != previous &&
                 rule.FindPropertyRelative("useSourceWindow").boolValue && rule.FindPropertyRelative("windowStart").floatValue == 1 && rule.FindPropertyRelative("windowEnd").floatValue == 1)
                 rule.FindPropertyRelative("useSourceWindow").boolValue = false;
@@ -363,12 +402,10 @@ namespace CombatEditor.Authoring
             if (previous != trigger.intValue && interrupted) rule.FindPropertyRelative("inputRequirement").intValue = (int)CombatLocomotionInputRequirement.Moving;
             if (trigger.intValue == (int)CombatLocomotionTrigger.StateEnding && previous != trigger.intValue && !rule.FindPropertyRelative("useSourceWindow").boolValue)
             { rule.FindPropertyRelative("useSourceWindow").boolValue = true; rule.FindPropertyRelative("windowStart").floatValue = 1; rule.FindPropertyRelative("windowEnd").floatValue = 1; rule.FindPropertyRelative("unavailableMode").intValue = (int)CombatLocomotionUnavailableMode.Wait; }
-            if (trigger.intValue == (int)CombatLocomotionTrigger.Intent) { Relative(rule, "intentId", "移动意图标识"); return; }
             if (trigger.intValue == (int)CombatLocomotionTrigger.StateEnding)
             {
-                bool explicitProgress = rule.FindPropertyRelative("useSourceWindow").boolValue;
-                float percent = ReadEndingProgress(rule, profile) * 100;
-                float edited = EditorGUILayout.DelayedFloatField(new GUIContent(EndingProgressLabel, EndingProgressTooltip(explicitProgress)), percent);
+                float percent = rule.FindPropertyRelative("windowStart").floatValue * 100;
+                float edited = EditorGUILayout.DelayedFloatField(new GUIContent(EndingProgressLabel, Tooltip(EndingProgressLabel)), percent);
                 if (edited != percent && CombatValidation.Finite(edited)) WriteEndingProgress(rule, Mathf.Clamp01(edited / 100));
             }
             if (trigger.intValue == (int)CombatLocomotionTrigger.StateDuration) Relative(rule, "minimumSourceStateSeconds", "来源状态持续（秒）");
@@ -388,13 +425,6 @@ namespace CombatEditor.Authoring
             }
         }
 
-        static float ReadEndingProgress(SerializedProperty rule, CombatLocomotionProfile profile)
-        {
-            if (rule.FindPropertyRelative("useSourceWindow").boolValue) return rule.FindPropertyRelative("windowStart").floatValue;
-            var source = profile.Find(rule.FindPropertyRelative("sourceId").stringValue);
-            return EstimateEndingProgress(source, profile.FindTransition(rule.FindPropertyRelative("id").stringValue)?.EffectiveSettings);
-        }
-
         static void WriteEndingProgress(SerializedProperty rule, float progress)
         {
             rule.FindPropertyRelative("useSourceWindow").boolValue = true;
@@ -403,12 +433,8 @@ namespace CombatEditor.Authoring
             end.floatValue = EndingWindowEnd(progress, end.floatValue);
         }
 
-        static void DrawEndingWindow(SerializedProperty rule, CombatLocomotionProfile profile)
+        static void DrawEndingWindow(SerializedProperty rule)
         {
-            var use = rule.FindPropertyRelative("useSourceWindow");
-            bool legacy = EditorGUILayout.Toggle(new GUIContent(LegacyEndingLabel, Tooltip(LegacyEndingLabel)), !use.boolValue);
-            if (legacy) { use.boolValue = false; return; }
-            if (!use.boolValue) WriteEndingProgress(rule, ReadEndingProgress(rule, profile));
             var end = rule.FindPropertyRelative("windowEnd");
             float percent = end.floatValue * 100;
             float edited = EditorGUILayout.DelayedFloatField(new GUIContent(EndingWindowEndLabel, Tooltip(EndingWindowEndLabel)), percent);

@@ -11,10 +11,10 @@ namespace CombatEditor.Authoring
 {
     public sealed partial class CombatFootstepWindow
     {
-        internal static readonly string[] TriggerNames = { "自定义移动意图（兼容）", "有移动输入", "移动输入停止", "短时间大角度转向", "来源动画播放结束／指定尾段", "战斗动作结束", "来源状态持续指定时长", "战斗动作被普通移动打断" };
+        internal static readonly string[] TriggerNames = { "有移动输入", "移动输入停止", "短时间大角度转向", "来源动画播放结束／指定尾段", "战斗动作结束", "来源状态持续指定时长", "战斗动作被普通移动打断" };
         internal static readonly string[] InputNames = { "不限", "仍有移动输入", "没有移动输入" };
         internal static readonly string[] RoleNames = { "未指定", "待机", "起步", "循环移动", "转身", "停步" };
-        internal static readonly string[] SpeedSourceNames = { "旧步态速度（兼容）", "当前状态目标速度", "统一目标速度" };
+        internal static readonly string[] SpeedSourceNames = { "当前状态目标速度", "统一目标速度" };
         internal static readonly string[] MotionSourceNames = { "手动速度", "动画根运动（烘焙）" };
         [SerializeField] string setupIdle, setupWalkStart, setupWalkLoop, setupRunLoop, setupTurn, setupStop, setupSprint;
         [SerializeField] bool setupIncludeRun;
@@ -80,7 +80,11 @@ namespace CombatEditor.Authoring
             });
         }
 
-        internal static string TriggerName(CombatLocomotionTrigger trigger) => TriggerNames[Mathf.Clamp((int)trigger, 0, TriggerNames.Length - 1)];
+        internal static string TriggerName(CombatLocomotionTrigger trigger)
+        {
+            int index = (int)trigger - (int)CombatLocomotionTrigger.MovementInput;
+            return index >= 0 && index < TriggerNames.Length ? TriggerNames[index] : "无效触发方式";
+        }
 
         static void AdaptInspectorFields(ScrollView view)
         {
@@ -111,11 +115,12 @@ namespace CombatEditor.Authoring
 
         void AddAutomaticTriggerFields(CombatLocomotionTransitionRule rule, VisualElement parent)
         {
-            AddChoice(parent, "触发方式", TriggerNames, (int)rule.trigger, value =>
+            AddChoice(parent, "触发方式", TriggerNames, (int)rule.trigger - (int)CombatLocomotionTrigger.MovementInput, value =>
             {
-                if (rule.trigger == CombatLocomotionTrigger.StateEnding && (CombatLocomotionTrigger)value != CombatLocomotionTrigger.StateEnding &&
+                var trigger = (CombatLocomotionTrigger)(value + (int)CombatLocomotionTrigger.MovementInput);
+                if (rule.trigger == CombatLocomotionTrigger.StateEnding && trigger != CombatLocomotionTrigger.StateEnding &&
                     rule.useSourceWindow && rule.windowStart == 1 && rule.windowEnd == 1) rule.useSourceWindow = false;
-                rule.trigger = (CombatLocomotionTrigger)value;
+                rule.trigger = trigger;
                 if (rule.trigger == CombatLocomotionTrigger.MovementInput || rule.trigger == CombatLocomotionTrigger.StateDuration) rule.inputRequirement = CombatLocomotionInputRequirement.Moving;
                 if (rule.trigger == CombatLocomotionTrigger.MovementStopped) rule.inputRequirement = CombatLocomotionInputRequirement.Stationary;
                 if (rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted) rule.inputRequirement = CombatLocomotionInputRequirement.Moving;
@@ -123,33 +128,22 @@ namespace CombatEditor.Authoring
                 { rule.useSourceWindow = true; rule.windowStart = rule.windowEnd = 1; rule.unavailableMode = CombatLocomotionUnavailableMode.Wait; }
                 if (rule.trigger == CombatLocomotionTrigger.StateEnding) sourceCut = DefaultRulePreviewCut(rule);
             }, "移动规则触发方式");
-            if (rule.trigger == CombatLocomotionTrigger.Intent)
-            {
-                var intent = new TextField("移动意图标识") { value = rule.intentId, isDelayed = true, tooltip = CombatLocomotionInspectorGUI.Tooltip("移动意图标识") };
-                intent.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动意图标识", () => rule.intentId = evt.newValue)); parent.Add(intent);
-            }
-            else
-            {
-                if (rule.trigger == CombatLocomotionTrigger.StateEnding) AddEndingProgressField(parent, rule);
-                if (rule.trigger != CombatLocomotionTrigger.MovementInput && rule.trigger != CombatLocomotionTrigger.MovementStopped &&
-                    rule.trigger != CombatLocomotionTrigger.ActionMovementInterrupted)
-                    AddChoice(parent, "移动输入要求", InputNames, (int)rule.inputRequirement, value => rule.inputRequirement = (CombatLocomotionInputRequirement)value, "移动规则输入要求");
-                if (rule.trigger == CombatLocomotionTrigger.StateDuration)
-                    ControlFloat(parent, "来源状态持续（秒）", rule.minimumSourceStateSeconds, value => rule.minimumSourceStateSeconds = value);
-                if (CombatLocomotionRules.IsActionTrigger(rule.trigger))
-                    AddCompletedActionFields(rule, parent);
-            }
+            if (rule.trigger == CombatLocomotionTrigger.StateEnding) AddEndingProgressField(parent, rule);
+            if (rule.trigger != CombatLocomotionTrigger.MovementInput && rule.trigger != CombatLocomotionTrigger.MovementStopped &&
+                rule.trigger != CombatLocomotionTrigger.ActionMovementInterrupted)
+                AddChoice(parent, "移动输入要求", InputNames, (int)rule.inputRequirement, value => rule.inputRequirement = (CombatLocomotionInputRequirement)value, "移动规则输入要求");
+            if (rule.trigger == CombatLocomotionTrigger.StateDuration)
+                ControlFloat(parent, "来源状态持续（秒）", rule.minimumSourceStateSeconds, value => rule.minimumSourceStateSeconds = value);
+            if (CombatLocomotionRules.IsActionTrigger(rule.trigger))
+                AddCompletedActionFields(rule, parent);
         }
-
-        float EndingProgress(CombatLocomotionTransitionRule rule) => rule.useSourceWindow ? rule.windowStart :
-            CombatLocomotionInspectorGUI.EstimateEndingProgress(profile.Find(rule.sourceId), rule.EffectiveSettings);
 
         void AddEndingProgressField(VisualElement parent, CombatLocomotionTransitionRule rule)
         {
             var field = new FloatField(CombatLocomotionInspectorGUI.EndingProgressLabel)
             {
-                name = "移动规则来源播放进度", value = EndingProgress(rule) * 100, isDelayed = true,
-                tooltip = CombatLocomotionInspectorGUI.EndingProgressTooltip(rule.useSourceWindow)
+                name = "移动规则来源播放进度", value = rule.windowStart * 100, isDelayed = true,
+                tooltip = CombatLocomotionInspectorGUI.Tooltip(CombatLocomotionInspectorGUI.EndingProgressLabel)
             };
             field.RegisterValueChangedCallback(evt =>
             {
@@ -170,18 +164,6 @@ namespace CombatEditor.Authoring
 
         void AddEndingWindowFields(VisualElement parent, CombatLocomotionTransitionRule rule)
         {
-            AddRuleToggle(CombatLocomotionInspectorGUI.LegacyEndingLabel, !rule.useSourceWindow, legacy =>
-            {
-                if (!legacy) SetEndingProgress(rule, EndingProgress(rule));
-                else
-                {
-                    rule.useSourceWindow = false;
-                    PauseWorkspacePlayback();
-                    sourceCut = DefaultRulePreviewCut(rule);
-                }
-            }, "移动规则沿用旧版尾段", parent);
-            if (!rule.useSourceWindow) return;
-
             var end = new FloatField(CombatLocomotionInspectorGUI.EndingWindowEndLabel)
             {
                 name = "移动规则时间窗口结束", value = rule.windowEnd * 100, isDelayed = true,
@@ -294,28 +276,10 @@ namespace CombatEditor.Authoring
             var fold = RememberedFoldout("运行控制 · 移动速度与转向", "移动运行控制", true); inspector.Add(fold);
             var enabled = new Toggle("启用自动移动衔接") { value = control.enabled, name = "启用自动移动衔接" };
             enabled.RegisterValueChangedCallback(evt => Mutate(profile, "修改自动移动衔接", () => control.enabled = evt.newValue)); fold.Add(enabled);
-            int speedChoiceOffset = control.speedSource == CombatLocomotionSpeedSource.LegacyGait ? 0 : 1;
-            AddChoice(fold, "速度来源", SpeedSourceNames.Skip(speedChoiceOffset).ToArray(), (int)control.speedSource - speedChoiceOffset, value =>
-            {
-                if (!CombatLocomotionSpeed.TryUpgrade(profile, (CombatLocomotionSpeedSource)(value + speedChoiceOffset), out string reason))
-                    diagnostics?.SetGroup("locomotion.speed", new[] { CombatDiagnosticEntry.Warning("migration", "移动速度升级", reason, profile) });
-                else diagnostics?.ClearGroup("locomotion.speed");
-            }, "移动速度来源");
-            if (control.speedSource == CombatLocomotionSpeedSource.LegacyGait)
-            {
-                ControlFloat(fold, "走路速度（米／秒）", control.walkSpeed, value => control.walkSpeed = value);
-                ControlFloat(fold, "跑步速度（米／秒）", control.runSpeed, value => control.runSpeed = value);
-                
-                var reset = new Toggle("回到待机后恢复走路步态") { value = control.resetModeWhenIdle, name = "待机恢复走路步态" };
-                reset.RegisterValueChangedCallback(evt => Mutate(profile, "修改待机步态", () => control.resetModeWhenIdle = evt.newValue)); fold.Add(reset);
-            }
-            else
-            {
-                ControlFloat(fold, control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）", control.targetSpeed, value => control.targetSpeed = value);
-                ControlFloat(fold, "加速度（米／秒²）", control.acceleration, value => control.acceleration = value);
-                
-                
-            }
+            AddChoice(fold, "速度来源", SpeedSourceNames, (int)control.speedSource - (int)CombatLocomotionSpeedSource.StateTarget,
+                value => control.speedSource = (CombatLocomotionSpeedSource)(value + (int)CombatLocomotionSpeedSource.StateTarget), "移动速度来源");
+            ControlFloat(fold, control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）", control.targetSpeed, value => control.targetSpeed = value);
+            ControlFloat(fold, "加速度（米／秒²）", control.acceleration, value => control.acceleration = value);
             ControlFloat(fold, "转向速度（度／秒）", control.turnSpeed, value => control.turnSpeed = value);
             ControlFloat(fold, "减速度（米／秒²）", control.deceleration, value => control.deceleration = value);
             ControlFloat(fold, "转向检测时长（秒）", control.quickTurnSeconds, value => control.quickTurnSeconds = value);
@@ -337,31 +301,35 @@ namespace CombatEditor.Authoring
         {
             if (!profile || !(profile.controller is AnimatorController controller)) return 0;
             int imported = 0, skipped = 0;
-            Mutate(profile, "导入移动控制器状态", () =>
-            {
-                profile.states ??= new List<CombatLocomotionStateBinding>();
-                for (int layer = 0; layer < controller.layers.Length; layer++)
-                    ImportStateMachine(controller.layers[layer].stateMachine, controller.layers[layer].name, layer, ref imported, ref skipped);
-            });
+            const string undo = "导入移动控制器状态";
+            var set = profile.footstepSet ? profile.footstepSet : CreateFootstepSetAsset();
+            if (!set) return 0;
+            Undo.RegisterCompleteObjectUndo(profile, undo);
+            Undo.RegisterCompleteObjectUndo(set, undo);
+            AssignFootstepSet(profile, set);
+            profile.states ??= new List<CombatLocomotionStateBinding>();
+            var layers = controller.layers;
+            for (int layer = 0; layer < layers.Length; layer++)
+                ImportStateMachine(layers[layer].stateMachine, layers[layer].name, layer, ref imported, ref skipped);
+            EditorUtility.SetDirty(profile);
+            RefreshAll();
             diagnostics?.SetGroup("locomotion.import", new[] { CombatDiagnosticEntry.Info("imported", "Controller 导入", "新增 " + imported + " 个状态；跳过 " + skipped + " 个非单片段状态。已有绑定和脚步标记已保留。", profile) });
             return imported;
         }
 
         void ImportStateMachine(AnimatorStateMachine machine, string path, int layer, ref int imported, ref int skipped)
         {
+            if (!machine) return;
+            var set = profile.footstepSet;
             foreach (var child in machine.states)
             {
                 var state = child.state; string fullPath = path + "." + state.name;
                 if (profile.states.Any(binding => binding != null && binding.layer == layer && binding.stateFullPath == fullPath)) continue;
                 if (!(state.motion is AnimationClip clip)) { skipped++; continue; }
-                var material = profile.states.Where(binding => binding != null && binding.footstepProfile).Select(binding => binding.footstepProfile).FirstOrDefault(value => value.clip == clip);
+                var material = FindFootstep(set, clip);
                 if (!material)
-                {
-                    material = CreateInstance<CombatFootstepProfile>(); material.name = state.name + "脚步"; material.displayName = state.name + "脚步";
-                    material.clip = clip; material.looping = clip.isLooping;
-                    string assetPath = AssetDatabase.GetAssetPath(profile); if (!string.IsNullOrEmpty(assetPath)) AssetDatabase.AddObjectToAsset(material, profile);
-                    Undo.RegisterCreatedObjectUndo(material, "导入脚步素材"); EditorUtility.SetDirty(material);
-                }
+                    material = CreateFootstepMaterial(set, state.name + "脚步", clip, "导入脚步素材");
+                IncludeFootstep(set, material);
                 profile.states.Add(new CombatLocomotionStateBinding
                 {
                     displayName = state.name, aliases = state.name, stateFullPath = fullPath, layer = layer,
@@ -427,53 +395,46 @@ namespace CombatEditor.Authoring
             Mutate(profile, "建立移动流程规则", () =>
             {
                 profile.control ??= new CombatLocomotionControlSettings(); profile.control.enabled = true;
-                bool legacySpeed = profile.control.speedSource == CombatLocomotionSpeedSource.LegacyGait;
-                idle.role = CombatLocomotionStateRole.Idle; idle.gait = CombatLocomotionGait.Any;
-                walk.role = CombatLocomotionStateRole.Loop; walk.gait = CombatLocomotionGait.Walk;
-                if (run != null) { run.role = CombatLocomotionStateRole.Loop; run.gait = CombatLocomotionGait.Run; }
-                stop.role = CombatLocomotionStateRole.Stop; stop.gait = CombatLocomotionGait.Any;
-                if (start != null) { start.role = CombatLocomotionStateRole.Start; start.gait = CombatLocomotionGait.Walk; }
-                if (turn != null) { turn.role = CombatLocomotionStateRole.Turn; turn.gait = CombatLocomotionGait.Run; }
-                if (!legacySpeed)
-                    foreach (var binding in selected)
-                    {
-                        if (!binding.overrideMovementSpeed)
-                        { binding.overrideMovementSpeed = true; binding.movementSpeed = binding == run || binding == turn ? profile.control.runSpeed : profile.control.targetSpeed; }
-                        binding.gait = CombatLocomotionGait.Any;
-                    }
+                idle.role = CombatLocomotionStateRole.Idle;
+                walk.role = CombatLocomotionStateRole.Loop;
+                stop.role = CombatLocomotionStateRole.Stop;
+                if (start != null) start.role = CombatLocomotionStateRole.Start;
+                if (run != null) run.role = CombatLocomotionStateRole.Loop;
+                if (turn != null) turn.role = CombatLocomotionStateRole.Turn;
+                foreach (var binding in selected)
+                    if (!binding.overrideMovementSpeed)
+                    { binding.overrideMovementSpeed = true; binding.movementSpeed = binding == run || binding == turn ? 5 : profile.control.targetSpeed; }
                 profile.transitions ??= new List<CombatLocomotionTransitionRule>();
-                Action<CombatLocomotionStateBinding, CombatLocomotionStateBinding, CombatLocomotionTrigger, CombatLocomotionGait, CombatLocomotionInputRequirement, bool, string> add = (from, to, trigger, gait, input, nextFoot, completed) =>
+                Action<CombatLocomotionStateBinding, CombatLocomotionStateBinding, CombatLocomotionTrigger, CombatLocomotionInputRequirement, bool, string> add = (from, to, trigger, input, nextFoot, completed) =>
                 {
                     if (from == null || to == null || from == to) return;
-                    if (profile.transitions.Any(rule => rule != null && rule.sourceId == from.id && rule.targetId == to.id && rule.trigger == trigger &&
-                        (rule.requiredGait == CombatLocomotionGait.Any || rule.requiredGait == gait) && (rule.inputRequirement == CombatLocomotionInputRequirement.Any || rule.inputRequirement == input) &&
+                    if (profile.transitions.Any(rule => rule != null && !rule.requestAction && rule.sourceId == from.id && rule.targetId == to.id && rule.trigger == trigger &&
+                        (rule.inputRequirement == CombatLocomotionInputRequirement.Any || rule.inputRequirement == input) &&
                         (string.IsNullOrEmpty(completed) || rule.completedActionIds?.Contains(completed) == true))) return;
-                    var rule = new CombatLocomotionTransitionRule { sourceId = from.id, targetId = to.id, displayName = from.displayName + " → " + to.displayName, trigger = trigger, requiredGait = legacySpeed ? gait : CombatLocomotionGait.Any, inputRequirement = input,
+                    var rule = new CombatLocomotionTransitionRule { sourceId = from.id, targetId = to.id, displayName = from.displayName + " → " + to.displayName, trigger = trigger, inputRequirement = input,
                         departureMode = nextFoot ? CombatLocomotionDepartureMode.NextFootstep : CombatLocomotionDepartureMode.Immediate, departureEvent = CombatFootstepEvent.RightDown,
                         unavailableMode = nextFoot ? CombatLocomotionUnavailableMode.Wait : CombatLocomotionUnavailableMode.Reject,
                         maxWaitSeconds = nextFoot ? Mathf.Max(.5f, (from.footstepProfile?.Duration ?? 0) / Mathf.Max(.01f, from.baselineSpeed)) + .1f : .35f,
                         settings = new CombatLocomotionTransitionSettings { mode = CombatLocomotionTransitionMode.FixedStart, targetStartTime = 0, blendSeconds = .12f, synchronizeRate = false } };
                     if (trigger == CombatLocomotionTrigger.StateEnding) { rule.useSourceWindow = true; rule.windowStart = rule.windowEnd = 1; rule.unavailableMode = CombatLocomotionUnavailableMode.Wait; rule.priority = -1; }
-                    if (!string.IsNullOrEmpty(completed)) { rule.completedActionIds.Add(completed); if (legacySpeed) rule.modeAfter = CombatLocomotionModeChange.Run; rule.priority = 10; }
+                    if (!string.IsNullOrEmpty(completed)) { rule.completedActionIds.Add(completed); rule.priority = 10; }
                     if (trigger == CombatLocomotionTrigger.QuickTurn) rule.priority = 5;
                     profile.transitions.Add(rule); added++;
                 };
-                add(idle, start ?? walk, CombatLocomotionTrigger.MovementInput, CombatLocomotionGait.Walk, CombatLocomotionInputRequirement.Moving, false, null);
-                if (legacySpeed) add(idle, run, CombatLocomotionTrigger.MovementInput, CombatLocomotionGait.Run, CombatLocomotionInputRequirement.Moving, false, null);
+                add(idle, start ?? walk, CombatLocomotionTrigger.MovementInput, CombatLocomotionInputRequirement.Moving, false, null);
                 // If input is released after the last contact in a non-looping start clip,
                 // finish it, then let the loop's stop rule wait for its next real contact.
-                add(start, walk, CombatLocomotionTrigger.StateEnding, CombatLocomotionGait.Walk, CombatLocomotionInputRequirement.Any, false, null);
-                add(run, turn, CombatLocomotionTrigger.QuickTurn, CombatLocomotionGait.Run, CombatLocomotionInputRequirement.Moving, false, null);
-                add(turn, run, CombatLocomotionTrigger.StateEnding, CombatLocomotionGait.Run, CombatLocomotionInputRequirement.Moving, false, null);
-                add(walk, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(run, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(start, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(turn, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Stationary, false, null);
-                add(stop, idle, CombatLocomotionTrigger.StateEnding, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Stationary, false, null);
-                add(stop, start ?? walk, CombatLocomotionTrigger.MovementInput, CombatLocomotionGait.Walk, CombatLocomotionInputRequirement.Moving, false, null);
-                if (legacySpeed) add(stop, run, CombatLocomotionTrigger.MovementInput, CombatLocomotionGait.Run, CombatLocomotionInputRequirement.Moving, false, null);
+                add(start, walk, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Any, false, null);
+                add(run, turn, CombatLocomotionTrigger.QuickTurn, CombatLocomotionInputRequirement.Moving, false, null);
+                add(turn, run, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Moving, false, null);
+                add(walk, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
+                add(run, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
+                add(start, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
+                add(turn, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, false, null);
+                add(stop, idle, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Stationary, false, null);
+                add(stop, start ?? walk, CombatLocomotionTrigger.MovementInput, CombatLocomotionInputRequirement.Moving, false, null);
                 if (!string.IsNullOrEmpty(sprintActionId))
-                    foreach (var from in new[] { idle, start, walk, stop, turn }) add(from, run, CombatLocomotionTrigger.ActionCompleted, CombatLocomotionGait.Any, CombatLocomotionInputRequirement.Moving, false, sprintActionId);
+                    foreach (var from in new[] { idle, start, walk, stop, turn }) add(from, run, CombatLocomotionTrigger.ActionCompleted, CombatLocomotionInputRequirement.Moving, false, sprintActionId);
             });
             diagnostics?.SetGroup("locomotion.setup", new[] { CombatDiagnosticEntry.Info("created", "移动流程", "新增 " + added + " 条规则。请在起步、走路循环" + (run != null ? "和跑步循环" : "") + "素材中制作真实的右脚落地标记，保存并验证后在 Play 模拟中按 WASD 检查。已有规则未覆盖。", profile) }); return added;
         }

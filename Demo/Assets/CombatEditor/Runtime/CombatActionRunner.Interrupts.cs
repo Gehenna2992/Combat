@@ -59,9 +59,9 @@ namespace CombatEditor
         static bool InterruptActive(CombatActionInstance instance, CombatInterruptWindow window)
             => instance != null && window != null && instance.Time >= window.start && instance.Time <= window.end;
 
-        bool InterruptAllows(CombatActionInstance instance, CombatInterruptWindow window, string actionId, bool traversedPreInput = false)
-            => (InterruptActive(instance, window) || traversedPreInput && ticking && window.preInput?.enabled == true &&
-                ReferenceEquals(preInputFrame, instance) && TraversedWindow(window.start, window.end)) &&
+        bool InterruptAllows(CombatActionInstance instance, CombatInterruptWindow window, string actionId, bool traversedInputWindow = false)
+            => (InterruptActive(instance, window) || traversedInputWindow && ticking &&
+                PreInputExecutionOpen(instance, window.start, window.end)) &&
                 instance.Definition.interruptWindows.Contains(window) && window.actionIds.Contains(actionId);
 
         CombatInterruptWindow FindInterruptWindow(CombatActionInstance instance, string actionId)
@@ -88,21 +88,20 @@ namespace CombatEditor
             CombatInputHistory.Record comboRecord, long comboCandidateVersion)
         {
             actionCandidates.Clear();
-            foreach (var edge in instance.Definition.transitions) AddActionCandidate(edge);
+            if (instance.ModuleId == ActiveModuleId)
+                foreach (var edge in instance.Definition.transitions) AddActionCandidate(edge);
             if (comboEdge != null) AddActionCandidate(comboEdge);
             var entries = GetActiveEntries();
             foreach (var window in instance.Definition.interruptWindows)
             {
-                if (!InterruptActive(instance, window) && window.preInput?.enabled != true) continue;
-                foreach (var binding in entries.Explicit)
+                foreach (var binding in entries)
                     if (window.actionIds.Contains(binding.targetId)) AddActionCandidate(binding, window);
-                if (entries.Implicit != null && window.actionIds.Contains(entries.Implicit.targetId))
-                    AddActionCandidate(entries.Implicit, window);
                 if (InterruptActive(instance, window) && window.allowMovement && Inputs.Direction != CombatInputDirection.Neutral)
                     AddActionCandidate(null, window);
             }
             foreach (var candidate in actionCandidates)
-                if (!candidate.Movement) CapturePreInput(instance, candidate.entry, candidate.interrupt);
+                if (!candidate.Movement && candidate.entry != comboEdge)
+                    CapturePreInput(instance, candidate.entry, candidate.interrupt);
             RecordBlockedEntrances(instance, entries);
             // One arbitration list: action inputs beat sustained movement on ties, and existing derivatives
             // retain their tie order. Entrance priority resolves simultaneous inputs inside one cancel window.
@@ -118,21 +117,17 @@ namespace CombatEditor
                 }
                 var edge = candidate.entry;
                 if (edge == comboEdge && mutationVersion != comboCandidateVersion) return true;
-                bool buffered = PreInput(edge, candidate.interrupt)?.enabled == true && !AutomaticInput(edge) && edge != comboEdge;
-                if (candidate.interrupt == null && !buffered)
-                {
-                    bool automatic = edge.sequence.Count == 1 && edge.sequence[0].gesture == InputGesture.Automatic;
-                    bool inWindow = instance.Time >= edge.start && instance.Time <= edge.end;
-                    if (automatic) inWindow |= TraversedWindow(edge.start, edge.end);
-                    if (!inWindow) { RecordClosedWindow(edge, instance); continue; }
-                }
                 CombatInputHistory.Record record;
                 WaitingInput pending = null;
                 if (edge == comboEdge) record = comboRecord;
-                else if (buffered)
-                { if (!MatchPreInput(instance, edge, candidate.interrupt, out record, out pending)) continue; }
-                else if (candidate.interrupt != null && !InterruptActive(instance, candidate.interrupt)) continue;
-                else if (!MatchInput(edge, instance.StartedAt, instance, out record, candidate.interrupt?.id)) continue;
+                else if (AutomaticInput(edge))
+                {
+                    if (candidate.interrupt != null && !InterruptActive(instance, candidate.interrupt)) continue;
+                    if (candidate.interrupt == null && !PreInputExecutionOpen(instance, edge.start, edge.end))
+                    { RecordClosedWindow(edge, instance); continue; }
+                    if (!MatchInput(edge, instance.StartedAt, instance, out record, candidate.interrupt?.id)) continue;
+                }
+                else if (!MatchPreInput(instance, edge, candidate.interrupt, out record, out pending)) continue;
                 AddTrace(CombatTraceKind.Candidate, edge.targetId, candidate.interrupt?.id ?? edge.id, 0, instance.Serial,
                     (candidate.interrupt == null ? "候选派生：" : "候选打断：") + edge.displayName + DiagnosticInputLabel(record),
                     diagnosticAttempt: DiagnosticAttemptKey(edge, record, instance, candidate.interrupt), inputSequence: record?.sequence ?? 0);
@@ -147,14 +142,14 @@ namespace CombatEditor
                     policy = candidate.interrupt == null ? CombatActionRequestPolicy.Replace : CombatActionRequestPolicy.RespectInterruptWindows,
                     priority = candidate.Priority, blendSeconds = candidate.interrupt?.blendSeconds ?? edge.blendSeconds,
                     blendCurve = edge.blendCurve, targetStart = edge.targetStart
-                }, edge, candidate.interrupt, diagnosticInput: record, traversedPreInput: buffered);
+                }, edge, candidate.interrupt, diagnosticInput: record, traversedInputWindow: pending != null);
                 if (pending != null)
                 {
                     pending.submitting = false;
                     if (result.Accepted) PreInputDiagnostic(pending, "执行：" + DiagnosticActionName(edge.targetId));
                     else if (Current != instance) PreInputDiagnostic(pending, "取消：" + result.Reason);
                 }
-                if (result.Accepted) { if (buffered) Inputs.ConsumeBuffered(record); else Inputs.Consume(record); return true; }
+                if (result.Accepted) { if (pending != null) Inputs.ConsumeBuffered(record); else Inputs.Consume(record); return true; }
                 if (Current != instance) return true;
             }
             return false;

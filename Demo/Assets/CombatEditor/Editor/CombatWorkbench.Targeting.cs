@@ -11,7 +11,6 @@ namespace CombatEditor.Authoring
     {
         bool targetSelectionViewing;
         [SerializeField] CombatHitEditMode hitPlacementMode;
-        [SerializeField] Vector3 trialTargetOffset, trialTargetVelocity;
 
         internal void ShowTargetSelectionSettings()
         {
@@ -140,7 +139,13 @@ namespace CombatEditor.Authoring
             if (preview == null) return;
             var item = !cameraProfileViewing && !reactionProfileViewing && !targetSelectionViewing && !enemyOverviewViewing && string.IsNullOrEmpty(enemyNodeId) &&
                 timeline?.SelectionKind == CombatTimelineItem.Window && timeline.SelectedWindow?.kind == CombatWindowKind.Hit ? timeline.SelectedWindow : null;
-            preview.SetHitSelection(item == null ? null : Selected, item);
+            var branch = timeline?.SelectedBuffBranch as CombatHitBuffBranch;
+            preview.SetHitSelection(item == null ? null : Selected, item != null && branch != null ? item.ApplyBranch(branch) : item);
+            if (branch != null)
+            {
+                preview.SetHitEdit(null, null, null);
+                return;
+            }
             var owner = set; string actionId = Selected?.id, windowId = item?.id;
             preview.SetHitEdit(item == null ? null : Selected, item, value =>
             {
@@ -156,23 +161,5 @@ namespace CombatEditor.Authoring
             }, item == null || hitInspectorPage != 0 ? CombatHitEditMode.None : hitPlacementMode);
         }
 
-        void BuildTargetMotionControls(VisualElement parent)
-        {
-            var offset = new Vector3Field("目标位置偏移（米）") { name = "试打目标偏移", value = trialTargetOffset };
-            var velocity = new Vector3Field("目标移动速度（米／秒）") { name = "试打目标速度", value = trialTargetVelocity };
-            offset.Query<FloatField>().ForEach(field => field.isDelayed = true);
-            velocity.Query<FloatField>().ForEach(field => field.isDelayed = true);
-            offset.style.width = 320; velocity.style.width = 320;
-            offset.tooltip = "相对预览默认目标位置的偏移，用于检查侧面或高低差攻击。";
-            velocity.tooltip = "世界坐标方向的移动速度；试打时持续生效，用于验证追踪与扫掠。";
-            offset.RegisterValueChangedCallback(evt => { trialTargetOffset = evt.newValue; preview?.SetSimulationTargetOffset(trialTargetOffset); Repaint(); });
-            velocity.RegisterValueChangedCallback(evt => { trialTargetVelocity = evt.newValue; preview?.SetSimulationTargetVelocity(trialTargetVelocity); Repaint(); });
-            parent.Add(offset); parent.Add(velocity);
-            parent.Add(new Button(() =>
-            {
-                trialTargetOffset = trialTargetVelocity = Vector3.zero; offset.SetValueWithoutNotify(Vector3.zero); velocity.SetValueWithoutNotify(Vector3.zero);
-                preview?.SetSimulationTargetOffset(Vector3.zero); preview?.SetSimulationTargetVelocity(Vector3.zero); Repaint();
-            }) { text = "重置目标位置与移动", name = "重置试打目标运动" });
-        }
     }
 }

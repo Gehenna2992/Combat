@@ -93,7 +93,7 @@ namespace CombatEditor
                 { reason = reason.Replace("特效", "命中"); return false; }
             }
             if (!TryPose(window, anchor.position, anchor.rotation, out var unscaled, out reason)) return false;
-            // Keep the existing center transformation and meter-based radius for old assets.
+            // The center is local to the anchor. Shape dimensions use world units.
             var result = unscaled.WithCenter(anchor.TransformPoint(window.center));
             if (!IsValidPose(result, out reason)) return false;
             pose = result; return true;

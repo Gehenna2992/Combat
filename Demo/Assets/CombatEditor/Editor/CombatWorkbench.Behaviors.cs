@@ -51,21 +51,20 @@ namespace CombatEditor.Authoring
             if(!recordOnly)
             {
                 bool hasOverride=action.FindPropertyRelative("comboMemoryPolicy").enumValueIndex!=(int)CombatComboMemoryPolicy.Inherit||
-                    action.FindPropertyRelative("comboResumePolicy").enumValueIndex!=(int)CombatComboResumePolicy.Inherit||action.FindPropertyRelative("allowComboResume").boolValue;
+                    action.FindPropertyRelative("comboResumePolicy").enumValueIndex!=(int)CombatComboResumePolicy.Inherit;
                 if(!resumeOnly)comboOverridesExpanded=EditorGUILayout.Foldout(comboOverridesExpanded,new GUIContent("本动作的连招例外"+(hasOverride?"（已覆盖）":"（继承）"),"普通中间动作使用已记忆连招组的默认规则；在此设置清空记忆、禁止恢复或特殊恢复窗口。"),true);
                 if(resumeOnly||comboOverridesExpanded)
                 {
                     using(new CombatInspectorIndentScope(!resumeOnly))
                     {
                     DrawFields(action,"comboMemoryPolicy");DrawComboResumePolicy(action);
-                    bool custom=action.FindPropertyRelative("comboResumePolicy").enumValueIndex==(int)CombatComboResumePolicy.Window||
-                        (action.FindPropertyRelative("comboResumePolicy").enumValueIndex==(int)CombatComboResumePolicy.Inherit&&action.FindPropertyRelative("allowComboResume").boolValue);
+                    bool custom=action.FindPropertyRelative("comboResumePolicy").enumValueIndex==(int)CombatComboResumePolicy.Window;
                     if(custom&&timeline.SelectionKind!=CombatTimelineItem.ComboResumeWindow)
                         if(GUILayout.Button("编辑时间轴恢复窗口")){serialized.ApplyModifiedProperties();timeline.SelectComboResumeWindow();serialized.Update();return;}
                     if(hasOverride&&GUILayout.Button("恢复继承连招组规则"))
                     {
                         action.FindPropertyRelative("comboMemoryPolicy").enumValueIndex=(int)CombatComboMemoryPolicy.Inherit;
-                        action.FindPropertyRelative("comboResumePolicy").enumValueIndex=(int)CombatComboResumePolicy.Inherit;action.FindPropertyRelative("allowComboResume").boolValue=false;
+                        action.FindPropertyRelative("comboResumePolicy").enumValueIndex=(int)CombatComboResumePolicy.Inherit;
                     }
                     }
                 }
@@ -110,12 +109,7 @@ namespace CombatEditor.Authoring
             {
             using(new CombatInspectorIndentScope())
             {
-            DrawFields(selectedGroup,"memorySeconds","resetOnModuleChange","useSharedSettings");
-            if(selectedGroup.FindPropertyRelative("useSharedSettings").boolValue)
-            {
-                DrawFields(selectedGroup,"defaultMemoryPolicy","defaultAllowResume");
-            }
-            else EditorGUILayout.LabelField(new GUIContent("当前沿用中间动作的独立记忆设置。","启用统一规则后，设为继承的动作使用组默认设置；已有动作例外仍会保留。"),EditorStyles.wordWrappedMiniLabel);
+            DrawFields(selectedGroup,"memorySeconds","resetOnModuleChange","defaultMemoryPolicy","defaultAllowResume");
             EditorGUILayout.LabelField("攻击恢复输入",EditorStyles.miniBoldLabel);
             using(new CombatInspectorIndentScope())ChineseInspector.DrawInputToken(selectedGroup.FindPropertyRelative("resumeInput"),set,false);
             comboResumeAdvanced=EditorGUILayout.Foldout(comboResumeAdvanced,"恢复输入缓存与混合",true);
@@ -144,12 +138,11 @@ namespace CombatEditor.Authoring
         }
         void DrawComboResumePolicy(SerializedProperty action)
         {
-            var policy=action.FindPropertyRelative("comboResumePolicy");var legacy=action.FindPropertyRelative("allowComboResume");
-            int effective=policy.enumValueIndex==0&&legacy.boolValue?(int)CombatComboResumePolicy.Window:policy.enumValueIndex;
-            EditorGUI.BeginChangeCheck();int choice=EditorGUILayout.Popup("攻击恢复方式",effective,new[]{"跟随已记忆连招组","禁止攻击恢复","自定义恢复窗口"});
+            var policy=action.FindPropertyRelative("comboResumePolicy");
+            EditorGUI.BeginChangeCheck();int choice=EditorGUILayout.Popup("攻击恢复方式",policy.enumValueIndex,new[]{"跟随已记忆连招组","禁止攻击恢复","自定义恢复窗口"});
             if(EditorGUI.EndChangeCheck())
             {
-                policy.enumValueIndex=choice;legacy.boolValue=choice==(int)CombatComboResumePolicy.Window;
+                policy.enumValueIndex=choice;
                 if(choice==(int)CombatComboResumePolicy.Window)
                 {
                     float duration=action.FindPropertyRelative("duration").floatValue;

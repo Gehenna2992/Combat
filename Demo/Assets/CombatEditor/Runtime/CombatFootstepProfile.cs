@@ -17,7 +17,6 @@ namespace CombatEditor
         public CombatFootstepMarker Copy() => (CombatFootstepMarker)MemberwiseClone();
     }
 
-    [CreateAssetMenu(menuName = "战斗编辑器/脚步同步配置", fileName = "新脚步配置")]
     public sealed class CombatFootstepProfile : ScriptableObject
     {
         public string displayName = "新脚步配置";

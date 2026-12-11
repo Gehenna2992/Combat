@@ -5,7 +5,7 @@ namespace CombatEditor.Authoring
 {
     public static class CombatPreInputGUI
     {
-        public static void Draw(SerializedProperty owner, bool legacyBuffer, bool normalizedRange = false)
+        public static void Draw(SerializedProperty owner, bool normalizedRange = false)
         {
             var value = owner?.FindPropertyRelative("preInput");
             if (value == null) return;
@@ -19,7 +19,7 @@ namespace CombatEditor.Authoring
             if (!value.isExpanded) return;
             using (new CombatInspectorIndentScope())
             {
-                enabled.boolValue = EditorGUILayout.Toggle(new GUIContent("启用预输入", "开启后由动作时间轴决定输入接收和执行时段。"), enabled.boolValue);
+                enabled.boolValue = EditorGUILayout.Toggle(new GUIContent("允许提前接收", "关闭时只接收执行段内的输入。"), enabled.boolValue);
                 if (enabled.boolValue)
                 {
                     seconds.floatValue = Mathf.Max(0, EditorGUILayout.DelayedFloatField(
@@ -31,9 +31,6 @@ namespace CombatEditor.Authoring
                         " · 执行 " + start.floatValue.ToString("0.###") + "～" + end.floatValue.ToString("0.###") + " 秒";
                     EditorGUILayout.LabelField(new GUIContent(range, "执行段内的新输入可立即执行；条件暂未满足会在执行段内等待，窗口结束或动作退出后取消。"), EditorStyles.wordWrappedMiniLabel);
                 }
-                else if (legacyBuffer)
-                    EditorGUILayout.PropertyField(owner.FindPropertyRelative("bufferSeconds"),
-                        new GUIContent("原输入缓存（游戏秒）", "关闭预输入时，用游戏时间计算输入有效期。"));
             }
         }
     }

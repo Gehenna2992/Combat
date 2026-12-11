@@ -133,7 +133,7 @@ namespace CombatEditor.Authoring
             if (profile?.transitions != null)
                 foreach (var rule in profile.transitions)
                 {
-                    if (rule == null) continue;
+                    if (rule == null || rule.requestAction) continue;
                     var source = set.Find(rule.sourceId);
                     if (source != null) source.transitions.Add(new ActionTransition { id = rule.id, targetId = rule.targetId, displayName = RuleLabel(rule) });
                 }
@@ -490,27 +490,8 @@ namespace CombatEditor.Authoring
             menu.ShowAsContext();
         }
 
-        static string IntentName(string intent)
-        {
-            switch ((intent ?? "").Trim().ToLowerInvariant())
-            {
-                case "walk": return "走路";
-                case "run": return "跑步";
-                case "sprint": return "冲刺";
-                case "turn": case "turnaround": return "转身";
-                case "crouch": return "下蹲";
-                case "stand": case "standup": return "站起";
-                case "stop": case "idle": return "停止移动";
-                case "jump": return "跳跃";
-                case "dodge": return "闪避";
-                case "land": return "落地";
-                case "": return "任意意图";
-                default: return intent;
-            }
-        }
-
         static string RuleLabel(CombatLocomotionTransitionRule rule) => (rule.enabled ? "" : "停用 · ") +
-            (string.IsNullOrEmpty(rule.displayName) ? IntentName(rule.intentId) : rule.displayName);
+            (string.IsNullOrEmpty(rule.displayName) ? CombatFootstepWindow.TriggerName(rule.trigger) : rule.displayName);
 
         void RememberPositions()
         {
@@ -648,7 +629,7 @@ namespace CombatEditor.Authoring
             string.Join("\n", link.transitions.Select(edge =>
             {
                 var rule = profile.FindTransition(edge.id);
-                return rule == null ? "未找到转换规则" : RuleLabel(rule) + " · 意图：" + IntentName(rule.intentId) + " · 优先级：" + rule.priority;
+                return rule == null ? "未找到转换规则" : RuleLabel(rule) + " · 触发：" + CombatFootstepWindow.TriggerDescription(rule) + " · 优先级：" + rule.priority;
             }));
 
         CombatGraphLayout.Connection HitConnection(Vector2 position)

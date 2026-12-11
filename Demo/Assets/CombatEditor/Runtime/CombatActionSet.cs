@@ -4,9 +4,41 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    public enum CombatWindowKind { Hit, Invulnerable, Block, Parry, PerfectDodge }
+    public enum CombatWindowKind { Hit = 0, Block = 2, Parry = 3, PerfectDodge = 4 }
     public enum InputGesture { Tap, Hold, Release, Automatic, Press }
     public enum HitOutcome { Hit, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
+
+    [Serializable]
+    public abstract class CombatBuffBranch
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "Buff 分支";
+        public bool enabled = true;
+        public int priority;
+        public CombatCondition condition = new CombatCondition { kind = CombatConditionKind.Effect };
+
+        protected T CopyBranch<T>() where T : CombatBuffBranch
+        {
+            var copy = (T)MemberwiseClone();
+            copy.condition = condition?.Copy();
+            return copy;
+        }
+    }
+
+    [Serializable]
+    public sealed class CombatHitBuffBranch : CombatBuffBranch
+    {
+        public bool overrideRadius;
+        public float radius = .6f;
+        public float height = 1.2f;
+        public Vector3 size = Vector3.one;
+        public bool overrideDamage;
+        public float damage = 10;
+        public bool overrideFeedback;
+        public HitFeedbackProfile feedback;
+
+        public CombatHitBuffBranch Copy() => CopyBranch<CombatHitBuffBranch>();
+    }
 
     [Serializable]
     public sealed class CombatWindow
@@ -29,10 +61,34 @@ namespace CombatEditor
         public List<CombatHitEffectRule> effectRules = new List<CombatHitEffectRule>();
         public HitFeedbackProfile feedback;
         [NonSerialized] internal HitFeedbackSnapshot compiledFeedback;
+        public List<CombatHitBuffBranch> buffBranches = new List<CombatHitBuffBranch>();
+
+        public CombatWindow ApplyBranch(CombatHitBuffBranch branch)
+        {
+            var result = (CombatWindow)MemberwiseClone();
+            if (branch.overrideRadius)
+            {
+                if (detection?.shape != CombatHitShape.Box) result.radius = branch.radius;
+                if (detection?.shape == CombatHitShape.Capsule || detection?.shape == CombatHitShape.Box)
+                {
+                    result.detection = detection.Copy();
+                    if (detection.shape == CombatHitShape.Capsule) result.detection.height = branch.height;
+                    else result.detection.size = branch.size;
+                }
+            }
+            if (branch.overrideDamage) result.damage = branch.damage;
+            if (branch.overrideFeedback)
+            {
+                result.feedback = branch.feedback;
+                result.compiledFeedback = branch.feedback ? new HitFeedbackSnapshot(branch.feedback) : null;
+            }
+            return result;
+        }
         public CombatWindow Copy()
         {
             var result = (CombatWindow)MemberwiseClone();
             result.compiledFeedback = feedback ? new HitFeedbackSnapshot(feedback) : null;
+            result.buffBranches = buffBranches?.ConvertAll(item => item?.Copy()) ?? new List<CombatHitBuffBranch>();
             result.detection = detection?.Copy();
             result.attack = attack?.Copy();
             result.defense = defense?.Copy();
@@ -198,7 +254,6 @@ namespace CombatEditor
         public float clipStart;
         public float duration = .8f;
         public float playbackSpeed = 1;
-        public float cost;
         public CombatActionSkill skill = new CombatActionSkill();
         public string comboGroupId;
         public int comboStage = 1;
@@ -206,13 +261,11 @@ namespace CombatEditor
         public float comboRecordTime;
         public CombatComboMemoryPolicy comboMemoryPolicy = CombatComboMemoryPolicy.Inherit;
         public CombatComboResumePolicy comboResumePolicy;
-        public bool allowComboResume;
         public float comboResumeStart;
         public float comboResumeEnd = .8f;
         public bool inheritSharedTransitions = true;
         public List<string> disabledSharedTransitionIds = new List<string>();
         public CombatSustainDefinition sustain = new CombatSustainDefinition();
-        public List<CombatCondition> requirements = new List<CombatCondition>();
         public Vector3 displacement;
         public float turnDegrees;
         public AnimationCurve movementCurve = AnimationCurve.Linear(0, 0, 1, 1);
@@ -245,20 +298,17 @@ namespace CombatEditor
             result.effectCues = effectCues == null ? new List<CombatEffectCue>() : effectCues.ConvertAll(item => item?.Copy());
             result.cameraShots = cameraShots == null ? new List<CombatCameraShot>() : cameraShots.ConvertAll(item => item?.Copy());
             result.transitions = transitions?.ConvertAll(item => item?.Copy());
-            result.requirements = requirements?.ConvertAll(item => item?.Copy());
             return result;
         }
     }
 
-    [CreateAssetMenu(menuName = "战斗编辑器/动作集", fileName = "新动作集")]
+    [CreateAssetMenu(menuName = "战斗编辑器/战斗配置/动作集", fileName = "新动作集")]
     public sealed class CombatActionSet : ScriptableObject
     {
         public int schemaVersion = 1;
         public string displayName = "新动作集";
         public string aliases = "combat moveset";
         public int authoringFps = 60;
-        public string entryActionId;
-        public string reactionActionId;
         public CombatReactionProfile reactionProfile;
         public CombatInputProfile inputProfile;
         public CombatCameraProfile cameraProfile;

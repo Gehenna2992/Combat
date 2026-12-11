@@ -132,6 +132,9 @@ namespace CombatEditor.Authoring
         }
         int GroupForRow(int row)
         {
+            int branchIndex = row - BaseRowCount;
+            if (branchIndex >= 0 && branchIndex < buffBranchEntries.Count)
+                return buffBranchEntries[branchIndex].Kind == CombatTimelineItem.Window ? 1 : 2;
             if (row == ActivationRow || row == SyncRow || row == TrackingRow) return 0;
             if (row >= FirstWindowRow && row < AudioRow) return 1;
             if (row >= AudioRow && row < FirstBuffRow + BuffRowCount) return 2;
@@ -144,13 +147,27 @@ namespace CombatEditor.Authoring
             int selection = SelectionRow(), selectedGroup = selection > 0 ? GroupForRow(selection) : -1;
             var selectedGroups = new HashSet<int>(SelectedItems().Select(item => GroupForRow(item.Row)));
             if (selectedGroup >= 0) selectedGroups.Add(selectedGroup);
-            for (int row = 0; row < RowCount; row++)
-                if (row == 0 || shownGroups[GroupForRow(row)] && (!onlySelectedGroup || selectedGroups.Count == 0 || selectedGroups.Contains(GroupForRow(row)))) visibleRows.Add(row);
+            int parentRow = buffBranchEntries.Count > 0 ? BuffBranchParentRow : -1;
+            int baseRowCount = BaseRowCount;
+            for (int row = 0; row < baseRowCount; row++)
+            {
+                int group = GroupForRow(row);
+                if (row != 0 && (!shownGroups[group] || onlySelectedGroup && selectedGroups.Count > 0 && !selectedGroups.Contains(group))) continue;
+                visibleRows.Add(row);
+                // Branch rows have separate IDs and share their parent's position in the track order.
+                if (row == parentRow)
+                    for (int i = 0; i < buffBranchEntries.Count; i++) visibleRows.Add(baseRowCount + i);
+            }
             if (zoomLabel != null) zoomLabel.text = Mathf.RoundToInt(viewZoom * 100) + "%";
             if (selectionCount != null) selectionCount.text = multiSelection.Count > 1 ? "已选 " + multiSelection.Count + " 项" : "";
         }
         int VisibleRow(int row) => visibleRows.IndexOf(row);
         float RowY(int row) => Top + VisibleRow(row) * Row;
+        int RowAt(float y)
+        {
+            int index = Mathf.FloorToInt((y - Top) / Row);
+            return index >= 0 && index < visibleRows.Count ? visibleRows[index] : -1;
+        }
         void EnsureSelectionTrackVisible()
         {
             int row = SelectionRow(); if (row <= 0) return;

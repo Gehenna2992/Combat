@@ -145,7 +145,8 @@ namespace CombatEditor
 
         void RecordComboStage(CombatActionInstance instance)
         {
-            if (instance.Serial == comboRecordedSerial || string.IsNullOrEmpty(instance.Definition.comboGroupId) ||
+            if (instance.ModuleId != ActiveModuleId || instance.Serial == comboRecordedSerial ||
+                string.IsNullOrEmpty(instance.Definition.comboGroupId) ||
                 !comboGroups.TryGetValue(instance.Definition.comboGroupId, out var group)) return;
             comboRecordedSerial = instance.Serial;
             int stage = instance.Definition.comboStage;

@@ -49,7 +49,7 @@ namespace CombatEditor.Authoring
     {
         static readonly Regex ArrayIndex = new Regex(@"(?:^|\.)(\w+)\.Array\.data\[(\d+)\]", RegexOptions.Compiled);
         static readonly HashSet<string> ActionFields = new HashSet<string>(StringComparer.Ordinal)
-        { "targetId", "entryActionId", "reactionActionId", "exitActionId", "releaseActionId", "exhaustedActionId", "maximumActionId", "actionId" };
+        { "targetId", "entryActionId", "exitActionId", "releaseActionId", "exhaustedActionId", "maximumActionId", "actionId" };
 
         sealed class Inventory
         {
@@ -194,7 +194,7 @@ namespace CombatEditor.Authoring
         }
 
         static bool IsActionReference(SerializedProperty property) => property.propertyType == SerializedPropertyType.String &&
-            (ActionFields.Contains(property.name) || property.propertyPath.Contains("actionIds.Array.data["));
+            (ActionFields.Contains(property.name) || property.name == "requestedActionId" || property.propertyPath.Contains("actionIds.Array.data["));
 
         static bool IsTreeActionReference(SerializedProperty property)
         {
@@ -213,7 +213,9 @@ namespace CombatEditor.Authoring
             if (property.name != "key") return false;
             var kind = property.serializedObject.FindProperty(ParentPath(property.propertyPath) + ".kind");
             if (kind == null || kind.propertyType != SerializedPropertyType.Enum || !kind.enumNames.Contains("Attribute") || !kind.enumNames.Contains("Effect")) return false;
-            return kind.intValue == (int)(category == CombatAbilityCategory.Attribute ? CombatConditionKind.Attribute : CombatConditionKind.Effect);
+            return category == CombatAbilityCategory.Attribute
+                ? kind.intValue == (int)CombatConditionKind.Attribute
+                : kind.intValue == (int)CombatConditionKind.Effect || kind.intValue == (int)CombatConditionKind.EffectStacks;
         }
 
         static void Scan(UnityEngine.Object asset, CombatActionSet assembly, Func<SerializedProperty, bool> predicate, List<CombatReferenceLocation> result)

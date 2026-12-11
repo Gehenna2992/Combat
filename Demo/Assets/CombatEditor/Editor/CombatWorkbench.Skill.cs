@@ -18,19 +18,14 @@ namespace CombatEditor.Authoring
             var bound = set.abilityLibrary?.abilities?.Find(value => value != null && value.actionId == Selected.id);
             if(!skill.FindPropertyRelative("enabled").boolValue)
             {
-                EditorGUILayout.LabelField(new GUIContent(bound!=null?"此动作仍使用旧启动配置，请先升级。":"此动作尚未启用时间轴启动配置。",bound!=null?"升级会迁移旧技能启动配置。迁移失败时原配置保留，原因显示在下方诊断中。":"升级会将原资源消耗迁入时间轴，并保留已有启动条件。"),EditorStyles.wordWrappedMiniLabel);
-                if(GUILayout.Button("升级为时间轴启动配置"))
+                EditorGUILayout.LabelField("启用启动配置后可编辑冷却、消耗和启动条件。",EditorStyles.wordWrappedMiniLabel);
+                if(GUILayout.Button("启用启动配置"))
                 {
                     action.serializedObject.ApplyModifiedProperties();
-                    if(bound!=null)MigrateLegacySkillBuffs();else timeline.AddActivation();
-                    action.serializedObject.Update();RefreshAll();
+                    timeline.AddActivation();
+                    action.serializedObject.Update();RefreshAll();return;
                 }
-                if(!skill.FindPropertyRelative("enabled").boolValue)
-                {
-                    if(bound==null)EditorGUILayout.PropertyField(action.FindPropertyRelative("cost"),new GUIContent("旧资源消耗"));
-                    CombatAbilityGUI.DrawConditions(action.FindPropertyRelative("requirements"),set.abilityLibrary,false);
-                    return;
-                }
+                return;
             }
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
@@ -48,24 +43,6 @@ namespace CombatEditor.Authoring
                 {
                     EditorGUILayout.PropertyField(skill.FindPropertyRelative("cooldown"), new GUIContent("冷却时间（秒）", "成功启动后开始计时；启动失败不会扣费或进入冷却"));
                     CombatAbilityGUI.DrawCosts(skill.FindPropertyRelative("costs"), set.abilityLibrary);
-                    var legacyCost=action.FindPropertyRelative("cost");
-                    if(legacyCost.floatValue>0)
-                    {
-                        var costs=skill.FindPropertyRelative("costs");
-                        bool hasResource=false;
-                        for(int i=0;i<costs.arraySize;i++)if(costs.GetArrayElementAtIndex(i).FindPropertyRelative("attributeId").stringValue==CombatAttributeKeys.Resource)hasResource=true;
-                        EditorGUILayout.LabelField(new GUIContent("旧资源消耗 "+legacyCost.floatValue.ToString("0.###")+" 未参与结算。",hasResource?"当前使用上方资源消耗，可清除保留的旧值。":"可将旧资源消耗迁入上方列表，再清除旧值。"),EditorStyles.wordWrappedMiniLabel);
-                        if(GUILayout.Button(hasResource?"清除不参与结算的旧消耗":"迁入旧资源消耗"))
-                        {
-                            if(!hasResource)
-                            {
-                                int index=costs.arraySize++;var item=costs.GetArrayElementAtIndex(index);
-                                item.FindPropertyRelative("attributeId").stringValue=CombatAttributeKeys.Resource;
-                                item.FindPropertyRelative("amount").floatValue=legacyCost.floatValue;
-                            }
-                            legacyCost.floatValue=0;
-                        }
-                    }
                 }
             }
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
@@ -74,17 +51,17 @@ namespace CombatEditor.Authoring
                 using(new CombatInspectorIndentScope())
                 {
                     CombatAbilityGUI.DrawConditions(skill.FindPropertyRelative("conditions"), set.abilityLibrary, false);
-                    var legacy = action.FindPropertyRelative("requirements");
-                    if(legacy.arraySize > 0)
-                    {
-                        EditorGUILayout.Space(5);
-                        EditorGUILayout.LabelField("已有动作基础条件（同样参与启动检查）", EditorStyles.miniBoldLabel);
-                        CombatAbilityGUI.DrawConditions(legacy, set.abilityLibrary, false);
-                    }
                 }
             }
             EditorGUILayout.Space(6);
-            EditorGUILayout.LabelField(new GUIContent("命中效果在“命中”窗口配置；定时施加在 Buff 轨道配置。", "伤害倍率、命中或未命中后施加 Buff，都在“命中”窗口配置。时间点施加与区间持有在 Buff 轨道配置。"), EditorStyles.wordWrappedMiniLabel);
+            if (GUILayout.Button("删除启动配置"))
+            {
+                action.serializedObject.ApplyModifiedProperties();
+                timeline.RemoveActivation();
+                action.serializedObject.Update();
+                return;
+            }
+            EditorGUILayout.LabelField("命中效果在命中窗口配置。按键触发和定时施加在 Buff 轨道配置。", EditorStyles.wordWrappedMiniLabel);
         }
 
         void DrawHitDamageRules(SerializedProperty window)
@@ -179,20 +156,6 @@ namespace CombatEditor.Authoring
                         CombatAbilityGUI.DrawOpportunities(rule.FindPropertyRelative("opportunities"),set.abilityLibrary,set);
                         if(GUILayout.Button("添加结果 ▾")) ShowHitResultMenu(rule);
                         CombatAbilityGUI.DrawRequiredAbility(rule.FindPropertyRelative("requiredAbilityId"),set.abilityLibrary);
-                        if(rule.FindPropertyRelative("useTriggerRange").boolValue)
-                        {
-                            EditorGUILayout.LabelField("保留的旧触发范围："+rule.FindPropertyRelative("triggerStart").floatValue.ToString("0.###")+"～"+rule.FindPropertyRelative("triggerEnd").floatValue.ToString("0.###")+" 秒；本规则同时遵守该范围与当前命中窗口。",EditorStyles.wordWrappedMiniLabel);
-                            EditorGUILayout.PropertyField(rule.FindPropertyRelative("triggerStart"),new GUIContent("旧范围开始（秒）"));
-                            EditorGUILayout.PropertyField(rule.FindPropertyRelative("triggerEnd"),new GUIContent("旧范围结束（秒）"));
-                            if(GUILayout.Button(new GUIContent("移除旧范围限制","移除后仅跟随当前命中窗口的时间范围。")))
-                            {
-                                rule.FindPropertyRelative("useTriggerRange").boolValue=false;
-                                rule.FindPropertyRelative("triggerStart").floatValue=0;rule.FindPropertyRelative("triggerEnd").floatValue=0;
-                            }
-                        }
-                        string scope=rule.FindPropertyRelative("sharedScopeId").stringValue;
-                        if(!string.IsNullOrEmpty(scope))
-                            EditorGUILayout.LabelField("旧动作级规则已迁移：本动作的其他命中窗口使用同组规则时共享触发次数。",EditorStyles.wordWrappedMiniLabel);
                     }
                 }
             }
@@ -243,9 +206,6 @@ namespace CombatEditor.Authoring
             rule.FindPropertyRelative("trigger").enumValueIndex=(int)trigger;
             rule.FindPropertyRelative("frequency").enumValueIndex=(int)(target==CombatEffectTarget.Self?CombatHitEffectFrequency.OncePerAction:CombatHitEffectFrequency.OncePerTarget);
             rule.FindPropertyRelative("requiredAbilityId").stringValue="";
-            rule.FindPropertyRelative("sharedScopeId").stringValue="";
-            rule.FindPropertyRelative("useTriggerRange").boolValue=false;
-            rule.FindPropertyRelative("triggerStart").floatValue=0;rule.FindPropertyRelative("triggerEnd").floatValue=0;
             var conditions=rule.FindPropertyRelative("conditions");conditions.ClearArray();conditions.isExpanded=requireBuff;
             if(requireBuff)
             {

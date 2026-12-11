@@ -25,11 +25,10 @@ namespace CombatEditor
                 else if (!ids.Add(marker.id)) errors.Add($"第 {i + 1} 个脚步标记的标识重复。");
                 if (!Enum.IsDefined(typeof(CombatFootstepEvent), marker.kind)) errors.Add($"第 {i + 1} 个脚步标记的事件类型无效。");
                 if (!ValidMarkerTime(profile, marker.time))
-                    errors.Add(profile.looping ? $"第 {i + 1} 个循环脚步标记必须位于素材起点至末尾之前；末尾标记请放在起点。" :
-                        $"第 {i + 1} 个脚步标记的时间必须位于素材范围内。");
+                    errors.Add($"第 {i + 1} 个脚步标记的时间必须位于素材范围内。");
             }
-            ValidateFoot(profile, CombatFoot.Left, errors);
-            ValidateFoot(profile, CombatFoot.Right, errors);
+            ValidateFoot(profile, CombatFoot.Left, errors, out _);
+            ValidateFoot(profile, CombatFoot.Right, errors, out _);
             return errors.Count == before;
         }
 
@@ -90,13 +89,12 @@ namespace CombatEditor
                 foreach (var to in phases)
                 {
                     if (to.contact != from.contact || (anchorFoot.HasValue && !SamePhase(to, anchor))) continue;
-                    float targetTime = to.start + from.progress * to.Duration;
+                    float targetTime = from.progress == 1 ? to.end : to.start + from.progress * to.Duration;
                     if (target.looping) targetTime = Wrap(targetTime, target.Duration);
                     if (!TryGetPhase(target, CombatFoot.Left, targetTime, out var targetLeft) ||
                         !TryGetPhase(target, CombatFoot.Right, targetTime, out var targetRight) ||
                         targetLeft.contact != left.contact || targetRight.contact != right.contact) continue;
-                    // At a boundary, phase ownership moves to the event beginning there. Do not
-                    // claim the previous phase is still active just because progress reached one.
+                    // A phase that starts at this boundary takes precedence over the preceding phase.
                     var activeTarget = from.foot == CombatFoot.Left ? targetLeft : targetRight;
                     if (!SamePhase(to, activeTarget)) continue;
                     float rate = to.Duration / from.Duration;
@@ -157,9 +155,9 @@ namespace CombatEditor
             foreach (var to in FlightIntervals(target))
             {
                 // A right-landing flight must not be mapped into the opposite half of a stride.
-                // At a non-looping tail there is no future landing, so retain the departure side.
+                // If a clip ends without a landing event, retain the departure side.
                 if (to.landingMask != from.landingMask || from.landingMask == 0 && to.departureMask != from.departureMask) continue;
-                float targetTime = to.start + progress * to.Duration;
+                float targetTime = progress == 1 ? to.end : to.start + progress * to.Duration;
                 if (target.looping) targetTime = Wrap(targetTime, target.Duration);
                 float rate = to.Duration / from.Duration;
                 if (!Finite(targetTime) || !Finite(rate) || rate <= 0) continue;
@@ -233,17 +231,16 @@ namespace CombatEditor
             return true;
         }
 
-        static bool ValidateFoot(CombatFootstepProfile profile, CombatFoot foot, List<string> errors)
+        static bool ValidateFoot(CombatFootstepProfile profile, CombatFoot foot, List<string> errors,
+            out List<(CombatFootstepEvent kind, float time)> markers)
         {
             int before = errors.Count;
-            var markers = FootMarkers(profile, foot);
+            markers = FootMarkers(profile, foot);
             string name = foot == CombatFoot.Left ? "左脚" : "右脚";
             if (markers.Count == 0) { errors.Add(name + "缺少落地与离地标记；静态支撑至少需要一个落地标记。"); return false; }
             for (int i = 0; i < markers.Count; i++)
             {
                 if (!ValidMarkerTime(profile, markers[i].time)) { errors.Add(name + "的标记时间超出素材范围或不是有限数值。"); continue; }
-                if (!profile.looping && markers[i].time >= profile.Duration)
-                    errors.Add(name + "的末尾事件没有后续有效阶段，请将落地或离地标记放在素材末尾之前。");
                 if (i == 0) continue;
                 if (markers[i].time - markers[i - 1].time <= Epsilon) errors.Add(name + "的两个标记时间重合，阶段时长必须大于零。");
                 if (Down(markers[i].kind) == Down(markers[i - 1].kind)) errors.Add(name + "的落地和离地事件必须交替，不能重复落地或重复离地。");
@@ -252,20 +249,25 @@ namespace CombatEditor
             {
                 if (markers.Count < 2 || Down(markers[0].kind) == Down(markers[markers.Count - 1].kind))
                     errors.Add(name + "的循环标记必须完整配对，并在周期交界处保持落地与离地交替。");
+                if (before == errors.Count && profile.Duration - markers[markers.Count - 1].time + markers[0].time <= Epsilon)
+                    errors.Add(name + "的循环首尾标记时间重合，阶段时长必须大于零。");
             }
-            else
-            {
-                if (!Down(markers[0].kind)) errors.Add(name + "首个事件是离地，缺少之前的落地依据；请先标记落地。");
-                if (markers.Count == 1 && markers[0].time >= profile.Duration) errors.Add(name + "在素材末尾才落地，没有可匹配的支撑阶段。");
-            }
+            else if (!Down(markers[0].kind))
+                errors.Add(name + "首个事件是离地，缺少之前的落地依据；请先标记落地。");
             return before == errors.Count;
         }
 
-        static List<CombatFootstepMarker> FootMarkers(CombatFootstepProfile profile, CombatFoot foot)
+        static List<(CombatFootstepEvent kind, float time)> FootMarkers(CombatFootstepProfile profile, CombatFoot foot)
         {
-            var markers = new List<CombatFootstepMarker>();
+            var markers = new List<(CombatFootstepEvent kind, float time)>();
+            float duration = profile.Duration;
             foreach (var marker in profile.markers)
-                if (marker != null && Enum.IsDefined(typeof(CombatFootstepEvent), marker.kind) && Foot(marker.kind) == foot) markers.Add(marker);
+            {
+                if (marker == null || !Enum.IsDefined(typeof(CombatFootstepEvent), marker.kind) || Foot(marker.kind) != foot) continue;
+                // Keep the authored marker visible at the tail while using the loop's first instant for phase queries.
+                float time = profile.looping && marker.time == duration ? 0 : marker.time;
+                markers.Add((marker.kind, time));
+            }
             markers.Sort((a, b) => a.time.CompareTo(b.time));
             return markers;
         }
@@ -274,15 +276,15 @@ namespace CombatEditor
         {
             phases = new List<CombatFootstepPhase>();
             var errors = new List<string>();
-            if (!ValidateBasics(profile, errors) || errors.Count != 0 || !ValidateFoot(profile, foot, errors)) return false;
-            var markers = FootMarkers(profile, foot);
-            if (!profile.looping && markers[0].time > Epsilon)
+            if (!ValidateBasics(profile, errors) || errors.Count != 0 || !ValidateFoot(profile, foot, errors, out var markers)) return false;
+            if (!profile.looping && markers[0].time > 0)
                 phases.Add(new CombatFootstepPhase { foot = foot, contact = false, start = 0, end = markers[0].time });
             for (int i = 0; i < markers.Count; i++)
             {
                 float end = i + 1 < markers.Count ? markers[i + 1].time :
                     profile.looping ? markers[0].time + profile.Duration : profile.Duration;
-                if (end - markers[i].time <= Epsilon) continue;
+                // A non-looping end marker closes the preceding phase without starting a new interval.
+                if (end <= markers[i].time) continue;
                 phases.Add(new CombatFootstepPhase { foot = foot, contact = Down(markers[i].kind), start = markers[i].time, end = end });
             }
             return phases.Count > 0;
@@ -306,7 +308,7 @@ namespace CombatEditor
         }
 
         static bool ValidMarkerTime(CombatFootstepProfile profile, float time) =>
-            Finite(time) && time >= 0 && (profile.looping ? time < profile.Duration : time <= profile.Duration);
+            Finite(time) && time >= 0 && time <= profile.Duration;
         static bool ValidTime(CombatFootstepProfile profile, float time) => profile && profile.clip &&
             Finite(time) && time >= 0 && Finite(profile.Duration) && profile.Duration > Epsilon && (profile.looping || time <= profile.Duration);
         static float Wrap(float time, float duration) => (float)((double)time % duration);

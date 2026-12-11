@@ -67,20 +67,14 @@ namespace CombatEditor
             bool sampleAllWindows = instance.Definition.buffCues.Count > 0 || instance.Definition.windows.Exists(window => window.effectRules.Count > 0);
             foreach (var window in instance.Definition.windows)
                 {
-                    // Legacy root queries sample a crossed window once. Exact boundary poses are
+                    // Root queries sample a crossed window once. Exact boundary poses are
                     // needed only when tracking, animated mounts, sweeps or repeated hits use them.
                     bool sampleHitPoses = window.kind == CombatWindowKind.Hit && (tracking?.enabled == true ||
                         window.detection != null && (window.detection.sweep ||
                             window.detection.attachment != CombatEffectAttachment.ActorRoot || window.detection.repeatInterval > 0));
-                    if (!sampleAllWindows && !sampleHitPoses) continue;
+                    if (!sampleAllWindows && !sampleHitPoses && window.buffBranches?.Count is not > 0) continue;
                     if(window.start>instance.Time&&window.start<next)boundaries.Add(window.start);
                     if(window.end>instance.Time&&window.end<next)boundaries.Add(window.end);
-                    foreach (var rule in window.effectRules)
-                    {
-                        if (!rule.useTriggerRange) continue;
-                        if (rule.triggerStart > instance.Time && rule.triggerStart < next) boundaries.Add(rule.triggerStart);
-                        if (rule.triggerEnd > instance.Time && rule.triggerEnd < next) boundaries.Add(rule.triggerEnd);
-                    }
                 }
             boundaries.Sort();
             foreach (float boundary in boundaries)
@@ -100,6 +94,11 @@ namespace CombatEditor
             {
                 traversedSpans.Add(new Vector2(old, next));
                 AddInputTimeSpan(old, next, next - old);
+            }
+            SampleInputBuffs(instance, SampledInputTime(instance));
+            if (Current != instance) return false;
+            if (next > old)
+            {
                 CombatMotion.SampleDelta(instance.Definition, old, next, out var delta, out var turn);
                 MotionSampleStart = old; MotionSampleDelta = (next - old) / instance.Definition.playbackSpeed;
                 Motion?.Invoke(instance, delta, turn);
@@ -111,7 +110,7 @@ namespace CombatEditor
                     if (window.kind != CombatWindowKind.Hit || next < window.start || old >= window.end) continue;
                     if (instance.Phase == CombatActionPhase.Sustain && window.end <= instance.Definition.sustain.start) continue;
                     BeginHitWindowSample(instance, window, old, next);
-                    SampleHit?.Invoke(instance, window);
+                    SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
                     if (Current != instance) return false;
                 }
                 CompleteHitWindows(instance, old, next);
@@ -153,7 +152,7 @@ namespace CombatEditor
             {
                 if (window.kind != CombatWindowKind.Hit || definition.end < window.start || definition.start >= window.end) continue;
                 // All cycles share this instance's hit registry, so a skipped full cycle cannot create another hit on an old target.
-                SampleHit?.Invoke(instance, window);
+                SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
                 if (Current != instance) return false;
             }
             UpdateComboProgress(instance, definition.start, definition.end);
@@ -272,6 +271,8 @@ namespace CombatEditor
                 {
                     instance.Time = definition.start;
                     AddInputTimeSpan(instance.Time, instance.Time, advanced * action.playbackSpeed);
+                    SampleInputBuffs(instance, SampledInputTime(instance));
+                    if (Current != instance) return false;
                     SynchronizeWindows(instance, instance.Time);
                     SynchronizePresentation(instance);
                     UpdateComboProgress(instance, instance.Time, instance.Time);
@@ -285,7 +286,7 @@ namespace CombatEditor
                         {
                             if (window.kind != CombatWindowKind.Hit || instance.Time < window.start || instance.Time >= window.end) continue;
                             BeginHitWindowSample(instance, window, instance.Time, instance.Time);
-                            SampleHit?.Invoke(instance, window);
+                            SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
                             if (Current != instance) return false;
                         }
                     }

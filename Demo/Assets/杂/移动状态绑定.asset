@@ -1,0 +1,169 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e89a09eb8e2345ed85a17f6ad0fb1537, type: 3}
+  m_Name: "\u79FB\u52A8\u72B6\u6001\u7ED1\u5B9A"
+  m_EditorClassIdentifier: 
+  displayName: "\u79FB\u52A8\u72B6\u6001\u7ED1\u5B9A"
+  aliases: locomotion controller
+  controller: {fileID: 9100000, guid: 56453b787b7f4d14886731c8084828bd, type: 2}
+  actionSet: {fileID: 11400000, guid: 6fe99780a0e11a0479a87e8bc5e87b79, type: 2}
+  footstepSet: {fileID: 11400000, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
+  control:
+    enabled: 0
+    speedSource: 1
+    targetSpeed: 2
+    acceleration: 8
+    turnSpeed: 540
+    deceleration: 12
+    quickTurnSeconds: 0.2
+    quickTurnMinAngle: 150
+  states:
+  - id: 8dc0ebbcec2a4f49b71ed833030e8aeb
+    displayName: Idle
+    aliases: locomotion
+    stateFullPath: Base Layer.Idle
+    layer: 0
+    footstepProfile: {fileID: -3002434733157676570, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
+    role: 1
+    motionSource: 1
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 56453b787b7f4d14886731c8084828bd, type: 2}
+      stateFullPath: Base Layer.Idle
+      layer: 0
+      clip: {fileID: 2791728886211392928, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  - id: 85b229bbc19543ed97da550a9aa24103
+    displayName: runstart
+    aliases: locomotion
+    stateFullPath: Base Layer.runstart
+    layer: 0
+    footstepProfile: {fileID: -7997723176957038089, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
+    role: 0
+    motionSource: 1
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 56453b787b7f4d14886731c8084828bd, type: 2}
+      stateFullPath: Base Layer.runstart
+      layer: 0
+      clip: {fileID: -2162150774625663151, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  - id: 97644d576a1146e8826f6456c98b1417
+    displayName: run
+    aliases: run
+    stateFullPath: Base Layer.run
+    layer: 0
+    footstepProfile: {fileID: -4259218022900568459, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
+    role: 0
+    motionSource: 1
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 56453b787b7f4d14886731c8084828bd, type: 2}
+      stateFullPath: Base Layer.run
+      layer: 0
+      clip: {fileID: -5252921028454336924, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  - id: f5a69ed7586e4111ba0b50b2d57b7c90
+    displayName: runend
+    aliases: runend
+    stateFullPath: Base Layer.runend
+    layer: 0
+    footstepProfile: {fileID: -5369367180880020539, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
+    role: 0
+    motionSource: 1
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 56453b787b7f4d14886731c8084828bd, type: 2}
+      stateFullPath: Base Layer.runend
+      layer: 0
+      clip: {fileID: 2214767828162396679, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  transitions:
+  - id: a2a7a194e3c347dbb00c4a1f8d871790
+    displayName: "Idle \u2192 runstart"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 8dc0ebbcec2a4f49b71ed833030e8aeb
+    targetId: 85b229bbc19543ed97da550a9aa24103
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 1
+    inputRequirement: 1
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 1
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 0
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  minimumRateScale: 0.5
+  maximumRateScale: 2

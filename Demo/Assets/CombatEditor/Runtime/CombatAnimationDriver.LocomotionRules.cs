@@ -37,42 +37,16 @@ namespace CombatEditor
             decision = new CombatLocomotionDecision { Status = CombatLocomotionDecisionStatus.Rejected };
             if (!ValidateLocomotionProfile(profile, out var reason))
             { decision.Reason = reason; return LocomotionFailure(reason); }
-            var errors = new List<string>();
-            if (!CombatLocomotionRules.Validate(profile, errors))
-            { decision.Reason = string.Join("；", errors); return LocomotionFailure(decision.Reason); }
-            var selected = new List<CombatLocomotionDecision>();
-            foreach (var binding in profile.states)
-            {
-                if (binding == null || binding.layer < 0 || binding.layer >= ControllerLayerCount) continue;
-                if (binding.layer > 0 && controller.GetLayerWeight(binding.layer) <= 0) continue;
-                var currentState = controller.GetCurrentAnimatorStateInfo(binding.layer);
-                if (currentState.fullPathHash != binding.StateHash) continue;
-                CombatLocomotionRules.TrySelect(profile, binding.id, currentState.normalizedTime, request, out var candidate);
-                if (candidate.Rule == null && candidate.Status != CombatLocomotionDecisionStatus.Ambiguous)
-                {
-                    if (selected.Count == 0) decision = candidate;
-                    continue;
-                }
-                if (selected.Count == 0 || candidate.Priority > selected[0].Priority)
-                {
-                    selected.Clear(); selected.Add(candidate);
-                }
-                else if (candidate.Priority == selected[0].Priority) selected.Add(candidate);
-            }
-            if (selected.Count == 0)
-            {
-                if (string.IsNullOrEmpty(decision.Reason)) decision.Reason = "当前控制器状态没有可用的移动意图规则";
-                return LocomotionFailure(decision.Reason);
-            }
-            if (selected.Count > 1)
-            {
-                decision.Priority = selected[0].Priority;
-                decision.Status = CombatLocomotionDecisionStatus.Ambiguous;
-                decision.Reason = "多个可见控制器层存在同优先级移动规则，请调整优先级以明确意图目标";
-                return LocomotionFailure(decision.Reason);
-            }
-            decision = selected[0];
-            if (request != null && decision.DepartureNormalizedTime >= 0)
+            var rule = profile.FindTransition(request?.ruleId);
+            var binding = profile.Find(rule?.sourceId);
+            if (rule == null || !rule.enabled || binding == null || binding.layer < 0 || binding.layer >= ControllerLayerCount ||
+                binding.layer > 0 && controller.GetLayerWeight(binding.layer) <= 0)
+            { decision.Reason = "移动规则或来源状态不可用"; return LocomotionFailure(decision.Reason); }
+            var currentState = controller.GetCurrentAnimatorStateInfo(binding.layer);
+            if (currentState.fullPathHash != binding.StateHash)
+            { decision.Reason = "控制器未处于规则的来源状态"; return LocomotionFailure(decision.Reason); }
+            CombatLocomotionRules.TrySelect(profile, binding.id, currentState.normalizedTime, request, out decision);
+            if (decision.DepartureNormalizedTime >= 0)
                 request.departureNormalizedTime = decision.DepartureNormalizedTime;
             if (decision.Status != CombatLocomotionDecisionStatus.Ready) return LocomotionFailure(decision.Reason);
             if (!TryExecuteLocomotionRule(profile, decision.Rule.id, out var plan, out reason, out bool temporary, request))
@@ -98,6 +72,7 @@ namespace CombatEditor
             { reason = string.Join("；", errors); return LocomotionFailure(reason); }
             var rule = profile.FindTransition(ruleId);
             if (rule == null || !rule.enabled) { reason = "移动衔接规则不存在或已禁用"; return LocomotionFailure(reason); }
+            if (rule.requestAction) { reason = "这条规则由角色执行战斗动作，请在 Play 模式验证"; return LocomotionFailure(reason); }
             var settings = rule.EffectiveSettings;
             bool requireFootsteps = settings.mode == CombatLocomotionTransitionMode.FootstepSync;
             var source = profile.Find(rule.sourceId); var target = profile.Find(rule.targetId);

@@ -13,7 +13,7 @@ namespace CombatEditor.Authoring
     {
         [SerializeField] string selectedTransitionId;
         [SerializeField] bool networkGraphMode = true;
-        [SerializeField] string simulatedIntent = "walk", simulatedSelfTags = "", simulatedTargetTags = "";
+        [SerializeField] string simulatedSelfTags = "", simulatedTargetTags = "";
         [SerializeField] string simulatedSelfAttributes = "", simulatedTargetAttributes = "", simulatedRegistered = "";
         [SerializeField] float simulatedSpeed = 1, simulatedAngle, simulatedWaiting, simulatedResource = 100, simulatedMovingSeconds, simulatedStateSeconds;
         [SerializeField] bool simulatedGrounded = true;
@@ -22,10 +22,8 @@ namespace CombatEditor.Authoring
         ToolbarToggle graphTab, timelineTab;
         Foldout simulator;
         Label simulationResult;
-        Button inspectSimulatedRule;
-        string simulatedRuleId;
         bool switchingTab;
-        CombatLocomotionTransitionRule SelectedTransition => profile && !standalone ? profile.FindTransition(selectedTransitionId) : null;
+        CombatLocomotionTransitionRule SelectedTransition => profile && !FootstepMode ? profile.FindTransition(selectedTransitionId) : null;
         public string SelectedTransitionId => SelectedTransition?.id;
 
         void BuildNetworkViews(VisualElement centerPane, VisualElement timelinePane)
@@ -37,10 +35,10 @@ namespace CombatEditor.Authoring
             tabs.Add(graphTab); tabs.Add(timelineTab);
             graphTab.RegisterValueChangedCallback(evt => { if (!switchingTab && evt.newValue) { networkGraphMode = true; RefreshNetworkView(); } });
             timelineTab.RegisterValueChangedCallback(evt => { if (!switchingTab && evt.newValue) { networkGraphMode = false; RefreshNetworkView(); } });
-            var simulationToggle = new ToolbarToggle { text = "规则检查", name = "移动意图检查开关" }; tabs.Add(simulationToggle);
-            simulator = RememberedFoldout("模拟规则与条件检查", "移动意图检查", true);
+            var simulationToggle = new ToolbarToggle { text = "规则检查", name = "移动规则检查开关" }; tabs.Add(simulationToggle);
+            simulator = RememberedFoldout("模拟规则与条件检查", "移动规则检查", true);
             simulator.style.display = DisplayStyle.None; simulator.style.maxHeight = workspaceRoot != null ? 100 : 350; centerPane.Add(simulator);
-            simulationToggle.RegisterValueChangedCallback(evt => simulator.style.display = evt.newValue && !standalone ? DisplayStyle.Flex : DisplayStyle.None);
+            simulationToggle.RegisterValueChangedCallback(evt => simulator.style.display = evt.newValue && !FootstepMode ? DisplayStyle.Flex : DisplayStyle.None);
             BuildSimulator();
             networkGraphPane = new VisualElement { name = "移动关系图区" }; networkGraphPane.style.flexGrow = 1; networkGraphPane.style.minHeight = workspaceRoot != null ? 110 : 240; centerPane.Add(networkGraphPane);
             var graphTools = Toolbar(); networkGraphPane.Add(graphTools);
@@ -61,16 +59,17 @@ namespace CombatEditor.Authoring
         void RefreshNetworkView()
         {
             if (relationshipView == null) return;
-            bool showGraph = !standalone && networkGraphMode;
+            bool showGraph = !FootstepMode && networkGraphMode;
             switchingTab = true;
             graphTab.SetValueWithoutNotify(showGraph); timelineTab.SetValueWithoutNotify(!showGraph);
-            graphTab.SetEnabled(!standalone); switchingTab = false;
+            graphTab.SetEnabled(!FootstepMode); switchingTab = false;
             networkGraphPane.style.display = showGraph ? DisplayStyle.Flex : DisplayStyle.None;
             networkTimelinePane.style.display = showGraph ? DisplayStyle.None : DisplayStyle.Flex;
-            if (standalone) simulator.style.display = DisplayStyle.None;
-            ViewRoot.Q("移动意图检查开关")?.SetEnabled(!standalone);
+            var simulationToggle = ViewRoot.Q<ToolbarToggle>("移动规则检查开关");
+            simulator.style.display = !FootstepMode && simulationToggle.value ? DisplayStyle.Flex : DisplayStyle.None;
+            simulationToggle.SetEnabled(!FootstepMode);
             relationshipView.Bind(profile, selectedBindingId, selectedTransitionId);
-            timelineTab.tooltip = standalone ? "标记保存在脚步素材资产中，可被多个状态重复使用。" : SelectedTransition != null
+            timelineTab.tooltip = FootstepMode ? "标记保存在各自的脚步素材中，可被多个状态重复使用。" : SelectedTransition != null
                 ? "预览从来源第一帧开始，切换后播放目标。预览切换／请求时间只用于查看姿态；实际 WASD、松键等待与自动跳转请在 Play 模拟中验证。"
                 : "当前为自由衔接预览，参数尚未保存为规则。选中连线后可以保存参数，并检查该规则的来源窗口与条件。";
         }
@@ -80,7 +79,7 @@ namespace CombatEditor.Authoring
         bool SelectTransition(string id, float? previewCut)
         {
             var rule = profile ? profile.FindTransition(id) : null;
-            if (rule == null || standalone) return false;
+            if (rule == null || FootstepMode) return false;
             selectedTransitionId = rule.id; selectedBindingId = null;
             ClearTimelineSelections(); preview?.PauseLocomotion(); posePlaying = false;
             ExpandTransitionGroup(rule.sourceId);
@@ -92,24 +91,24 @@ namespace CombatEditor.Authoring
         {
             var binding = profile.Find(rule.sourceId);
             float duration = binding?.footstepProfile?.Duration ?? 0;
-            if (rule.trigger == CombatLocomotionTrigger.StateEnding && rule.useSourceWindow) return rule.windowStart * duration;
+            if (rule.trigger == CombatLocomotionTrigger.StateEnding) return rule.windowStart * duration;
             if (rule.departureMode == CombatLocomotionDepartureMode.NextFootstep) return 0;
-            if (rule.useSourceWindow) return rule.windowStart * duration;
-            return rule.trigger == CombatLocomotionTrigger.StateEnding
-                ? CombatLocomotionInspectorGUI.EstimateEndingProgress(binding, rule.EffectiveSettings) * duration : 0;
+            return rule.useSourceWindow ? rule.windowStart * duration : 0;
         }
 
         public bool SelectState(string id)
         {
             if (!profile || profile.Find(id) == null) return false;
-            selectedBindingId = id; selectedTransitionId = null; standalone = null;
+            bool modeChanged = FootstepMode;
+            selectedBindingId = id; selectedTransitionId = null; standalone = null; materialPickerMode = false;
             ClearTimelineSelections(); PauseWorkspacePlayback(); InvalidateSimulation();
+            if (modeChanged) { filter = ""; RefreshAll(); return true; }
             RefreshList(); RefreshInspector(); RefreshNetworkView(); RefreshRulePreviewControls(); RefreshPreview(0); return true;
         }
 
         void RestoreRuleSelection()
         {
-            if (standalone) { selectedTransitionId = null; return; }
+            if (FootstepMode) { selectedTransitionId = null; return; }
             var rule = SelectedTransition;
             if (rule == null) { selectedTransitionId = null; return; }
             LoadRulePreviewSettings(rule);
@@ -117,7 +116,7 @@ namespace CombatEditor.Authoring
 
         void LoadRulePreviewSettings(CombatLocomotionTransitionRule rule)
         {
-            sourceId = rule.sourceId; targetId = rule.targetId;
+            sourceId = rule.sourceId; targetId = rule.requestAction ? null : rule.targetId;
             var settings = rule.EffectiveSettings;
             if (settings == null) return;
             blendSeconds = settings.blendSeconds; synchronizeRate = settings.synchronizeRate;
@@ -128,24 +127,22 @@ namespace CombatEditor.Authoring
         {
             if (blendTools == null) return;
             var rule = SelectedTransition;
-            bool editable = rule == null || !rule.strategy || rule.overrideStrategy;
+            bool editable = rule == null || !rule.requestAction && (!rule.strategy || rule.overrideStrategy);
             blendTools.SetEnabled(editable); anchorTools.SetEnabled(editable);
             sourcePicker.SetEnabled(rule == null); targetPicker.SetEnabled(rule == null);
             bool sameState = rule?.trigger == CombatLocomotionTrigger.ActionMovementInterrupted && rule.sourceId == rule.targetId;
             bool fixedStart = rule != null && rule.EffectiveSettings?.mode != CombatLocomotionTransitionMode.FootstepSync;
             bool waitFoot = rule?.departureMode == CombatLocomotionDepartureMode.NextFootstep;
-            sourceCutField.label = standalone ? "素材时间（秒）" : waitFoot
+            sourceCutField.label = FootstepMode ? "素材时间（秒）" : waitFoot
                 ? rule.trigger == CombatLocomotionTrigger.MovementStopped ? "预览松键时间（秒）" : "预览请求时间（秒）" : "预览切换时间（秒）";
-            sourceCutField.tooltip = waitFoot ? "在来源动画的这个素材时间模拟请求，预览会等待下一次所选脚步标记后切换。仅用于预览，不修改运行规则。" : "来源动画播放到这个素材时间后切换，仅用于姿态预览。实际运行由规则的触发方式和离开时机决定。";
-            anchorTools.style.display = standalone || fixedStart ? DisplayStyle.None : DisplayStyle.Flex;
+            sourceCutField.tooltip = FootstepMode ? "在当前脚步素材中定位预览时间。" : waitFoot
+                ? "在来源动画的这个素材时间模拟请求，预览会等待下一次所选脚步标记后切换。仅用于预览，不修改运行规则。"
+                : "来源动画播放到这个素材时间后切换，仅用于姿态预览。实际运行由规则的触发方式和离开时机决定。";
+            anchorTools.style.display = FootstepMode || fixedStart ? DisplayStyle.None : DisplayStyle.Flex;
             if (sameState) blendTools.style.display = DisplayStyle.None;
             ViewRoot.Q("移动速度协调").style.display = fixedStart ? DisplayStyle.None : DisplayStyle.Flex;
-            var intent = ViewRoot.Q("模拟移动意图");
-            if (intent != null) intent.style.display = rule != null && rule.trigger != CombatLocomotionTrigger.Intent ? DisplayStyle.None : DisplayStyle.Flex;
-            var simulationCheck = ViewRoot.Q<Button>("检查模拟移动意图");
-            if (simulationCheck != null) simulationCheck.tooltip = rule != null && rule.trigger != CombatLocomotionTrigger.Intent
-                ? "检查所选规则的来源窗口与通用条件；WASD、步态、短时间转向、动作结束和下一脚步事件需要在 Play 模拟中验证。"
-                : "按意图从当前来源选择规则。自动触发规则请先选中连线，再检查它的条件。";
+            var simulationCheck = ViewRoot.Q<Button>("检查模拟移动规则");
+            if (simulationCheck != null) simulationCheck.SetEnabled(rule != null);
         }
 
         void UpdatePreviewSetting(string title, Action<CombatLocomotionTransitionSettings> ruleChange, Action freeChange)
@@ -185,7 +182,7 @@ namespace CombatEditor.Authoring
                 foreach (var rule in group)
                 {
                     var button = new Button(() => SelectTransition(rule.id)) { text = (rule.enabled ? "" : "（停用）") + rule.displayName,
-                        name = "移动规则-" + rule.id, tooltip = StateName(rule.sourceId) + " → " + StateName(rule.targetId) + "\n触发方式：" + TriggerDescription(rule) + "\n" + rule.aliases };
+                        name = "移动规则-" + rule.id, tooltip = StateName(rule.sourceId) + " → " + (rule.requestAction ? "战斗动作" : StateName(rule.targetId)) + "\n触发方式：" + TriggerDescription(rule) + "\n" + rule.aliases };
                     button.style.unityTextAlign = TextAnchor.MiddleLeft; button.style.whiteSpace = WhiteSpace.Normal; button.style.minHeight = 29;
                     if (selectedTransitionId == rule.id) button.style.backgroundColor = new Color(.23f, .29f, .34f);
                     fold.Add(button);
@@ -204,20 +201,24 @@ namespace CombatEditor.Authoring
             SaveInspectorFoldoutState(key, true);
         }
 
-        static string TriggerDescription(CombatLocomotionTransitionRule rule)
+        internal static string TriggerDescription(CombatLocomotionTransitionRule rule)
         {
+            if (rule.requestAction) return "连续静止 " + rule.minimumSourceStateSeconds.ToString("0.##") + " 秒后执行战斗动作";
             string description = TriggerName(rule.trigger);
-            if (rule.trigger == CombatLocomotionTrigger.Intent) return description + " · " + rule.intentId;
             if (rule.trigger != CombatLocomotionTrigger.StateEnding) return description;
-            return description + (rule.useSourceWindow ? " · " + (rule.windowStart * 100).ToString("0.##") + "%" : " · 按混合时长提前");
+            return description + " · " + (rule.windowStart * 100).ToString("0.##") + "%";
         }
 
         public static bool MatchesTransitionSearch(CombatLocomotionProfile owner, CombatLocomotionTransitionRule rule, string query)
         {
             if (rule == null) return false;
             if (string.IsNullOrWhiteSpace(query)) return true;
-            var source = owner ? owner.Find(rule.sourceId) : null; var target = owner ? owner.Find(rule.targetId) : null;
-            string text = rule.displayName + " " + rule.aliases + " " + rule.intentId + " " + rule.trigger + " " + TriggerName(rule.trigger) + " " + source?.displayName + " " + source?.aliases + " " + target?.displayName + " " + target?.aliases + " " + rule.strategy?.displayName + " " + rule.strategy?.aliases;
+            var source = owner ? owner.Find(rule.sourceId) : null;
+            var target = owner && !rule.requestAction ? owner.Find(rule.targetId) : null;
+            string action = rule.requestAction && owner && owner.actionSet
+                ? CombatConfigurationValidation.CollectActions(owner.actionSet, new List<string>()).Find(item => item.id == rule.requestedActionId)?.displayName
+                : null;
+            string text = action + " " + rule.displayName + " " + rule.aliases + " " + rule.trigger + " " + TriggerName(rule.trigger) + " " + source?.displayName + " " + source?.aliases + " " + target?.displayName + " " + target?.aliases + " " + rule.strategy?.displayName + " " + rule.strategy?.aliases;
             return ChineseInspector.MatchesReferenceSearch(text + " " + rule.id, query);
         }
 
@@ -225,12 +226,11 @@ namespace CombatEditor.Authoring
 
         public CombatLocomotionTransitionRule AddTransition(string source, string target)
         {
-            if (!profile || standalone) return null;
+            if (!profile || FootstepMode) return null;
             source = profile.Find(source) != null ? source : profile.states?.FirstOrDefault(item => item != null)?.id;
             target = profile.Find(target) != null ? target : profile.states?.FirstOrDefault(item => item != null && item.id != source)?.id ?? source;
             if (source == null || target == null) return null;
-            string intent = profile.Find(target)?.aliases?.Split(new[] { ' ', ',', '，', ';', '；' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "walk";
-            var rule = new CombatLocomotionTransitionRule { sourceId = source, targetId = target, displayName = StateName(source) + " → " + StateName(target), intentId = intent, trigger = CombatLocomotionTrigger.MovementInput, inputRequirement = CombatLocomotionInputRequirement.Moving };
+            var rule = new CombatLocomotionTransitionRule { sourceId = source, targetId = target, displayName = StateName(source) + " → " + StateName(target), trigger = CombatLocomotionTrigger.MovementInput, inputRequirement = CombatLocomotionInputRequirement.Moving };
             Mutate(profile, "添加移动衔接规则", () =>
             {
                 profile.transitions ??= new List<CombatLocomotionTransitionRule>(); profile.transitions.Add(rule);
@@ -269,20 +269,28 @@ namespace CombatEditor.Authoring
                 ExpandTransitionGroup(value);
                 if (rule.trigger == CombatLocomotionTrigger.StateEnding) sourceCut = DefaultRulePreviewCut(rule);
             }, "移动规则来源");
-            AddStatePopup("目标状态", rule.targetId, value => rule.targetId = value, "移动规则目标");
+            AddRuleToggle("执行战斗动作", rule.requestAction, value => rule.requestAction = value, "移动规则执行动作");
+            if (rule.requestAction)
+            {
+                inspector.Add(new IMGUIContainer(() => DrawTransitionProperties(rule.id, true)));
+                if (!profile.actionSet) inspector.Add(new HelpBox("请先给移动配置关联战斗动作集。", HelpBoxMessageType.Info));
+            }
+            else AddStatePopup("目标状态", rule.targetId, value => rule.targetId = value, "移动规则目标");
             bool sameState = rule.trigger == CombatLocomotionTrigger.ActionMovementInterrupted && rule.sourceId == rule.targetId;
-            detailTitle.tooltip = TriggerDescription(rule) +
+            detailTitle.tooltip = rule.requestAction ? TriggerDescription(rule) : TriggerDescription(rule) +
                 (rule.useSpeedRange ? "；速度 " + rule.minSpeed.ToString("0.##") + "～" + rule.maxSpeed.ToString("0.##") + " 米／秒" : "") +
                 (rule.trigger == CombatLocomotionTrigger.StateDuration ? "；来源状态持续 " + rule.minimumSourceStateSeconds.ToString("0.##") + " 秒" : "") +
                 (rule.useMovingInputDuration ? "；连续输入至少 " + rule.minimumMovingInputSeconds.ToString("0.##") + " 秒" : "") +
                 (rule.departureMode == CombatLocomotionDepartureMode.NextFootstep ? "；等待下一次" + CombatLocomotionDeparture.EventName(rule.departureEvent) : "；满足来源窗口后离开") +
                 (sameState ? "。" : "；姿态混合 " + (rule.EffectiveSettings?.blendSeconds ?? 0).ToString("0.##") + " 秒。");
             var triggers = RememberedFoldout("触发条件", "移动规则触发条件", true); inspector.Add(triggers);
-            AddAutomaticTriggerFields(rule, triggers);
+            if (rule.requestAction)
+                ControlFloat(triggers, "连续静止时长（秒）", rule.minimumSourceStateSeconds, value => rule.minimumSourceStateSeconds = value);
+            else AddAutomaticTriggerFields(rule, triggers);
             var extraNames = new List<string>();
             if (rule.useSpeedRange) extraNames.Add("速度范围");
-            if (rule.useMovingInputDuration) extraNames.Add("连续输入时长");
-            if (rule.useTurnAngleRange) extraNames.Add("转向角范围");
+            if (!rule.requestAction && rule.useMovingInputDuration) extraNames.Add("连续输入时长");
+            if (!rule.requestAction && rule.useTurnAngleRange) extraNames.Add("转向角范围");
             if (rule.groundedRequirement != CombatLocomotionGroundedRequirement.Any) extraNames.Add("着地要求");
             if (rule.conditions?.Count > 0) extraNames.Add("通用条件 " + rule.conditions.Count + " 项");
             var extras = RememberedFoldout(extraNames.Count == 0 ? "附加条件（可选）" : "附加条件（已启用 " + extraNames.Count + " 项）", "移动规则附加条件", false);
@@ -295,24 +303,29 @@ namespace CombatEditor.Authoring
             var ground = new PopupField<string>("着地要求", new List<string> { "不限", "必须着地", "必须腾空" }, Mathf.Clamp((int)rule.groundedRequirement, 0, 2));
             ground.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动规则着地要求", () => rule.groundedRequirement = (CombatLocomotionGroundedRequirement)ground.choices.IndexOf(evt.newValue))); extras.Add(ground);
             AddRangeFields(extras, "速度范围（米／秒）", rule.useSpeedRange, rule.minSpeed, rule.maxSpeed, value => rule.useSpeedRange = value, value => rule.minSpeed = value, value => rule.maxSpeed = value, "移动规则速度");
-            var duration = new Toggle("连续移动输入时长") { value = rule.useMovingInputDuration, name = "移动规则输入时长开关", tooltip = CombatLocomotionInspectorGUI.Tooltip("连续移动输入时长") };
-            duration.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动输入时长条件", () => rule.useMovingInputDuration = evt.newValue)); extras.Add(duration);
-            if (rule.useMovingInputDuration)
+            if (!rule.requestAction)
             {
-                ControlFloat(extras, "至少持续（秒）", rule.minimumMovingInputSeconds, value => rule.minimumMovingInputSeconds = value);
-                
+                var duration = new Toggle("连续移动输入时长") { value = rule.useMovingInputDuration, name = "移动规则输入时长开关", tooltip = CombatLocomotionInspectorGUI.Tooltip("连续移动输入时长") };
+                duration.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动输入时长条件", () => rule.useMovingInputDuration = evt.newValue)); extras.Add(duration);
+                if (rule.useMovingInputDuration)
+                    ControlFloat(extras, "至少持续（秒）", rule.minimumMovingInputSeconds, value => rule.minimumMovingInputSeconds = value);
+                AddRangeFields(extras, "转向角范围（度）", rule.useTurnAngleRange, rule.minTurnAngle, rule.maxTurnAngle, value => rule.useTurnAngleRange = value, value => rule.minTurnAngle = value, value => rule.maxTurnAngle = value, "移动规则角度");
             }
             if (rule.useSpeedRange)
-            {
-                
                 extras.Add(new Button(OpenMovementSettings) { text = "编辑移动速度", name = "移动规则编辑速度" });
-            }
-            AddRangeFields(extras, "转向角范围（度）", rule.useTurnAngleRange, rule.minTurnAngle, rule.maxTurnAngle, value => rule.useTurnAngleRange = value, value => rule.minTurnAngle = value, value => rule.maxTurnAngle = value, "移动规则角度");
-            var conditionUI = new IMGUIContainer(() => DrawRuleConditions(rule.id)) { name = "移动规则通用条件" }; extras.Add(conditionUI);
+            extras.Add(new IMGUIContainer(() => DrawTransitionProperties(rule.id, false)) { name = "移动规则通用条件" });
+            if (!rule.requestAction) AddMovementDestinationSettings(rule, sameState);
+            var actions = new VisualElement(); actions.style.flexDirection = FlexDirection.Row;
+            actions.Add(new Button(() => DuplicateTransition(rule.id)) { text = "复制规则", name = "复制移动规则" });
+            actions.Add(new Button(() => DeleteTransition(rule.id)) { text = "删除规则", name = "删除移动规则" }); inspector.Add(actions);
+        }
+
+        void AddMovementDestinationSettings(CombatLocomotionTransitionRule rule, bool sameState)
+        {
             var availability = RememberedFoldout("来源离开时机", "移动规则来源离开", true); inspector.Add(availability);
             AddDepartureFields(availability, rule);
-            var timing = RememberedFoldout(rule.useSourceWindow ? "时间窗口与等待（已限制来源窗口）" : "时间窗口与等待（可选）", "移动规则等待设置", false);
-            timing.tooltip = rule.useSourceWindow ? "只允许在来源素材进度 " + rule.windowStart.ToString("0.##") + "～" + rule.windowEnd.ToString("0.##") + " 离开。" : CombatLocomotionInspectorGUI.Tooltip("暂不可衔接时");
+            var timing = RememberedFoldout(rule.HasSourceWindow ? "时间窗口与等待（已限制来源窗口）" : "时间窗口与等待（可选）", "移动规则等待设置", false);
+            timing.tooltip = rule.HasSourceWindow ? "只允许在来源素材进度 " + rule.windowStart.ToString("0.##") + "～" + rule.windowEnd.ToString("0.##") + " 离开。" : CombatLocomotionInspectorGUI.Tooltip("暂不可衔接时");
             availability.Add(timing);
             if (rule.trigger == CombatLocomotionTrigger.StateEnding) AddEndingWindowFields(timing, rule);
             else AddRangeFields(timing, "来源时间窗口（归一化）", rule.useSourceWindow, rule.windowStart, rule.windowEnd, value => rule.useSourceWindow = value, value => rule.windowStart = value, value => rule.windowEnd = value, "移动规则时间窗口");
@@ -335,9 +348,6 @@ namespace CombatEditor.Authoring
             bool readOnly = rule.strategy && !rule.overrideStrategy;
             AddSettingsFields(rule, readOnly, sameState, blend);
             if (readOnly) blend.tooltip = "这些设置由公共策略提供；需要单独调整时启用覆盖公共策略。";
-            var actions = new VisualElement(); actions.style.flexDirection = FlexDirection.Row;
-            actions.Add(new Button(() => DuplicateTransition(rule.id)) { text = "复制规则", name = "复制移动规则" });
-            actions.Add(new Button(() => DeleteTransition(rule.id)) { text = "删除规则", name = "删除移动规则" }); inspector.Add(actions);
         }
 
         void AddStatePopup(string label, string id, Action<string> assign, string elementName)
@@ -368,7 +378,7 @@ namespace CombatEditor.Authoring
             to.RegisterValueChangedCallback(evt => Mutate(profile, "修改" + label, () => setMax(evt.newValue)));
         }
 
-        void DrawRuleConditions(string ruleId)
+        void DrawTransitionProperties(string ruleId, bool action)
         {
             if (!profile) return;
             var serialized = new SerializedObject(profile); serialized.Update();
@@ -376,7 +386,9 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < rules.arraySize; i++)
             {
                 var property = rules.GetArrayElementAtIndex(i); if (property.FindPropertyRelative("id").stringValue != ruleId) continue;
-                EditorGUI.BeginChangeCheck(); ChineseInspector.DrawConditions(property.FindPropertyRelative("conditions"));
+                EditorGUI.BeginChangeCheck();
+                if (action) CombatLocomotionInspectorGUI.DrawActionDestination(property, profile);
+                else ChineseInspector.DrawConditions(property.FindPropertyRelative("conditions"), profile.actionSet);
                 bool changed = EditorGUI.EndChangeCheck();
                 if (serialized.ApplyModifiedProperties() || changed)
                     ViewRoot.schedule.Execute(() => { if (this) RefreshAll(); });
@@ -437,10 +449,7 @@ namespace CombatEditor.Authoring
 
         void BuildSimulator()
         {
-            var fields = new ScrollView { name = "移动意图检查配置" }; fields.style.maxHeight = workspaceRoot != null ? 75 : 280; simulator.Add(fields);
-            var intent = new TextField("移动意图标识") { value = simulatedIntent, name = "模拟移动意图" }; fields.Add(intent);
-            intent.RegisterValueChangedCallback(evt => { simulatedIntent = evt.newValue; InvalidateSimulation(); });
-            intent.tooltip = CombatLocomotionInspectorGUI.Tooltip("移动意图标识");
+            var fields = new ScrollView { name = "移动规则检查配置" }; fields.style.maxHeight = workspaceRoot != null ? 75 : 280; simulator.Add(fields);
             AddSimulationFloat(fields, "当前控制速度（米／秒）", simulatedSpeed, value => simulatedSpeed = value, "模拟移动速度");
             AddSimulationFloat(fields, "连续移动输入（秒）", simulatedMovingSeconds, value => simulatedMovingSeconds = value, "模拟移动输入时长");
             AddSimulationFloat(fields, "来源状态持续（秒）", simulatedStateSeconds, value => simulatedStateSeconds = value, "模拟来源状态时长");
@@ -456,10 +465,12 @@ namespace CombatEditor.Authoring
             AddSimulationFloat(conditions, "自身资源", simulatedResource, value => simulatedResource = value, "模拟自身资源");
             AddSimulationText(conditions, "自定义判断结果", simulatedRegistered, value => simulatedRegistered = value, "模拟自定义条件", "每项写成标识=true 或 标识=false；未填写的判断仍视为未注册");
             conditions.tooltip = "这些数据仅用于检查。命中确认按未命中处理；自定义判断使用此处的模拟结果。实际游戏应提供真实条件来源。";
-            var actions = new VisualElement(); actions.style.flexDirection = FlexDirection.Row; fields.Add(actions);
-            actions.Add(new Button(() => EvaluateSimulatedIntent()) { text = "检查规则与条件", name = "检查模拟移动意图" });
-            inspectSimulatedRule = new Button(() => SelectTransition(simulatedRuleId)) { text = "查看选中规则", name = "查看模拟移动规则" }; actions.Add(inspectSimulatedRule); inspectSimulatedRule.SetEnabled(false);
-            simulationResult = new Label("以当前来源状态和预览请求时间进行检查。") { name = "移动意图检查结果" }; simulationResult.style.display = DisplayStyle.None; fields.Add(simulationResult);
+            fields.Add(new Button(() => EvaluateSimulatedRule())
+            {
+                text = "检查规则与条件", name = "检查模拟移动规则",
+                tooltip = "检查选中规则的来源窗口和附加条件。请在 Play 模拟中验证真实输入、动作结束与跨帧脚步事件。"
+            });
+            simulationResult = new Label("以当前来源状态和预览请求时间进行检查。") { name = "移动规则检查结果" }; simulationResult.style.display = DisplayStyle.None; fields.Add(simulationResult);
         }
 
         void AddSimulationFloat(VisualElement parent, string label, float value, Action<float> assign, string elementName)
@@ -476,15 +487,15 @@ namespace CombatEditor.Authoring
 
         void InvalidateSimulation()
         {
-            simulatedRuleId = null; inspectSimulatedRule?.SetEnabled(false);
             if (simulationResult != null) simulationResult.text = "以当前来源状态和预览请求时间进行检查；参数修改后请重新检查。";
             diagnostics?.ClearGroup("locomotion.simulation");
         }
 
-        public bool EvaluateSimulatedIntent()
+        public bool EvaluateSimulatedRule()
         {
-            simulatedRuleId = null; inspectSimulatedRule?.SetEnabled(false);
-            if (!profile || standalone || Source == null || !Source.footstepProfile || Source.footstepProfile.Duration <= 0)
+            var rule = SelectedTransition;
+            if (rule == null) return SimulationError("请先选择移动衔接规则。");
+            if (!profile || FootstepMode || Source == null || !Source.footstepProfile || Source.footstepProfile.Duration <= 0)
                 return SimulationError("请先选择有脚步素材的来源状态。");
             var self = new CombatConditionValues(); var target = new CombatConditionValues();
             if (!TryFillValues(self, simulatedSelfTags, simulatedSelfAttributes, out var parseReason) || !TryFillValues(target, simulatedTargetTags, simulatedTargetAttributes, out parseReason))
@@ -498,23 +509,21 @@ namespace CombatEditor.Authoring
                     return SimulationError("自定义判断格式应为 标识=true 或 标识=false：" + entry);
                 bool result = allowed; registered[pair[0].Trim()] = _ => new CombatConditionResult(result, "模拟自定义判断未满足：" + pair[0].Trim());
             }
-            var request = new CombatLocomotionRequest { intentId = simulatedIntent, ruleId = SelectedTransition != null && SelectedTransition.trigger != CombatLocomotionTrigger.Intent ? SelectedTransition.id : null,
+            var request = new CombatLocomotionRequest { ruleId = rule.id,
                 speed = simulatedSpeed, movingInputSeconds = simulatedMovingSeconds, sourceStateSeconds = simulatedStateSeconds, turnAngle = simulatedAngle, grounded = simulatedGrounded, elapsedSeconds = simulatedWaiting,
                 conditionContext = new CombatConditionContext(self, target, simulatedResource), registeredConditions = registered };
             bool selected = CombatLocomotionRules.TrySelect(profile, sourceId, sourceCut / Source.footstepProfile.Duration, request, out var decision);
-            simulatedRuleId = decision.Rule?.id; inspectSimulatedRule?.SetEnabled(simulatedRuleId != null);
             string ruleText = decision.Rule == null ? "" : "\n规则：" + decision.Rule.displayName + "，优先级 " + decision.Rule.priority + "，目标 " + StateName(decision.Rule.targetId);
             simulationResult.text = "检查结果：" + DecisionStatusName(decision.Status) + ruleText + "\n" + decision.Reason;
             if (decision.Status == CombatLocomotionDecisionStatus.Waiting) simulationResult.text += "\n剩余等待预算：" + decision.WaitSecondsRemaining.ToString("F3") + " 秒；调整预览请求时间和已等待时间后重新检查。";
-            var severity = decision.Status == CombatLocomotionDecisionStatus.Ambiguous ? CombatDiagnosticSeverity.Error
-                : decision.Status == CombatLocomotionDecisionStatus.Ready || decision.Status == CombatLocomotionDecisionStatus.Started
+            var severity = decision.Status == CombatLocomotionDecisionStatus.Ready || decision.Status == CombatLocomotionDecisionStatus.Started
                 ? CombatDiagnosticSeverity.Information : CombatDiagnosticSeverity.Warning;
             var diagnosticProfile = profile;
-            string diagnosticRuleId = simulatedRuleId;
+            string diagnosticRuleId = rule.id;
             float diagnosticCut = sourceCut;
             diagnostics?.SetGroup("locomotion.simulation", new[] {
-                new CombatDiagnosticEntry("current-intent", severity, "移动规则检查", simulationResult.text, profile,
-                    diagnosticRuleId == null ? (Action)null : () => LocateTransitionConfiguration(diagnosticProfile, diagnosticRuleId, diagnosticCut))
+                new CombatDiagnosticEntry("current-rule", severity, "移动规则检查", simulationResult.text, profile,
+                    () => LocateTransitionConfiguration(diagnosticProfile, diagnosticRuleId, diagnosticCut))
             });
             return selected;
         }
@@ -523,7 +532,7 @@ namespace CombatEditor.Authoring
         {
             string message = "无法检查：" + reason;
             if (simulationResult != null) simulationResult.text = message;
-            diagnostics?.SetGroup("locomotion.simulation", new[] { CombatDiagnosticEntry.Error("invalid-intent", "移动规则检查", message, profile) });
+            diagnostics?.SetGroup("locomotion.simulation", new[] { CombatDiagnosticEntry.Error("invalid-rule", "移动规则检查", message, profile) });
             return false;
         }
 
@@ -534,7 +543,6 @@ namespace CombatEditor.Authoring
                 case CombatLocomotionDecisionStatus.Ready: return "可开始衔接";
                 case CombatLocomotionDecisionStatus.Waiting: return "等待可衔接";
                 case CombatLocomotionDecisionStatus.Started: return "已开始衔接";
-                case CombatLocomotionDecisionStatus.Ambiguous: return "规则冲突";
                 case CombatLocomotionDecisionStatus.Expired: return "等待已超时";
                 default: return "请求被拒绝";
             }

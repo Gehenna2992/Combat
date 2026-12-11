@@ -5,33 +5,6 @@ namespace CombatEditor.Authoring
 {
     public sealed partial class CombatPreview
     {
-        Vector3 simulationTargetOffset, simulationTargetVelocity;
-        public Vector3 SimulationTargetOffset => simulationTargetOffset;
-        public Vector3 SimulationTargetVelocity => simulationTargetVelocity;
-        Vector3 SimulationTargetBase => Vector3.forward * distance + simulationTargetOffset;
-
-        public void SetSimulationTargetOffset(Vector3 value)
-        {
-            if (!Finite(value)) return;
-            var delta = value - simulationTargetOffset; simulationTargetOffset = value;
-            if (World != null)
-            {
-                World.target.position += delta;
-                if (target) target.transform.SetPositionAndRotation(World.target.position, World.target.rotation);
-            }
-            else if (pose != null) Seek(pose, Cursor);
-            else if (target) target.transform.position += delta;
-        }
-
-        public void SetSimulationTargetVelocity(Vector3 value)
-        { if (Finite(value)) simulationTargetVelocity = value; }
-
-        void AdvanceSimulationTarget(float delta)
-        {
-            if (World == null || !CombatValidation.Finite(delta) || delta <= 0 || World.target.health <= 0) return;
-            World.target.position += simulationTargetVelocity * delta;
-        }
-
         // Rotating GUI textures can transform Unity's group clip, so clip projected
         // segments explicitly and keep their whole stroke inside the viewport.
         static bool ClipTargetingLine(Rect viewport, ref Vector2 a, ref Vector2 b, float width)
@@ -132,6 +105,7 @@ namespace CombatEditor.Authoring
                 if (targetPoint.HasValue)
                 {
                     var point = targetPoint.Value + Vector3.up * .08f;
+                    if (actor != null) point += actorOffset;
                     var targetColor = targetValid ? new Color(.4f, 1, .65f) : new Color(1, .7f, .3f);
                     Line(origin, point, targetColor, 2);
                     const int segments = 32; float radius = .45f;

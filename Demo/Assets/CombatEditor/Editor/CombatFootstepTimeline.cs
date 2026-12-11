@@ -27,17 +27,20 @@ namespace CombatEditor.Authoring
         public float Cursor => cursor;
         public float? TransitionTime => transitionTime;
         public CombatFootstepMarker SelectedMarker => profile?.markers?.Find(item => item != null && item.id == selection);
-        float Duration => Mathf.Max(.001f, profile ? profile.Duration : 1);
+        float Duration => profile && profile.Duration > 0 ? profile.Duration : 1;
         float Frame => 1f / Mathf.Clamp(profile ? profile.authoringFps : 60, 1, 240);
         float Width => Mathf.Max(1, canvas.contentRect.width - Left - 14);
         float X(float time) => Left + Width * time / Duration;
         bool Visible(CombatFootstepMarker marker) => marker != null && CombatValidation.Finite(marker.time) && marker.time >= 0 &&
-            marker.time <= Duration && (!profile || !profile.looping || marker.time < Duration) && Enum.IsDefined(typeof(CombatFootstepEvent), marker.kind);
+            marker.time <= Duration && Enum.IsDefined(typeof(CombatFootstepEvent), marker.kind);
         float Time(float x) => Mathf.Clamp((x - Left) / Width * Duration, 0, Duration);
         float Snap(float time)
         {
-            float end = profile && profile.looping ? Mathf.Max(0, Mathf.Floor((profile.Duration - .00001f) / Frame) * Frame) : Duration;
-            return Mathf.Clamp(Mathf.Round(time / Frame) * Frame, 0, end);
+            float end = profile.Duration;
+            float frame = Frame;
+            float sample = Mathf.Clamp(time, 0, end);
+            float snapped = Mathf.Min(Mathf.Round(sample / frame) * frame, end);
+            return end - sample <= Mathf.Abs(snapped - sample) ? end : snapped;
         }
         public CombatFootstepTimeline()
         {

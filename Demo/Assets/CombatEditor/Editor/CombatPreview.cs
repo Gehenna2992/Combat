@@ -8,8 +8,9 @@ namespace CombatEditor.Authoring
     {
         PreviewRenderUtility renderer;
         const float NavigationFieldOfView=35;
+        internal const float DefaultGroundSize=24;
         CombatStageLighting.Environment lightingEnvironment;
-        GameObject player, target, hitSphere, contactSphere;
+        GameObject player, target, floor, hitSphere, contactSphere;
         CombatAnimationDriver playerAnimation, targetAnimation;
         float playerAnimationAdvancedDelta, targetAnimationAdvancedDelta;
         Material actorMaterial, targetMaterial, rangeMaterial, floorMaterial;
@@ -35,6 +36,9 @@ namespace CombatEditor.Authoring
         float distance=1.5f;
         float targetFacing=180;
         float lightIntensity=1;
+        float groundSize=DefaultGroundSize;
+        Vector3 actorOffset;
+        Vector3 PreviewTargetBase => Vector3.forward * distance;
         public float LightIntensity
         {
             get=>lightIntensity;
@@ -65,7 +69,7 @@ namespace CombatEditor.Authoring
         public void Configure(CombatActionSet value, GameObject model, float targetDistance, float targetFacingDegrees=180)
         {
             Dispose();set=value;distance=targetDistance;targetFacing=NormalizeTargetFacing(targetFacingDegrees,targetFacing);
-            view.Initialize(new Vector3(0,.9f,distance*.5f));
+            view.Initialize(actorOffset+new Vector3(0,.9f,distance*.5f));
             renderer=new PreviewRenderUtility();renderer.cameraFieldOfView=NavigationFieldOfView;
             CombatStageLighting.ConfigureCamera(renderer.camera);
             lightingEnvironment=CombatStageLighting.CreateEnvironment(immediateCleanup:true);
@@ -74,19 +78,44 @@ namespace CombatEditor.Authoring
             actorMaterial=Material(CombatStageLighting.Player);targetMaterial=Material(CombatStageLighting.Target);
             rangeMaterial=Material(new Color(1,.18f,.12f),true);floorMaterial=Material(CombatStageLighting.Floor);
             player=Actor("攻击方",model,actorMaterial);target=Actor("受击方",model,targetMaterial);
-            target.transform.position=SimulationTargetBase;target.transform.rotation=Quaternion.Euler(0,targetFacing,0);
-            var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);floor.name="验证地面";floor.transform.position=new Vector3(0,-.05f,1);
-            floor.transform.localScale=new Vector3(8,.1f,8);floor.GetComponent<Renderer>().sharedMaterial=floorMaterial;RemoveCollider(floor);renderer.AddSingleGO(floor);
+            player.transform.position=actorOffset;
+            target.transform.position=PreviewTargetBase+actorOffset;target.transform.rotation=Quaternion.Euler(0,targetFacing,0);
+            floor=GameObject.CreatePrimitive(PrimitiveType.Cube);floor.name="验证地面";floor.transform.position=new Vector3(0,-.05f,1);
+            floor.transform.localScale=new Vector3(groundSize,.1f,groundSize);floor.GetComponent<Renderer>().sharedMaterial=floorMaterial;RemoveCollider(floor);renderer.AddSingleGO(floor);
             hitSphere=new GameObject("命中范围线框");rangeMesh=WireSphere();hitSphere.AddComponent<MeshFilter>().sharedMesh=rangeMesh;hitSphere.AddComponent<MeshRenderer>().sharedMaterial=rangeMaterial;
             renderer.AddSingleGO(hitSphere);hitSphere.SetActive(false);
             contactSphere=GameObject.CreatePrimitive(PrimitiveType.Sphere);RemoveCollider(contactSphere);contactSphere.transform.localScale=Vector3.one*.08f;
             contactSphere.GetComponent<Renderer>().sharedMaterial=rangeMaterial;renderer.AddSingleGO(contactSphere);contactSphere.SetActive(false);
             sourcePathMaterial=Material(new Color(.25f,.85f,.8f),true);targetPathMaterial=Material(new Color(1,.7f,.3f),true);
             sourcePath=PathObject("源动作轨迹",sourcePathMaterial);targetPath=PathObject("目标动作轨迹",targetPathMaterial);
+            sourcePath.transform.position=actorOffset;targetPath.transform.position=actorOffset;
             InitializePresentation();
             InitializeHitPreview();
             playerAnimation=new CombatAnimationDriver(player.GetComponentInChildren<Animator>());
             targetAnimation=new CombatAnimationDriver(target.GetComponentInChildren<Animator>());
+        }
+        internal static float NormalizeGroundSize(float value) =>
+            CombatValidation.Finite(value) ? Mathf.Max(.1f,value) : DefaultGroundSize;
+
+        internal void SetGroundSize(float value)
+        {
+            groundSize=NormalizeGroundSize(value);
+            if(floor)floor.transform.localScale=new Vector3(groundSize,.1f,groundSize);
+        }
+
+        internal void SetActorOffset(Vector3 value)
+        {
+            // Keep the sandbox and authored motion in their original coordinate system.
+            var delta=value-actorOffset;
+            if(!Finite(delta)||value.Equals(actorOffset))return;
+            actorOffset=value;
+            if(renderer==null)return;
+            player.transform.position+=delta;target.transform.position+=delta;
+            sourcePath.transform.position=value;targetPath.transform.position=value;
+            if(contactSphere.activeSelf)contactSphere.transform.position+=delta;
+            if(shotPlacementView!=null)
+                shotPlacementView.SetFraming(shotPlacementView.Position+delta,shotPlacementView.Rotation,shotPlacementView.Distance);
+            OffsetPresentation(delta);
         }
         public static float NormalizeTargetFacing(float degrees,float fallback=180)
         {
@@ -162,7 +191,7 @@ namespace CombatEditor.Authoring
             }
             var mesh=new Mesh{hideFlags=HideFlags.HideAndDontSave};mesh.vertices=vertices;mesh.SetIndices(indices,MeshTopology.Lines,0);return mesh;
         }
-        public void Seek(CombatAction action,float time)
+        public void Seek(CombatAction action,float time,CombatEffectCue selectedEffect=null)
         {
             if(action==null||!CombatValidation.Finite(action.duration)||action.duration<=0)return;
             if(PlacingCameraShot && (pose!=action || Cursor!=time)) EndCameraShotPlacement();
@@ -174,12 +203,12 @@ namespace CombatEditor.Authoring
             transition=null;TransitionPlaying=false;
             World?.Dispose();World=null;
             var motion=CombatMotion.Sample(action,Cursor);
-            player.transform.SetPositionAndRotation(motion.position,motion.rotation);
-            target.transform.SetPositionAndRotation(SimulationTargetBase,Quaternion.Euler(0,targetFacing,0));
+            player.transform.SetPositionAndRotation(motion.position+actorOffset,motion.rotation);
+            target.transform.SetPositionAndRotation(PreviewTargetBase+actorOffset,Quaternion.Euler(0,targetFacing,0));
             playerAnimation.Seek(action,Cursor);contactSphere.SetActive(false);Range(action,Cursor);
             SetPath(sourcePath,ref sourcePathMesh,t=>CombatMotion.Sample(action,t*action.duration));
             targetPath.SetActive(false);
-            SeekPresentation(action,Cursor,player,playerAnimation);
+            SeekPresentation(action,Cursor,player,playerAnimation,selectedEffect);
         }
         GameObject PathObject(string name,Material material)
         {
@@ -229,9 +258,9 @@ namespace CombatEditor.Authoring
             var motion=EnemyPreviewMotion(transition.Motion(transitionCursor));
             var animation=enemyDefinition?targetAnimation:playerAnimation;
             if(enemyDefinition)
-            {target.transform.SetPositionAndRotation(motion.position,motion.rotation);player.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);}
+            {target.transform.SetPositionAndRotation(motion.position+actorOffset,motion.rotation);player.transform.SetPositionAndRotation(actorOffset,Quaternion.identity);}
             else
-            {player.transform.SetPositionAndRotation(motion.position,motion.rotation);target.transform.SetPositionAndRotation(SimulationTargetBase,Quaternion.Euler(0,targetFacing,0));}
+            {player.transform.SetPositionAndRotation(motion.position+actorOffset,motion.rotation);target.transform.SetPositionAndRotation(PreviewTargetBase+actorOffset,Quaternion.Euler(0,targetFacing,0));}
             if(transitionCursor<transition.CutSeconds)
             {Cursor=transition.SourceTime(transitionCursor);animation.Seek(transition.Source,Cursor);}
             else
@@ -258,10 +287,9 @@ namespace CombatEditor.Authoring
             ClearPresentation();
             transition=null;TransitionPlaying=false;sourcePath.SetActive(false);targetPath.SetActive(false);
             World?.Dispose();World=new CombatSandbox(set,distance);
-            World.target.position=SimulationTargetBase;
             EnableExecutionDiagnostics();
-            player.transform.SetPositionAndRotation(World.player.position,World.player.rotation);
-            World.target.rotation=Quaternion.Euler(0,targetFacing,0);target.transform.SetPositionAndRotation(World.target.position,World.target.rotation);
+            player.transform.SetPositionAndRotation(World.player.position+actorOffset,World.player.rotation);
+            World.target.rotation=Quaternion.Euler(0,targetFacing,0);target.transform.SetPositionAndRotation(World.target.position+actorOffset,World.target.rotation);
             playerAnimation.Dispose();targetAnimation.Dispose();
             playerAnimation=new CombatAnimationDriver(player.GetComponentInChildren<Animator>());
             targetAnimation=new CombatAnimationDriver(target.GetComponentInChildren<Animator>());
@@ -293,7 +321,7 @@ namespace CombatEditor.Authoring
             actor.runner.Ended += (instance, reason) => EndPreviewAnimation(animation, instance, reason);
             actor.runner.Motion += (instance, delta, turn) =>
             {
-                source.transform.SetPositionAndRotation(actor.position, actor.rotation);
+                source.transform.SetPositionAndRotation(actor.position+actorOffset,actor.rotation);
                 float seconds = actor.runner.MotionSampleDelta;
                 animation.Evaluate(seconds, instance);
                 if(isPlayer) playerAnimationAdvancedDelta += seconds; else targetAnimationAdvancedDelta += seconds;
@@ -317,15 +345,14 @@ namespace CombatEditor.Authoring
             if(!Simulating||World==null)return;
             playerAnimationAdvancedDelta = targetAnimationAdvancedDelta = 0;
             playerHitSampler?.BeginTick(); targetHitSampler?.BeginTick();
-            AdvanceSimulationTarget(delta);
             EnemyBrain?.Tick(delta);
             World.Tick(delta);FinishHitSampling();
             FinishPreviewAnimation(playerAnimation,World.player.runner,playerAnimationAdvancedDelta);
             FinishPreviewAnimation(targetAnimation,World.target.runner,targetAnimationAdvancedDelta);
-            player.transform.SetPositionAndRotation(World.player.position,World.player.rotation);target.transform.SetPositionAndRotation(World.target.position,World.target.rotation);
+            player.transform.SetPositionAndRotation(World.player.position+actorOffset,World.player.rotation);target.transform.SetPositionAndRotation(World.target.position+actorOffset,World.target.rotation);
             var current=enemyDefinition?World.target.runner.Current:World.player.runner.Current;
             if(current!=null) { Cursor=current.Time;Range(current.Definition,Cursor,enemyDefinition?target.transform:player.transform); }else HideHitRanges();
-            if(World.LastHit.HasValue){contactSphere.SetActive(true);contactSphere.transform.position=World.LastHit.Value.point;}
+            if(World.LastHit.HasValue){contactSphere.SetActive(true);contactSphere.transform.position=World.LastHit.Value.point+actorOffset;}
             TickPresentation(delta);
         }
         public void Pause() { Simulating=false;presentationAudio?.SetPaused(true); }
@@ -590,7 +617,7 @@ namespace CombatEditor.Authoring
             ResetLocomotion();
             playerAnimation?.Dispose();targetAnimation?.Dispose();playerAnimation=null;targetAnimation=null;
             lightingEnvironment?.Dispose();lightingEnvironment=null;
-            renderer?.Cleanup();renderer=null;
+            renderer?.Cleanup();renderer=null;floor=null;
             if(rangeMesh)UnityEngine.Object.DestroyImmediate(rangeMesh);rangeMesh=null;
             if(sourcePathMesh)UnityEngine.Object.DestroyImmediate(sourcePathMesh);sourcePathMesh=null;
             if(targetPathMesh)UnityEngine.Object.DestroyImmediate(targetPathMesh);targetPathMesh=null;

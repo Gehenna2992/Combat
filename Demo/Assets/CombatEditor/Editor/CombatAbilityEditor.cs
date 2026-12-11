@@ -81,7 +81,6 @@ namespace CombatEditor.Authoring
             asset.RegisterValueChangedCallback(evt => ApplyLibrary(evt.newValue as CombatAbilityLibrary, true)); toolbar.Add(asset);
             toolbar.Add(new ToolbarButton(CreateLibrary) { text = "新建库", tooltip = "创建技能与 Buff 资产；选择动作集后自动装配" });
             toolbar.Add(new ToolbarButton(() => CombatAttributeImportWindow.Open(this)) { text = "导入属性", name = "导入共享属性", tooltip = "从其他技能库复制属性，保留稳定标识；已有同标识属性跳过且不覆盖" });
-            toolbar.Add(new ToolbarButton(MigrateLegacyBuffs) { text = "迁移旧配置", name = "迁移旧技能Buff", tooltip = "将旧技能消耗、冷却、启动条件、伤害强化与命中效果迁入动作时间轴，支持撤销" });
             toolbar.Add(new ToolbarButton(() => { AssetDatabase.SaveAssets(); PublishDiagnostics(); }) { text = "保存与校验" });
             var footer = CombatWorkbench.Split("技能诊断分隔", 1, 26, TwoPaneSplitViewOrientation.Vertical); rootVisualElement.Add(footer);
             var body = new VisualElement(); body.style.minHeight = 250; footer.Add(body);
@@ -133,18 +132,7 @@ namespace CombatEditor.Authoring
                 Undo.RecordObject(set, "装配技能与 Buff 库"); set.abilityLibrary = value; EditorUtility.SetDirty(set); ChineseInspector.NotifyReferenceChanged(set);
             }
             library = value; selectedId = ""; result = ""; scroll = Vector2.zero;
-            MigrateLegacyBuffs();
             rootVisualElement.Q<ObjectField>("技能库引用")?.SetValueWithoutNotify(value); Changed();
-        }
-        void MigrateLegacyBuffs()
-        {
-            if(!CombatActionTimelineMigration.HasLegacyConfiguration(library,set))return;
-            var migration=CombatActionTimelineMigration.MigrateLibrary(library,set);
-            if(migration.Errors.Count>0)
-            {result=string.Join("\n",migration.Errors);resultSeverity=CombatDiagnosticSeverity.Error;}
-            else if(migration.Changed)
-            {result="已迁移 "+migration.AddedItems+" 项启动配置、条件强化与命中规则；支持撤销，原资产已备份。";resultSeverity=CombatDiagnosticSeverity.Information;}
-            Changed();
         }
         void CreateLibrary()
         {
@@ -200,8 +188,6 @@ namespace CombatEditor.Authoring
             {
                 library = set.abilityLibrary; rootVisualElement.Q<ObjectField>("技能库引用")?.SetValueWithoutNotify(library); selectedId = "";
             }
-            var migrationButton=rootVisualElement.Q<ToolbarButton>("迁移旧技能Buff");
-            if(migrationButton!=null)migrationButton.style.display=CombatActionTimelineMigration.HasLegacyConfiguration(library,set)?DisplayStyle.Flex:DisplayStyle.None;
             RefreshList(); inspector?.MarkDirtyRepaint(); PublishDiagnostics(); Repaint();
         }
         void RefreshList()
@@ -343,7 +329,7 @@ namespace CombatEditor.Authoring
             if (library == owner && category == type && selectedId == id) selectedId = "";
             EditorUtility.SetDirty(owner); ChineseInspector.NotifyReferenceChanged(owner);
             SetResult("已删除，可用撤销恢复；引用该配置的地方会在校验中报告。", CombatDiagnosticSeverity.Information);
-            if(type==CombatAbilityCategory.Ability&&set&&set.abilityLibrary==owner)MigrateLegacyBuffs();Changed();
+            Changed();
         }
         void ClearSearch() { search = ""; rootVisualElement.Q<TextField>("技能搜索")?.SetValueWithoutNotify(""); }
         void DrawInspector()
@@ -368,7 +354,7 @@ namespace CombatEditor.Authoring
                     EditorGUILayout.LabelField(CategoryName(category) + "配置", EditorStyles.boldLabel);
                     CombatAbilityGUI.DrawIdentity(item);
                     if (category == CombatAbilityCategory.Attribute) CombatAbilityGUI.DrawAttribute(item);
-                    else if (category == CombatAbilityCategory.Effect) CombatAbilityGUI.DrawEffect(item, library);
+                    else if (category == CombatAbilityCategory.Effect) CombatAbilityGUI.DrawEffect(item, library, set);
                     else if (category == CombatAbilityCategory.Ability) CombatAbilityGUI.DrawAbility(item, library, set);
                     else CombatAbilityGUI.DrawStateRule(item, library, set);
                 }
@@ -377,8 +363,6 @@ namespace CombatEditor.Authoring
                 {
                     referenceLocations = null;
                     EditorUtility.SetDirty(library);ChineseInspector.NotifyReferenceChanged(library);RefreshList();PublishDiagnostics();
-                    if(category==CombatAbilityCategory.Ability&&set)
-                        EditorApplication.delayCall+=()=>{if(this&&library)MigrateLegacyBuffs();};
                 }
             }
             finally { EditorGUIUtility.labelWidth = labelWidth; EditorGUILayout.EndScrollView(); }

@@ -39,12 +39,16 @@ namespace CombatEditor.Authoring
                 case CombatConditionKind.Tag:
                     return who + (expected ? "拥有" : "未拥有") + "标签“" + (string.IsNullOrWhiteSpace(key) ? "未指定标签" : key) + "”";
                 case CombatConditionKind.Attribute:
+                case CombatConditionKind.EffectStacks:
                     string[] comparisons = { "＝", "≠", "＞", "≥", "＜", "≤" };
                     int comparison = condition.FindPropertyRelative("comparison").intValue;
                     if (comparison < 0 || comparison >= comparisons.Length) return "无效属性比较（不会触发）";
                     if (!CombatValidation.Finite(condition.FindPropertyRelative("value").floatValue)) return "无效属性比较值（不会触发）";
-                    string test = who + "的“" + Reference(library?.FindAttribute(key)?.displayName, key, "属性") + "” " +
-                        comparisons[comparison] + " " + Number(condition.FindPropertyRelative("value").floatValue);
+                    var kind = (CombatConditionKind)condition.FindPropertyRelative("kind").intValue;
+                    string label = kind == CombatConditionKind.EffectStacks
+                        ? "“" + Reference(library?.FindEffect(key)?.displayName, key, "Buff") + "”层数"
+                        : "“" + Reference(library?.FindAttribute(key)?.displayName, key, "属性") + "”";
+                    string test = who + "的" + label + " " + comparisons[comparison] + " " + Number(condition.FindPropertyRelative("value").floatValue);
                     return expected ? test : "要求“" + test + "”不成立";
                 case CombatConditionKind.HitConfirmed: return expected ? "当前动作已确认普通命中" : "当前动作尚未确认普通命中";
                 case CombatConditionKind.Registered:
@@ -73,7 +77,9 @@ namespace CombatEditor.Authoring
                 if (trigger == (int)CombatHitEffectTrigger.Miss && target == (int)CombatEffectTarget.Target) who = "无效对象：未命中没有本次敌人";
                 float duration = application.FindPropertyRelative("durationOverride").floatValue;
                 string lifetime = Lifetime(definition, duration);
-                effects.Add("给" + who + "施加“" + Reference(definition?.displayName, id, "Buff") + "”（" + lifetime + "）");
+                int stacks = Math.Max(1, application.FindPropertyRelative("stackCount").intValue);
+                string amount = definition?.durationMode == CombatEffectDurationMode.Instant ? "" : stacks + " 层";
+                effects.Add("给" + who + "施加" + amount + "“" + Reference(definition?.displayName, id, "Buff") + "”（" + lifetime + "）");
             }
             var changes=rule.FindPropertyRelative("attributeChanges");
             for(int i=0;changes!=null&&i<changes.arraySize;i++)
@@ -99,8 +105,6 @@ namespace CombatEditor.Authoring
                 " → " + (effects.Count == 0 ? "未配置执行结果" : string.Join("；", effects)) + "；" + count;
             string abilityId = rule.FindPropertyRelative("requiredAbilityId").stringValue;
             if (!string.IsNullOrEmpty(abilityId)) summary += "；仅限技能链“" + Reference(library?.FindAbility(abilityId)?.displayName, abilityId, "技能") + "”";
-            if (rule.FindPropertyRelative("useTriggerRange").boolValue) summary += "；同时限定旧范围 " + Number(rule.FindPropertyRelative("triggerStart").floatValue) + "～" + Number(rule.FindPropertyRelative("triggerEnd").floatValue) + " 秒";
-            if (!string.IsNullOrEmpty(rule.FindPropertyRelative("sharedScopeId").stringValue)) summary += "；与其他命中窗口的同组旧规则共享次数";
             return summary;
         }
     }
