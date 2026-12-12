@@ -144,11 +144,7 @@ namespace CombatEditor
                     bool crossed = cue.mode == CombatBuffCueMode.ActionStart ? initialize :
                         initialize ? Mathf.Abs(cue.start - time) < .00001f : previous < cue.start && time >= cue.start;
                     if (!crossed || !playback.fired.Add(cue.id)) continue;
-                    if (!BuffConditionsAllow(cue, instance, Context.Target) || Current != instance) continue;
-                    var target = cue.target == CombatEffectTarget.Self ? Effects : ResolveEffects(Context.Target);
-                    if (target == null) { Log(cue.displayName + "失败：缺少效果目标", CombatRuntimeTopic.Buff); continue; }
-                    if (ApplySourceEffect(target, cue.effectId, this, cue.duration, cue.stackCount, out var reason) == 0)
-                        Log(cue.displayName + "失败：" + reason, CombatRuntimeTopic.Buff);
+                    TriggerBuff(cue, instance, playback);
                 }
             }
         }
@@ -169,22 +165,34 @@ namespace CombatEditor
                 {
                     if (Current != instance) return;
                     if (cue.mode != CombatBuffCueMode.ConditionRange || cue.InputPressKey != record.key ||
-                        time + .0000005f < cue.start || time + .0000005f >= cue.end || !cue.clearOnTrigger && playback.fired.Contains(cue.id))
+                        time + .0000005f < cue.start || time + .0000005f >= cue.end ||
+                        cue.TriggerResult == CombatBuffCueResult.Apply && playback.fired.Contains(cue.id))
                         continue;
-                    if (!BuffConditionsAllow(cue, instance, Context.Target, record.key) || Current != instance) continue;
-                    var target = cue.target == CombatEffectTarget.Self ? Effects : ResolveEffects(Context.Target);
-                    if (target == null) { Log(cue.displayName + "失败：缺少效果目标", CombatRuntimeTopic.Buff); continue; }
-
-                    if (cue.clearOnTrigger)
-                    {
-                        target.RemoveEffects(cue.effectId);
-                        continue;
-                    }
-
-                    playback.fired.Add(cue.id);
-                    if (ApplySourceEffect(target, cue.effectId, this, 0, cue.stackCount, out var reason) == 0)
-                        Log(cue.displayName + "失败：" + reason, CombatRuntimeTopic.Buff);
+                    TriggerBuff(cue, instance, playback, record.key);
                 }
+            }
+        }
+
+        void TriggerBuff(CombatBuffCue cue, CombatActionInstance instance, BuffPlayback playback, string pressedInputKey = null)
+        {
+            if (!BuffConditionsAllow(cue, instance, Context.Target, pressedInputKey) || Current != instance) return;
+            var target = cue.target == CombatEffectTarget.Self ? Effects : ResolveEffects(Context.Target);
+            if (target == null) { Log(cue.displayName + "失败：缺少效果目标", CombatRuntimeTopic.Buff); return; }
+
+            switch (cue.TriggerResult)
+            {
+                case CombatBuffCueResult.Apply:
+                    bool input = cue.mode == CombatBuffCueMode.ConditionRange;
+                    if (input) playback.fired.Add(cue.id);
+                    if (ApplySourceEffect(target, cue.effectId, this, input ? 0 : cue.duration, cue.stackCount, out var reason) == 0)
+                        Log(cue.displayName + "失败：" + reason, CombatRuntimeTopic.Buff);
+                    break;
+                case CombatBuffCueResult.Reduce:
+                    target.ReduceEffectStacks(cue.effectId, Math.Max(1, cue.stackCount));
+                    break;
+                case CombatBuffCueResult.Clear:
+                    target.RemoveEffects(cue.effectId);
+                    break;
             }
         }
 

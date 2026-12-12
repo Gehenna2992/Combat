@@ -162,13 +162,18 @@ namespace CombatEditor.Authoring
             locomotionCursor = 0;
             LocomotionDuration = 0;
             LocomotionCutTime = LocomotionSourceCut = 0; locomotionPendingTransition = null;
+            LocomotionConfigurationInvalid = false;
             reason = "";
             if (renderer == null || !locomotion || !locomotion.controller)
                 return LocomotionFailed("请指定移动状态绑定与动画控制器。", out reason);
             if (!CombatValidation.Finite(elapsed) || elapsed < 0 || !CombatValidation.Finite(sourceTime) || sourceTime < 0)
                 return LocomotionFailed("预览请求／切换时间与播放时间必须是大于等于零的有限数值。", out reason);
             var errors = CombatLocomotionControllerValidation.Validate(locomotion);
-            if (errors.Count > 0) return LocomotionFailed(string.Join("\n", errors), out reason);
+            if (errors.Count > 0)
+            {
+                LocomotionConfigurationInvalid = true;
+                return LocomotionFailed(string.Join("\n", errors), out reason);
+            }
             var rule = locomotion.FindTransition(ruleId);
             if (rule == null) return LocomotionFailed("所选衔接规则不存在。", out reason);
             var source = locomotion.Find(rule.sourceId);

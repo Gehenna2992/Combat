@@ -136,7 +136,9 @@ namespace CombatEditor
                     string label = name + cue.displayName + "：";
                     ValidateId(cue.id, ids, errors, label + "时间轴片段");
                     bool modeValid = Enum.IsDefined(typeof(CombatBuffCueMode), cue.mode);
-                    if (!modeValid || !Enum.IsDefined(typeof(CombatEffectTarget), cue.target)) errors.Add(label + "效果目标或施加方式无效");
+                    var result = cue.TriggerResult;
+                    if (!modeValid || !Enum.IsDefined(typeof(CombatEffectTarget), cue.target)) errors.Add(label + "效果目标或触发方式无效");
+                    if (!Enum.IsDefined(typeof(CombatBuffCueResult), result)) errors.Add(label + "触发结果无效");
                     if (!string.IsNullOrEmpty(cue.requiredAbilityId) &&
                         (!set.abilityLibrary || set.abilityLibrary.abilities == null ||
                         !set.abilityLibrary.abilities.Exists(ability => ability != null && ability.id == cue.requiredAbilityId)))
@@ -152,12 +154,12 @@ namespace CombatEditor
                     if (input && (string.IsNullOrWhiteSpace(inputKey) || set.inputProfile &&
                         set.inputProfile.bindings?.Exists(binding => binding?.key == inputKey) != true))
                         errors.Add(label + "请选择有效的触发按键");
-                    if (input && cue.clearOnTrigger && action.buffCues.Exists(other => other != null &&
-                        other.mode == CombatBuffCueMode.ConditionRange && !other.clearOnTrigger && other.InputPressKey == inputKey &&
+                    if (input && result == CombatBuffCueResult.Clear && action.buffCues.Exists(other => other != null &&
+                        other.mode == CombatBuffCueMode.ConditionRange && other.TriggerResult == CombatBuffCueResult.Apply && other.InputPressKey == inputKey &&
                         other.target == cue.target && other.effectId == cue.effectId && other.start < cue.end && other.end > cue.start))
                         errors.Add(label + "同一按键施加和清空同一个 Buff 的窗口不能重叠");
-                    if (input && cue.clearOnTrigger && effect?.durationMode == CombatEffectDurationMode.Instant)
-                        errors.Add(label + "瞬时效果没有可以清空的层数");
+                    if (effect?.durationMode == CombatEffectDurationMode.Instant && result != CombatBuffCueResult.Apply)
+                        errors.Add(label + "瞬时效果没有可以减少或清空的层数");
                     if (!CombatValidation.Finite(cue.start) || cue.start < 0 || cue.start > action.duration ||
                         input && cue.start == action.duration)
                         errors.Add(label + "状态效果起点必须位于动作时长内");
@@ -165,7 +167,7 @@ namespace CombatEditor
                         errors.Add(label + "动作启动事件固定显示在动作零秒位置");
                     if (input && (!CombatValidation.Finite(cue.end) || cue.end <= cue.start || cue.end > action.duration))
                         errors.Add(label + "窗口的结束时间必须大于起点，且不超过动作时长");
-                    if (cue.mode == CombatBuffCueMode.PointTimed || cue.mode == CombatBuffCueMode.ActionStart)
+                    if (result == CombatBuffCueResult.Apply && (cue.mode == CombatBuffCueMode.PointTimed || cue.mode == CombatBuffCueMode.ActionStart))
                     {
                         if (!CombatValidation.Finite(cue.duration) || cue.duration < 0) errors.Add(label + "触发效果的持续时间必须是有限非负数，零表示沿用效果定义");
                         if (effect != null && effect.durationMode == CombatEffectDurationMode.Instant && cue.duration > 0)

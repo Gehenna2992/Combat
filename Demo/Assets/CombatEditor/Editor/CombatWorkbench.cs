@@ -511,7 +511,7 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.Sustain?"持续维持区间":
                 kind==CombatTimelineItem.Tracking?"攻击追踪生效区间":
                 kind==CombatTimelineItem.ComboResumeWindow?"连招恢复生效区间":timeline.SelectedTransitionIsInherited?"共享窗口映射到本动作的时间（只读）":"本动作内生效区间";
-            if(kind==CombatTimelineItem.Buff)rangeTitle.text=timeline.SelectedBuffIsStart?"Buff 动作启动事件":timeline.SelectedBuffIsPoint?"Buff 施加时间点":"Buff 区间触发";
+            if(kind==CombatTimelineItem.Buff)rangeTitle.text=timeline.SelectedBuffIsStart?"Buff 动作启动事件":timeline.SelectedBuffIsPoint?"Buff 触发时间点":"Buff 区间触发";
             if(kind==CombatTimelineItem.Audio)rangeTitle.text="音效触发时间点";
             if(kind==CombatTimelineItem.Effect)rangeTitle.text="特效显示与跟随区间";
             if(kind==CombatTimelineItem.CameraShot)rangeTitle.text=cameraKey==null?"镜头生效区间":"";
@@ -527,7 +527,7 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.Sustain?"维持开始（秒）":
                 kind==CombatTimelineItem.Tracking?"追踪开始（秒）":
                 kind==CombatTimelineItem.ComboResumeWindow?"恢复开始（秒）":"开始（秒）";
-            if(kind==CombatTimelineItem.Buff)startField.label=timeline.SelectedBuffIsStart?"启动事件标记（秒）":point?"施加时间（秒）":"触发开始（秒）";
+            if(kind==CombatTimelineItem.Buff)startField.label=timeline.SelectedBuffIsStart?"启动事件标记（秒）":point?"触发时间（秒）":"触发开始（秒）";
             if(kind==CombatTimelineItem.Audio)startField.label="触发时间（秒）";
             if(cameraKey!=null)startField.label="关键帧时间（秒）";
             endField.label=kind==CombatTimelineItem.Sustain?"维持结束（秒）":

@@ -90,6 +90,7 @@ namespace CombatEditor.Authoring
             diagnostics.SetScope(showLocomotion?"locomotion.":showEnemy?"enemy.":"combat.");
             diagnostics.SetExpanded(diagnosticsExpanded);diagnostics.ExpandedChanged+=OnDiagnosticsExpanded;
             visibleSevere.Clear();diagnostics.EntriesChanged+=OnDiagnosticEntriesChanged;
+            diagnostics.ConfigurationLocated+=RevealLocatedConfiguration;
             executionLog=new IMGUIContainer(DrawLogs){name="工作台执行记录"};executionLog.style.flexGrow=1;executionLog.style.minHeight=65;bottomPane.Add(executionLog);
             UpdateLogVisibility();
         }

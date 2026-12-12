@@ -18,7 +18,7 @@ namespace CombatEditor
     {
         public CombatLocomotionTransitionMode mode;
         public float blendSeconds = .12f;
-        public bool synchronizeRate = true;
+        public bool synchronizeRate;
         public bool useTargetAnchor;
         public CombatFoot anchorFoot;
         // Clip-local seconds, not the Controller's playback-clock seconds.
@@ -118,8 +118,14 @@ namespace CombatEditor
         {
             if (errors == null) throw new ArgumentNullException(nameof(errors));
             int before = errors.Count;
-            if (!profile) { errors.Add("移动网络不存在"); return false; }
-            ValidateControl(profile.control, errors);
+            ReportValidationErrors(profile, (message, _, __) => errors.Add(message));
+            return errors.Count == before;
+        }
+
+        public static void ReportValidationErrors(CombatLocomotionProfile profile, Action<string, object, string> report)
+        {
+            if (!profile) { report("移动网络不存在", null, null); return; }
+            ValidateControl(profile.control, (message, field) => report(message, null, field));
             bool automatic = profile.control != null && profile.control.enabled;
             CombatLocomotionStateBinding idle = null;
             int idleCount = 0;
@@ -127,111 +133,118 @@ namespace CombatEditor
             {
                 if (binding == null) continue;
                 if (!Enum.IsDefined(typeof(CombatLocomotionStateRole), binding.role))
-                    errors.Add(binding.displayName + "：状态用途无效");
+                    report(binding.displayName + "：状态用途无效", binding, nameof(binding.role));
                 if (!Enum.IsDefined(typeof(CombatLocomotionMotionSource), binding.motionSource))
-                    errors.Add(binding.displayName + "：位移来源无效");
+                    report(binding.displayName + "：位移来源无效", binding, nameof(binding.motionSource));
                 if (binding.overrideMovementSpeed && (!CombatValidation.Finite(binding.movementSpeed) || binding.movementSpeed < 0))
-                    errors.Add(binding.displayName + "：目标移动速度必须为有限非负数");
+                    report(binding.displayName + "：目标移动速度必须为有限非负数", binding, nameof(binding.movementSpeed));
                 if (binding.adaptAnimationRate && (!CombatValidation.Finite(binding.animationReferenceSpeed) || binding.animationReferenceSpeed <= 0 ||
                     !CombatValidation.Finite(binding.minimumAnimationRate) || binding.minimumAnimationRate <= 0 ||
                     !CombatValidation.Finite(binding.maximumAnimationRate) || binding.maximumAnimationRate < binding.minimumAnimationRate))
-                    errors.Add(binding.displayName + "：动画速度适配的参考速度和倍率范围无效");
+                    report(binding.displayName + "：动画速度适配的参考速度和倍率范围无效", binding, nameof(binding.animationReferenceSpeed));
                 if (automatic && binding.role == CombatLocomotionStateRole.Idle) { idle = binding; idleCount++; }
             }
             if (automatic && idleCount != 1)
             {
-                errors.Add("自动移动需要指定唯一的待机 Idle 状态（当前 " + idleCount + " 个）。");
+                report("自动移动需要指定唯一的待机 Idle 状态（当前 " + idleCount + " 个）。", null, nameof(CombatLocomotionControlSettings.enabled));
                 idle = null;
             }
-            if (profile.transitions == null) return errors.Count == before;
+            if (profile.transitions == null) return;
             var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (var rule in profile.transitions)
             {
-                if (rule == null) { errors.Add("存在空移动衔接规则"); continue; }
+                if (rule == null) { report("存在空移动衔接规则", null, null); continue; }
                 string prefix = (string.IsNullOrWhiteSpace(rule.displayName) ? "移动衔接" : rule.displayName) + "：";
-                if (string.IsNullOrWhiteSpace(rule.id) || !ids.Add(rule.id)) errors.Add(prefix + "规则标识缺失或重复");
+                void RuleError(string message, string field) => report(prefix + message, rule, field);
+                if (string.IsNullOrWhiteSpace(rule.id) || !ids.Add(rule.id)) RuleError("规则标识缺失或重复", null);
                 var source = profile.Find(rule.sourceId); var target = profile.Find(rule.targetId);
                 if (rule.requestAction)
                 {
                     if (source == null || idle != null && source.layer != idle.layer)
-                        errors.Add(prefix + "自动动作需要与 Idle 同层的来源状态");
+                        RuleError("自动动作需要与 Idle 同层的来源状态", nameof(rule.sourceId));
                     if (string.IsNullOrWhiteSpace(rule.requestedActionId))
-                        errors.Add(prefix + "请选择要执行的战斗动作");
+                        RuleError("请选择要执行的战斗动作", nameof(rule.requestedActionId));
                     else if (profile.actionSet && !CombatConfigurationValidation.CollectActions(profile.actionSet, new List<string>())
                         .Exists(action => action?.id == rule.requestedActionId))
-                        errors.Add(prefix + "执行动作不在关联动作集及其已挂载模组中");
+                        RuleError("执行动作不在关联动作集及其已挂载模组中", nameof(rule.requestedActionId));
                     if (!CombatValidation.Finite(rule.minimumSourceStateSeconds) || rule.minimumSourceStateSeconds <= 0)
-                        errors.Add(prefix + "连续静止时长必须为有限正数");
+                        RuleError("连续静止时长必须为有限正数", nameof(rule.minimumSourceStateSeconds));
                     if (!CombatValidation.Finite(rule.actionBlendSeconds) || rule.actionBlendSeconds < 0)
-                        errors.Add(prefix + "动作混合时长必须为有限非负数");
+                        RuleError("动作混合时长必须为有限非负数", nameof(rule.actionBlendSeconds));
                     if (rule.useSpeedRange && !ValidRange(rule.minSpeed, rule.maxSpeed, 0, float.MaxValue))
-                        errors.Add(prefix + "速度范围必须是有限非负数，且最大值不小于最小值");
+                        RuleError("速度范围必须是有限非负数，且最大值不小于最小值", nameof(rule.minSpeed));
                     if (!Enum.IsDefined(typeof(CombatLocomotionGroundedRequirement), rule.groundedRequirement))
-                        errors.Add(prefix + "落地要求无效");
-                    if (rule.conditions != null) CombatConfigurationValidation.ValidateConditions(rule.conditions, errors, prefix);
+                        RuleError("落地要求无效", nameof(rule.groundedRequirement));
+                    if (rule.conditions?.Count > 0) ValidateRuleConditions(rule, prefix, report);
                     continue;
                 }
-                else if (source == null || target == null) errors.Add(prefix + "来源或目标状态绑定不存在");
+                else if (source == null || target == null) RuleError("来源或目标状态绑定不存在", source == null ? nameof(rule.sourceId) : nameof(rule.targetId));
                 else
                 {
                     if (source == target && rule.trigger != CombatLocomotionTrigger.ActionMovementInterrupted)
-                        errors.Add(prefix + "只有普通移动打断规则可以回到同一个移动状态");
-                    if (source.layer != target.layer) errors.Add(prefix + "来源和目标必须处于同一控制器层");
+                        RuleError("只有普通移动打断规则可以回到同一个移动状态", nameof(rule.targetId));
+                    if (source.layer != target.layer) RuleError("来源和目标必须处于同一控制器层", nameof(rule.targetId));
                     if (idle != null && rule.enabled && source.layer != idle.layer)
-                        errors.Add(prefix + "自动移动规则必须与待机 Idle「" + idle.displayName + "」处于同一控制器层。");
+                        RuleError("自动移动规则必须与待机 Idle「" + idle.displayName + "」处于同一控制器层。", nameof(rule.sourceId));
                 }
                 if (!Enum.IsDefined(typeof(CombatLocomotionTrigger), rule.trigger) ||
                     !Enum.IsDefined(typeof(CombatLocomotionInputRequirement), rule.inputRequirement))
-                    errors.Add(prefix + "自动触发方式或输入要求无效");
+                    RuleError("自动触发方式或输入要求无效", nameof(rule.trigger));
                 if (IsActionTrigger(rule.trigger) && (rule.completedActionIds == null || rule.completedActionIds.Count == 0 || rule.completedActionIds.Exists(string.IsNullOrWhiteSpace)))
-                    errors.Add(prefix + (rule.trigger == CombatLocomotionTrigger.ActionCompleted ? "动作完成触发" : "普通移动打断触发") + "需要选择至少一个战斗动作");
-                if (!Enum.IsDefined(typeof(CombatLocomotionDepartureMode), rule.departureMode)) errors.Add(prefix + "离开来源的时机无效");
+                    RuleError((rule.trigger == CombatLocomotionTrigger.ActionCompleted ? "动作完成触发" : "普通移动打断触发") + "需要选择至少一个战斗动作", nameof(rule.completedActionIds));
+                if (!Enum.IsDefined(typeof(CombatLocomotionDepartureMode), rule.departureMode)) RuleError("离开来源的时机无效", nameof(rule.departureMode));
                 else if (rule.departureMode == CombatLocomotionDepartureMode.NextFootstep &&
                     !CombatLocomotionDeparture.TryGetNextEvent(source?.footstepProfile, rule.departureEvent, 0, out _, out var departureReason))
-                    errors.Add(prefix + departureReason);
-                if (rule.useSpeedRange && !ValidRange(rule.minSpeed, rule.maxSpeed, 0, float.MaxValue)) errors.Add(prefix + "速度范围必须是有限非负数，且最大值不小于最小值");
+                    RuleError(departureReason, nameof(rule.departureEvent));
+                if (rule.useSpeedRange && !ValidRange(rule.minSpeed, rule.maxSpeed, 0, float.MaxValue)) RuleError("速度范围必须是有限非负数，且最大值不小于最小值", nameof(rule.minSpeed));
                 if (rule.useMovingInputDuration && (!CombatValidation.Finite(rule.minimumMovingInputSeconds) || rule.minimumMovingInputSeconds < 0))
-                    errors.Add(prefix + "连续移动输入时长必须为有限非负数");
+                    RuleError("连续移动输入时长必须为有限非负数", nameof(rule.minimumMovingInputSeconds));
                 if (rule.trigger == CombatLocomotionTrigger.StateDuration && (!CombatValidation.Finite(rule.minimumSourceStateSeconds) || rule.minimumSourceStateSeconds < 0))
-                    errors.Add(prefix + "来源状态持续时长必须为有限非负数");
-                if (rule.useTurnAngleRange && !ValidRange(rule.minTurnAngle, rule.maxTurnAngle, 0, 180)) errors.Add(prefix + "转向角范围必须位于零至一百八十度，且最大值不小于最小值");
-                if (!Enum.IsDefined(typeof(CombatLocomotionGroundedRequirement), rule.groundedRequirement)) errors.Add(prefix + "落地要求无效");
-                if (!Enum.IsDefined(typeof(CombatLocomotionUnavailableMode), rule.unavailableMode)) errors.Add(prefix + "不可用时的处理方式无效");
+                    RuleError("来源状态持续时长必须为有限非负数", nameof(rule.minimumSourceStateSeconds));
+                if (rule.useTurnAngleRange && !ValidRange(rule.minTurnAngle, rule.maxTurnAngle, 0, 180)) RuleError("转向角范围必须位于零至一百八十度，且最大值不小于最小值", nameof(rule.minTurnAngle));
+                if (!Enum.IsDefined(typeof(CombatLocomotionGroundedRequirement), rule.groundedRequirement)) RuleError("落地要求无效", nameof(rule.groundedRequirement));
+                if (!Enum.IsDefined(typeof(CombatLocomotionUnavailableMode), rule.unavailableMode)) RuleError("不可用时的处理方式无效", nameof(rule.unavailableMode));
                 if ((rule.unavailableMode == CombatLocomotionUnavailableMode.Wait || rule.departureMode == CombatLocomotionDepartureMode.NextFootstep) &&
-                    (!CombatValidation.Finite(rule.maxWaitSeconds) || rule.maxWaitSeconds <= 0)) errors.Add(prefix + "最长等待秒数必须是有限正数");
+                    (!CombatValidation.Finite(rule.maxWaitSeconds) || rule.maxWaitSeconds <= 0)) RuleError("最长等待秒数必须是有限正数", nameof(rule.maxWaitSeconds));
                 if (rule.HasSourceWindow)
                 {
-                    if (!Unit(rule.windowStart) || !Unit(rule.windowEnd)) errors.Add(prefix + "来源窗口必须位于零至一的归一化相位范围内");
-                    else if (rule.windowStart > rule.windowEnd && source != null && (!source.footstepProfile || !source.footstepProfile.looping)) errors.Add(prefix + "跨周期来源窗口只支持循环素材");
+                    if (!Unit(rule.windowStart) || !Unit(rule.windowEnd)) RuleError("来源窗口必须位于零至一的归一化相位范围内", nameof(rule.windowStart));
+                    else if (rule.windowStart > rule.windowEnd && source != null && (!source.footstepProfile || !source.footstepProfile.looping)) RuleError("跨周期来源窗口只支持循环素材", nameof(rule.windowStart));
                 }
-                ValidateSettings(rule.EffectiveSettings, target, prefix, errors);
-                if (rule.conditions != null) CombatConfigurationValidation.ValidateConditions(rule.conditions, errors, prefix);
+                ValidateSettings(rule.EffectiveSettings, target, RuleError);
+                if (rule.conditions?.Count > 0) ValidateRuleConditions(rule, prefix, report);
             }
-            return errors.Count == before;
         }
 
-        static void ValidateControl(CombatLocomotionControlSettings control, List<string> errors)
+        static void ValidateRuleConditions(CombatLocomotionTransitionRule rule, string prefix, Action<string, object, string> report)
+        {
+            var errors = new List<string>();
+            CombatConfigurationValidation.ValidateConditions(rule.conditions, errors, prefix);
+            foreach (string message in errors) report(message, rule, nameof(rule.conditions));
+        }
+
+        static void ValidateControl(CombatLocomotionControlSettings control, Action<string, string> report)
         {
             if (control == null || !control.enabled) return;
-            if (!Enum.IsDefined(typeof(CombatLocomotionSpeedSource), control.speedSource)) errors.Add("移动控制：速度来源无效");
+            if (!Enum.IsDefined(typeof(CombatLocomotionSpeedSource), control.speedSource)) report("移动控制：速度来源无效", nameof(control.speedSource));
             if (!CombatValidation.Finite(control.targetSpeed) || control.targetSpeed < 0 || !CombatValidation.Finite(control.acceleration) || control.acceleration < 0)
-                errors.Add("移动控制：目标速度与加速度必须为有限非负数（加速度为零表示立即达到目标）");
+                report("移动控制：目标速度与加速度必须为有限非负数（加速度为零表示立即达到目标）", nameof(control.targetSpeed));
             if (!CombatValidation.Finite(control.turnSpeed) || control.turnSpeed < 0 || !CombatValidation.Finite(control.deceleration) || control.deceleration <= 0)
-                errors.Add("移动控制：转向速度必须非负，减速速度必须为有限正数");
+                report("移动控制：转向速度必须非负，减速速度必须为有限正数", nameof(control.deceleration));
             if (!CombatValidation.Finite(control.quickTurnSeconds) || control.quickTurnSeconds <= 0 || !CombatValidation.Finite(control.quickTurnMinAngle) || control.quickTurnMinAngle < 0 || control.quickTurnMinAngle > 180)
-                errors.Add("移动控制：快速转向检测时间必须为有限正数，最小角度必须位于零至一百八十度");
+                report("移动控制：快速转向检测时间必须为有限正数，最小角度必须位于零至一百八十度", nameof(control.quickTurnSeconds));
         }
 
-        static void ValidateSettings(CombatLocomotionTransitionSettings settings, CombatLocomotionStateBinding target, string prefix, List<string> errors)
+        static void ValidateSettings(CombatLocomotionTransitionSettings settings, CombatLocomotionStateBinding target, Action<string, string> report)
         {
-            if (settings == null) { errors.Add(prefix + "衔接策略配置不存在"); return; }
-            if (!Enum.IsDefined(typeof(CombatLocomotionTransitionMode), settings.mode)) errors.Add(prefix + "衔接方式无效");
-            if (!CombatValidation.Finite(settings.blendSeconds) || settings.blendSeconds < 0) errors.Add(prefix + "混合秒数必须是有限非负数");
+            if (settings == null) { report("衔接策略配置不存在", nameof(settings.mode)); return; }
+            if (!Enum.IsDefined(typeof(CombatLocomotionTransitionMode), settings.mode)) report("衔接方式无效", nameof(settings.mode));
+            if (!CombatValidation.Finite(settings.blendSeconds) || settings.blendSeconds < 0) report("混合秒数必须是有限非负数", nameof(settings.blendSeconds));
             if (settings.mode == CombatLocomotionTransitionMode.FixedStart)
             {
-                if (!ValidClipTime(target, settings.targetStartTime)) errors.Add(prefix + "固定起点必须位于目标素材范围内（使用素材秒数）");
+                if (!ValidClipTime(target, settings.targetStartTime)) report("固定起点必须位于目标素材范围内（使用素材秒数）", nameof(settings.targetStartTime));
             }
-            else if (settings.mode == CombatLocomotionTransitionMode.FootstepSync && settings.useTargetAnchor && (!Enum.IsDefined(typeof(CombatFoot), settings.anchorFoot) || !ValidClipTime(target, settings.targetAnchorTime))) errors.Add(prefix + "目标脚步锚点的脚或素材时间无效");
+            else if (settings.mode == CombatLocomotionTransitionMode.FootstepSync && settings.useTargetAnchor && (!Enum.IsDefined(typeof(CombatFoot), settings.anchorFoot) || !ValidClipTime(target, settings.targetAnchorTime))) report("目标脚步锚点的脚或素材时间无效", nameof(settings.targetAnchorTime));
         }
 
         static bool ValidClipTime(CombatLocomotionStateBinding binding, float time) => CombatValidation.Finite(time) && time >= 0 &&

@@ -54,10 +54,12 @@ namespace CombatEditor.Authoring
         static bool BuffIsPoint(CombatBuffCue buff) => buff != null && (buff.mode == CombatBuffCueMode.PointTimed || buff.mode == CombatBuffCueMode.ActionStart);
         static string BuffTrackLabel(CombatBuffCue buff)
         {
-            string trigger = buff.mode == CombatBuffCueMode.ActionStart ? "启动施加" : buff.mode == CombatBuffCueMode.PointTimed ? "时间点施加" :
-                buff.clearOnTrigger ? "按键清空" : "按键施加";
+            string timing = buff.mode == CombatBuffCueMode.ActionStart ? "启动" : buff.mode == CombatBuffCueMode.PointTimed ? "时间点" : "按键";
+            string trigger = timing + CombatAbilityGUI.BuffCueOperationLabel(buff.TriggerResult);
             string name = buff.displayName?.Trim() ?? "";
-            string[] prefixes = buff.mode == CombatBuffCueMode.ActionStart ? new[] { "动作启动时施加", "启动施加", "动作启动" } : new[] { trigger };
+            string[] prefixes = buff.mode == CombatBuffCueMode.ActionStart
+                ? new[] { "动作启动时施加", "动作启动时触发", trigger, "启动施加", "动作启动" }
+                : new[] { trigger, timing + "施加" };
             foreach (string prefix in prefixes)
             {
                 if (!name.StartsWith(prefix, StringComparison.Ordinal)) continue;
@@ -744,13 +746,24 @@ namespace CombatEditor.Authoring
                 var buff = buffs[i]; bool isPoint = BuffIsPoint(buff);
                 if (!Hit(point, buff.start, isPoint ? buff.start : buff.end, FirstBuffRow + i)) continue;
                 var effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(buff.effectId) : null;
-                string duration = buff.duration > 0 ? "持续 " + buff.duration.ToString("0.###") + " 秒。" : "时长沿用 Buff 定义。";
+                string timing = buff.mode == CombatBuffCueMode.ActionStart ? "动作成功启动时（包括从中途衔接）" :
+                    isPoint ? "到达 " + TimeDescription(buff.start) + " 时" :
+                    RangeDescription(buff.start, buff.end) + "内新按下 " + (buff.InputPressKey ?? "（待配置按键）") + " 时";
+                int stacks = Mathf.Max(1, buff.stackCount);
+                string operation = buff.TriggerResult switch
+                {
+                    CombatBuffCueResult.Reduce => "减少 " + stacks + " 层。剩余层数保留原持续时间。",
+                    CombatBuffCueResult.Clear => "清空全部层数。",
+                    _ => effect?.durationMode == CombatEffectDurationMode.Instant ? "施加瞬时效果。" : "施加 " + stacks + " 层。"
+                };
+                if (buff.TriggerResult == CombatBuffCueResult.Apply)
+                {
+                    if (!isPoint) operation += "每次动作最多施加一次。";
+                    if (effect?.durationMode != CombatEffectDurationMode.Instant)
+                        operation += isPoint && buff.duration > 0 ? "持续 " + buff.duration.ToString("0.###") + " 秒。" : "时长沿用 Buff 定义。";
+                }
                 return "Buff：" + buff.displayName + "\n" + (effect?.displayName ?? "尚未选择 Buff 定义") +
-                    (buff.target == CombatEffectTarget.Self ? " · 自身" : " · 当前目标") + "\n" +
-                    (buff.mode == CombatBuffCueMode.ActionStart ? "动作成功启动时施加；" + duration + "\n固定在启动事件执行，即使衔接从动作中途开始。" :
-                    isPoint ? "在 " + TimeDescription(buff.start) + "施加；" + duration + "\n拖动菱形调整施加时刻。" :
-                    RangeDescription(buff.start, buff.end) + "内新按下 " + (buff.InputPressKey ?? "（待配置按键）") +
-                    (buff.clearOnTrigger ? " 时清空该 Buff。" : " 且满足施加条件时施加一次，时长沿用 Buff 定义。"));
+                    (buff.target == CombatEffectTarget.Self ? " · 自身" : " · 当前目标") + "\n" + timing + "，满足触发条件后" + operation;
             }
             if (action.syncMarkers != null) foreach (var marker in action.syncMarkers)
                 if (marker != null && Hit(point, marker.time, marker.time, SyncRow)) return marker.displayName + " · " + TimeDescription(marker.time) + "\n" + marker.aliases;
@@ -1154,9 +1167,9 @@ namespace CombatEditor.Authoring
             menu.AppendAction("添加窗口/打断", _ => { if (CurrentAction()) AddInterruptWindow(time); });
             if (!HasTracking) menu.AppendAction("添加窗口/攻击追踪", _ => { if (CurrentAction()) AddTracking(time); });
             menu.AppendAction("添加窗口/演出镜头", _ => { if (CurrentAction()) AddCameraShot(time); });
-            menu.AppendAction("添加窗口/Buff/时间点施加", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.PointTimed, time); });
+            menu.AppendAction("添加窗口/Buff/时间点触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.PointTimed, time); });
             menu.AppendAction("添加窗口/Buff/区间触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ConditionRange, time); });
-            menu.AppendAction("添加窗口/Buff/动作启动时施加", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ActionStart, time); });
+            menu.AppendAction("添加窗口/Buff/动作启动时触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ActionStart, time); });
             if (!HasResume) menu.AppendAction("添加窗口/连招恢复", _ => { if (CurrentAction()) Mutate("添加连招恢复窗口", () => { var range = NewRange(time); action.comboResumePolicy = CombatComboResumePolicy.Window; action.comboResumeStart = range.x; action.comboResumeEnd = range.y; track = CombatTimelineItem.ComboResumeWindow; }); });
             menu.AppendSeparator();
             menu.AppendAction("返回动作概要", _ => { if (CurrentAction()) ClearSelection(); });

@@ -59,5 +59,25 @@ MonoBehaviour:
       moduleId: 
       locomotion: {fileID: 0}
       weaponMountPath: 
+  - id: 978fbb714fa04734ba214d1ae89e8bd3
+    displayName: "\u683C\u6321"
+    aliases: buff effect
+    durationMode: 1
+    duration: 0.8
+    maxStacks: 1
+    clearOnConfirmedHit: 0
+    stackPolicy: 3
+    modifiers: []
+    periodicModifiers: []
+    period: 1
+    grantedTags:
+    - "\u683C\u6321"
+    removalConditions: []
+    formChange:
+      enabled: 0
+      switchModule: 0
+      moduleId: 
+      locomotion: {fileID: 0}
+      weaponMountPath: 
   abilities: []
   stateRules: []

@@ -177,9 +177,39 @@ namespace CombatEditor.Authoring
                 if (target.intValue != (int)CombatEffectTarget.Self && GUILayout.Button("将作用对象改为自身")) target.intValue = (int)CombatEffectTarget.Self;
             }
         }
-        internal static void DrawAppliedStacks(SerializedProperty property)
+        static readonly string[] BuffCueResultLabels = { "施加 Buff", "减少 Buff", "清空 Buff" };
+
+        internal static CombatBuffCueResult ReadBuffCueResult(SerializedProperty cue)
         {
-            var label = new GUIContent("施加层数", "单次触发施加的层数。最终层数受 Buff 定义的层数上限和重复施加方式影响。");
+            var result = (CombatBuffCueResult)cue.FindPropertyRelative("triggerResult").intValue;
+            return result == CombatBuffCueResult.Apply && cue.FindPropertyRelative("clearOnTrigger").boolValue
+                ? CombatBuffCueResult.Clear : result;
+        }
+
+        internal static CombatBuffCueResult DrawBuffCueResult(SerializedProperty cue)
+        {
+            var result = ReadBuffCueResult(cue);
+            int selected = EditorGUILayout.Popup("触发结果", (int)result, BuffCueResultLabels);
+            if (selected >= 0 && selected < BuffCueResultLabels.Length && selected != (int)result)
+            {
+                cue.FindPropertyRelative("triggerResult").intValue = selected;
+                cue.FindPropertyRelative("clearOnTrigger").boolValue = false;
+                result = (CombatBuffCueResult)selected;
+            }
+            return result;
+        }
+
+        internal static string BuffCueOperationLabel(CombatBuffCueResult result) => result switch
+        {
+            CombatBuffCueResult.Reduce => "减少",
+            CombatBuffCueResult.Clear => "清空",
+            _ => "施加"
+        };
+
+        internal static void DrawStackCount(SerializedProperty property, bool reduce = false)
+        {
+            var label = reduce ? new GUIContent("减少层数", "单次触发减少的层数。扣至零时移除 Buff，剩余层数保留原持续时间。") :
+                new GUIContent("施加层数", "单次触发施加的层数。最终层数受 Buff 定义的层数上限和重复施加方式影响。");
             var rect = EditorGUILayout.GetControlRect();
             using (var scope = new EditorGUI.PropertyScope(rect, label, property))
             {
@@ -211,7 +241,7 @@ namespace CombatEditor.Authoring
                     }
                     else
                     {
-                        DrawAppliedStacks(item.FindPropertyRelative("stackCount"));
+                        DrawStackCount(item.FindPropertyRelative("stackCount"));
                         bool custom = duration.floatValue != 0;
                         bool next = EditorGUILayout.Toggle("自定义持续时间", custom);
                         if (next != custom) duration.floatValue = next ? Mathf.Max(.01f, effect?.duration ?? 1) : 0;
@@ -352,7 +382,7 @@ namespace CombatEditor.Authoring
             {
                 ChineseInspector.Draw(duration);
                 if (duration.enumValueIndex == (int)CombatEffectDurationMode.Duration)
-                    Field(item, "duration", "默认持续时间（秒）", "动作时间轴中的时间点施加或命中结果规则可覆盖该值；卡肉期间仍正常计时");
+                    Field(item, "duration", "默认持续时间（秒）", "时间点或动作启动时施加 Buff，以及命中结果规则，均可覆盖该值。卡肉期间仍正常计时。");
                 if (duration.enumValueIndex != (int)CombatEffectDurationMode.Instant)
                 {
                     Field(item, "clearOnConfirmedHit", "受击时清除", "承受普通命中或破防时清除该 Buff 的全部层数，成功格挡与弹反会保留。");
@@ -577,10 +607,61 @@ namespace CombatEditor.Authoring
             }
             return false;
         }
+        static readonly CombatConditionKind[] ActivationConditionKinds =
+        {
+            CombatConditionKind.Always, CombatConditionKind.Attribute, CombatConditionKind.Tag,
+            CombatConditionKind.HitConfirmed, CombatConditionKind.Registered, CombatConditionKind.Effect
+        };
+        static readonly string[] ActivationConditionLabels =
+        {
+            "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断"
+        };
+        static readonly string[] BuffStackCheckLabels = { "任意层数", "比较层数" };
+
+        static void DrawActivationConditionKind(SerializedProperty kind)
+        {
+            var current = (CombatConditionKind)kind.intValue;
+            int index = Array.IndexOf(ActivationConditionKinds,
+                current == CombatConditionKind.EffectStacks ? CombatConditionKind.Effect : current);
+            int selected = EditorGUILayout.Popup("条件类型", index, ActivationConditionLabels);
+            if (selected != index && selected >= 0)
+                kind.intValue = (int)ActivationConditionKinds[selected];
+        }
+
+        static void DrawActivationBuffCondition(SerializedProperty item, SerializedProperty kind, CombatAbilityLibrary library)
+        {
+            DrawEffectReference(item.FindPropertyRelative("key"), library, "持有的 Buff");
+
+            bool wasComparing = kind.intValue == (int)CombatConditionKind.EffectStacks;
+            bool compareStacks = EditorGUILayout.Popup(new GUIContent("检查方式", "任意层数检查是否持有。比较层数时，未持有按 0 层计算。"),
+                wasComparing ? 1 : 0, BuffStackCheckLabels) == 1;
+            if (compareStacks != wasComparing)
+                kind.intValue = (int)(compareStacks ? CombatConditionKind.EffectStacks : CombatConditionKind.Effect);
+            if (!compareStacks) return;
+
+            var comparison = item.FindPropertyRelative("comparison");
+            var stacks = item.FindPropertyRelative("value");
+            if (!wasComparing && stacks.floatValue == 0 && comparison.intValue == (int)CombatAttributeComparison.GreaterOrEqual)
+                stacks.floatValue = 1;
+
+            ChineseInspector.Draw(comparison);
+            var rect = EditorGUILayout.GetControlRect();
+            var label = new GUIContent("层数", "输入非负整数。0 表示未持有。");
+            using (var scope = new EditorGUI.PropertyScope(rect, label, stacks))
+            {
+                EditorGUI.BeginChangeCheck();
+                float count = EditorGUI.DelayedFloatField(rect, scope.content, stacks.floatValue);
+                if (EditorGUI.EndChangeCheck() && CombatValidation.Finite(count))
+                    stacks.floatValue = Mathf.Max(0, Mathf.Round(count));
+            }
+        }
+
         public static void DrawConditions(SerializedProperty array, CombatAbilityLibrary library, bool removal, bool strengthening=false, bool buffTrigger=false, bool hitResult=false, bool noTarget=false, bool opportunity=false, CombatAbilityLibrary opportunityTargetLibrary=null, CombatActionSet inputSet=null)
         {
             int inputIndex = FindInputCondition(array);
-            if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":buffTrigger?"没有额外施加条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
+            bool activation = !removal && !strengthening && !buffTrigger && !hitResult && !opportunity && !inputSet;
+            bool timelineBuff = buffTrigger && !hitResult;
+            if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":timelineBuff?"没有额外触发条件。":buffTrigger?"没有额外施加条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
             for (int i = 0; i < array.arraySize; i++)
             {
                 var item = array.GetArrayElementAtIndex(i);
@@ -600,7 +681,8 @@ namespace CombatEditor.Authoring
                     }
                     else
                     {
-                        if (inputSet && (inputIndex < 0 || inputIndex == i))
+                        if (activation) DrawActivationConditionKind(kind);
+                        else if (inputSet && (inputIndex < 0 || inputIndex == i))
                             kind.enumValueIndex = EditorGUILayout.Popup("条件类型", kind.enumValueIndex,
                                 new[] { "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断", "Buff 层数比较", "按键输入" });
                         else ChineseInspector.Draw(kind);
@@ -632,11 +714,16 @@ namespace CombatEditor.Authoring
                         DrawAttributeReference(item.FindPropertyRelative("key"), referenceLibrary, "比较属性"); Field(item, "comparison"); Field(item, "value");
                     }
                     else if (value == CombatConditionKind.Tag) Field(item, "key", "标签标识", "例如 state.empowered；可用 Buff 的持有期间标签满足该条件");
-                    else if (value == CombatConditionKind.Effect) DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "持有的 Buff");
-                    else if (value == CombatConditionKind.EffectStacks)
+                    else if (value == CombatConditionKind.Effect || value == CombatConditionKind.EffectStacks)
                     {
-                        DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "比较层数的 Buff");
-                        Field(item, "comparison"); Field(item, "value", "层数");
+                        if (activation) DrawActivationBuffCondition(item, kind, referenceLibrary);
+                        else if (value == CombatConditionKind.Effect)
+                            DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "持有的 Buff");
+                        else
+                        {
+                            DrawEffectReference(item.FindPropertyRelative("key"), referenceLibrary, "比较层数的 Buff");
+                            Field(item, "comparison"); Field(item, "value", "层数");
+                        }
                     }
                     else if (value == CombatConditionKind.Registered)
                     {
@@ -645,10 +732,10 @@ namespace CombatEditor.Authoring
                     }
                     else if (value == CombatConditionKind.HitConfirmed)
                         EditorGUILayout.LabelField(opportunity ? "检查候选执行角色当前动作是否已确认普通命中；候选处于空闲时视为未命中。" : buffTrigger ? "检查当前动作是否已确认普通命中；命中结果规则会在本次结算确认后检查。" : strengthening ? "检查当前动作此前是否已有普通命中；本次正在结算的命中还未记入。" : "检查启动前的上一动作是否已确认命中；从空闲启动时视为未命中。", EditorStyles.wordWrappedMiniLabel);
-                    Field(item, "expected", "期望条件成立", "取消勾选表示要求该判断不成立；所有条件同时满足才"+(removal?"提前移除 Buff":strengthening?"使用这条伤害倍率":opportunity?"允许此候选动作":buffTrigger?"施加 Buff":"允许技能启动"));
+                    Field(item, "expected", "期望条件成立", "取消勾选表示要求该判断不成立。所有条件同时满足才"+(removal?"提前移除 Buff":strengthening?"使用这条伤害倍率":opportunity?"允许此候选动作":timelineBuff?"执行 Buff 的触发结果":buffTrigger?"施加 Buff":"允许技能启动"));
                 }
             }
-            if (GUILayout.Button(removal ? "＋ 添加提前移除条件" : strengthening?"＋ 添加强化条件":opportunity?"＋ 添加可用条件":buffTrigger?"＋ 添加施加条件":"＋ 添加启动条件"))
+            if (GUILayout.Button(removal ? "＋ 添加提前移除条件" : strengthening?"＋ 添加强化条件":opportunity?"＋ 添加可用条件":timelineBuff?"＋ 添加触发条件":buffTrigger?"＋ 添加施加条件":"＋ 添加启动条件"))
             {
                 int index = array.arraySize++; var item = array.GetArrayElementAtIndex(index);
                 item.FindPropertyRelative("kind").enumValueIndex = (int)CombatConditionKind.Tag;

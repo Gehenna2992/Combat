@@ -247,7 +247,7 @@ namespace CombatEditor.Authoring
             else if (profile.control?.speedSource == CombatLocomotionSpeedSource.StateTarget)
             {
                 AddRuleToggle("单独设置目标速度", binding.overrideMovementSpeed, value => binding.overrideMovementSpeed = value, "移动状态独立速度");
-                if (binding.overrideMovementSpeed) ControlFloat(inspector, "目标控制速度（米／秒）", binding.movementSpeed, value => binding.movementSpeed = value);
+                if (binding.overrideMovementSpeed) ControlFloat(inspector, "目标控制速度（米／秒）", binding.movementSpeed, value => binding.movementSpeed = value, nameof(binding.movementSpeed));
                 else AddInheritedSpeed(profile.control.targetSpeed, "使用运行控制的默认目标速度。");
             }
             else if (profile.control?.speedSource == CombatLocomotionSpeedSource.GlobalTarget)
@@ -257,7 +257,7 @@ namespace CombatEditor.Authoring
             rateEnabled.RegisterValueChangedCallback(evt => Mutate(profile, "修改动画速度适配", () => binding.adaptAnimationRate = evt.newValue)); rate.Add(rateEnabled);
             if (binding.adaptAnimationRate)
             {
-                ControlFloat(rate, "原倍率对应速度（米／秒）", binding.animationReferenceSpeed, value => binding.animationReferenceSpeed = value);
+                ControlFloat(rate, "原倍率对应速度（米／秒）", binding.animationReferenceSpeed, value => binding.animationReferenceSpeed = value, nameof(binding.animationReferenceSpeed));
                 ControlFloat(rate, "最小相对倍率", binding.minimumAnimationRate, value => binding.minimumAnimationRate = value);
                 ControlFloat(rate, "最大相对倍率", binding.maximumAnimationRate, value => binding.maximumAnimationRate = value);
                 
@@ -278,7 +278,7 @@ namespace CombatEditor.Authoring
             enabled.RegisterValueChangedCallback(evt => Mutate(profile, "修改自动移动衔接", () => control.enabled = evt.newValue)); fold.Add(enabled);
             AddChoice(fold, "速度来源", SpeedSourceNames, (int)control.speedSource - (int)CombatLocomotionSpeedSource.StateTarget,
                 value => control.speedSource = (CombatLocomotionSpeedSource)(value + (int)CombatLocomotionSpeedSource.StateTarget), "移动速度来源");
-            ControlFloat(fold, control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）", control.targetSpeed, value => control.targetSpeed = value);
+            ControlFloat(fold, control.speedSource == CombatLocomotionSpeedSource.GlobalTarget ? "目标速度上限（米／秒）" : "默认目标速度（米／秒）", control.targetSpeed, value => control.targetSpeed = value, nameof(control.targetSpeed));
             ControlFloat(fold, "加速度（米／秒²）", control.acceleration, value => control.acceleration = value);
             ControlFloat(fold, "转向速度（度／秒）", control.turnSpeed, value => control.turnSpeed = value);
             ControlFloat(fold, "减速度（米／秒²）", control.deceleration, value => control.deceleration = value);
@@ -291,8 +291,8 @@ namespace CombatEditor.Authoring
         void OpenMovementSettings()
         { selectedBindingId = selectedTransitionId = null; ClearTimelineSelections(); RefreshList(); RefreshInspector(); RefreshNetworkView(); }
 
-        void ControlFloat(VisualElement parent, string label, float value, Action<float> assign)
-        { var field = new FloatField(label) { value = value, isDelayed = true, name = label, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(profile, "修改" + label, () => assign(evt.newValue))); parent.Add(field); }
+        void ControlFloat(VisualElement parent, string label, float value, Action<float> assign, string fieldName = null)
+        { var field = new FloatField(label) { value = value, isDelayed = true, name = fieldName ?? label, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(profile, "修改" + label, () => assign(evt.newValue))); parent.Add(field); }
         void AddInheritedSpeed(float speed, string hint)
         { var field = new FloatField("目标控制速度（米／秒）") { value = speed, tooltip = hint }; field.SetEnabled(false); inspector.Add(field); }
         static Label Note(string text) => new Label(text) { style = { whiteSpace = WhiteSpace.Normal, fontSize = 11, marginBottom = 5 } };

@@ -11,6 +11,7 @@ namespace CombatEditor.Authoring
     public sealed partial class CombatFootstepWindow
     {
         VisualElement workspaceRoot;
+        VisualElement configurationHighlight;
         CombatDiagnosticsPanel diagnostics;
         Action hostRepaint;
         bool workspaceActive, embeddedOwner;
@@ -143,7 +144,7 @@ namespace CombatEditor.Authoring
             });
         }
 
-        internal bool LocateTransitionConfiguration(CombatLocomotionProfile diagnosticProfile, string ruleId, float? previewCut = null)
+        internal bool LocateTransitionConfiguration(CombatLocomotionProfile diagnosticProfile, string ruleId, float? previewCut = null, string fieldName = null)
         {
             var rule = diagnosticProfile ? diagnosticProfile.FindTransition(ruleId) : null;
             if (rule == null) return false;
@@ -152,17 +153,193 @@ namespace CombatEditor.Authoring
             if (!MatchesTransitionSearch(diagnosticProfile, rule, filter)) filter = "";
             networkGraphMode = false;
             if (!SelectTransition(ruleId, previewCut)) return false;
-            var configuration = ViewRoot.Q<ScrollView>("脚步所选项配置");
-            if (configuration != null) configuration.scrollOffset = Vector2.zero;
-            // Scroll after layout, and ignore a pending request if selection has already changed.
-            var list = stateList;
-            list?.schedule.Execute(() =>
-            {
-                if (profile != diagnosticProfile || FootstepMode || selectedTransitionId != ruleId) return;
-                var row = list.Q<Button>("移动规则-" + ruleId);
-                if (row != null) list.ScrollTo(row);
-            });
+            ScrollToListItem("移动规则-" + ruleId);
+            RevealConfigurationField(fieldName);
             return true;
+        }
+
+        void LocateConfiguration(CombatLocomotionProfile diagnosticProfile, object target, string fieldName)
+        {
+            if (target is CombatFootstepProfile material)
+            {
+                LocateFootstepMaterial(footstepSet, material);
+                return;
+            }
+            if (!diagnosticProfile) return;
+            if (profile != diagnosticProfile || FootstepMode) ConfigureWorkspace(diagnosticProfile);
+
+            if (target is CombatLocomotionStateBinding state &&
+                !string.IsNullOrWhiteSpace(state.id) && profile.Find(state.id) == state &&
+                profile.states.Count(item => item?.id == state.id) == 1)
+            {
+                if (fieldName == "脚步标记配置" && profile.footstepSet && profile.footstepSet.Contains(state.footstepProfile))
+                {
+                    LocateFootstepMaterial(profile.footstepSet, state.footstepProfile);
+                    return;
+                }
+                if (!MatchesSearch(state, filter))
+                {
+                    filter = "";
+                    search?.SetValueWithoutNotify(filter);
+                }
+                SelectState(state.id);
+                ScrollToListItem("移动状态-" + state.id);
+                if (fieldName == "脚步标记配置" || (fieldName == nameof(state.footstepProfile) && !profile.footstepSet))
+                    fieldName = nameof(profile.footstepSet);
+                RevealConfigurationField(ConfigurationFieldName(fieldName));
+                return;
+            }
+            if (target is CombatLocomotionTransitionRule rule &&
+                !string.IsNullOrWhiteSpace(rule.id) && profile.FindTransition(rule.id) == rule &&
+                profile.transitions.Count(item => item?.id == rule.id) == 1)
+            {
+                bool inherited = rule.strategy && !rule.overrideStrategy;
+                string field = ConfigurationFieldName(fieldName);
+                if (inherited && (field == "移动规则速度协调" || field == "移动规则起播方式" ||
+                    field == "移动规则混合时长" || field == "移动规则目标起点" || field == "移动规则锚点时间"))
+                {
+                    LocateTransitionConfiguration(profile, rule.id, fieldName: "移动规则覆盖策略");
+                    var reuse = inspector?.Q<Foldout>("移动规则公共策略设置");
+                    if (reuse != null) reuse.value = true;
+                }
+                else LocateTransitionConfiguration(profile, rule.id, fieldName: field);
+                return;
+            }
+            OpenMovementSettings();
+            if (target != null)
+            {
+                Selection.activeObject = diagnosticProfile;
+                EditorGUIUtility.PingObject(diagnosticProfile);
+            }
+            RevealConfigurationField(ConfigurationFieldName(fieldName));
+        }
+
+        void LocateFootstepMaterial(CombatFootstepSet set, CombatFootstepProfile material)
+        {
+            if (!material) return;
+            if (!set || !set.Contains(material))
+            {
+                Selection.activeObject = material;
+                EditorGUIUtility.PingObject(material);
+                return;
+            }
+            if (!FootstepMode || footstepSet != set || standalone != material || !string.IsNullOrEmpty(filter))
+            {
+                filter = "";
+                SelectFootstepSet(set, material);
+            }
+            else ClearTimelineSelections();
+            OpenFootstepTimeline(false);
+            if (!material.clip || !CombatValidation.Finite(material.Duration) || material.Duration <= 0)
+            {
+                RefreshInspector();
+                RevealConfigurationField(nameof(material.clip));
+            }
+            else RevealConfigurationField(null);
+        }
+
+        static string ConfigurationFieldName(string field) => field switch
+        {
+            nameof(CombatLocomotionStateBinding.role) => "移动状态用途",
+            nameof(CombatLocomotionStateBinding.motionSource) => "移动状态位移来源",
+            nameof(CombatLocomotionControlSettings.enabled) => "启用自动移动衔接",
+            nameof(CombatLocomotionControlSettings.speedSource) => "移动速度来源",
+            nameof(CombatLocomotionControlSettings.deceleration) => "减速度（米／秒²）",
+            nameof(CombatLocomotionControlSettings.quickTurnSeconds) => "转向检测时长（秒）",
+            nameof(CombatLocomotionTransitionRule.sourceId) => "移动规则来源",
+            nameof(CombatLocomotionTransitionRule.targetId) => "移动规则目标",
+            nameof(CombatLocomotionTransitionRule.requestedActionId) or nameof(CombatLocomotionTransitionRule.actionBlendSeconds) => "移动规则战斗动作",
+            nameof(CombatLocomotionTransitionRule.minimumSourceStateSeconds) => "来源状态持续（秒）",
+            nameof(CombatLocomotionTransitionRule.minimumMovingInputSeconds) => "至少持续（秒）",
+            nameof(CombatLocomotionTransitionRule.minSpeed) => "移动规则速度开始",
+            nameof(CombatLocomotionTransitionRule.minTurnAngle) => "移动规则角度开始",
+            nameof(CombatLocomotionTransitionRule.trigger) => "移动规则触发方式",
+            nameof(CombatLocomotionTransitionRule.completedActionIds) => "移动规则结束动作",
+            nameof(CombatLocomotionTransitionRule.departureMode) => "移动规则离开时机",
+            nameof(CombatLocomotionTransitionRule.departureEvent) => "移动规则离开事件",
+            nameof(CombatLocomotionTransitionRule.maxWaitSeconds) => "移动规则最长等待",
+            nameof(CombatLocomotionTransitionRule.windowStart) => "移动规则时间窗口结束",
+            nameof(CombatLocomotionTransitionRule.conditions) => "移动规则通用条件",
+            nameof(CombatLocomotionTransitionSettings.mode) => "移动规则起播方式",
+            nameof(CombatLocomotionTransitionSettings.blendSeconds) => "移动规则混合时长",
+            nameof(CombatLocomotionTransitionSettings.targetStartTime) => "移动规则目标起点",
+            nameof(CombatLocomotionTransitionSettings.targetAnchorTime) => "移动规则锚点时间",
+            _ => field
+        };
+
+        void ScrollToListItem(string name)
+        {
+            var list = stateList;
+            var row = list?.Q(name);
+            if (row == null) return;
+            row.schedule.Execute(() =>
+            {
+                if (list.Contains(row)) list.ScrollTo(row);
+            }).StartingIn(30);
+        }
+
+        void RevealConfigurationField(string name)
+        {
+            var view = inspector;
+            if (view == null) return;
+            var field = string.IsNullOrEmpty(name) ? null : view.Q(name);
+            if (field == null)
+            {
+                view.scrollOffset = Vector2.zero;
+                HighlightConfigurationTarget(detailTitle);
+                return;
+            }
+            for (var parent = field.parent; parent != null && parent != view; parent = parent.parent)
+                if (parent is Foldout foldout) foldout.value = true;
+            if (field is Foldout section)
+            {
+                section.value = true;
+                field = section.Q<Toggle>(className: Foldout.toggleUssClassName) ?? field;
+            }
+            HighlightConfigurationTarget(field, view);
+        }
+
+        void ClearConfigurationHighlight()
+        {
+            configurationHighlight?.RemoveFromHierarchy();
+            configurationHighlight = null;
+        }
+
+        void HighlightConfigurationTarget(VisualElement target, ScrollView view = null)
+        {
+            ClearConfigurationHighlight();
+            if (target == null) return;
+
+            var highlight = new VisualElement { name = "配置定位高亮", pickingMode = PickingMode.Ignore };
+            var style = highlight.style;
+            var gold = new Color(1f, .76f, .23f);
+            style.position = Position.Absolute;
+            style.left = style.right = style.top = style.bottom = 0;
+            style.borderTopWidth = style.borderBottomWidth = style.borderLeftWidth = style.borderRightWidth = 2;
+            style.borderTopColor = style.borderBottomColor = style.borderLeftColor = style.borderRightColor = gold;
+            style.backgroundColor = new Color(gold.r, gold.g, gold.b, .13f);
+            style.opacity = 0;
+            target.hierarchy.Add(highlight);
+            configurationHighlight = highlight;
+
+            highlight.schedule.Execute(() =>
+            {
+                view?.ScrollTo(target);
+                style.opacity = 1;
+                double started = EditorApplication.timeSinceStartup;
+                highlight.schedule.Execute(() =>
+                {
+                    const float duration = 3f;
+                    float elapsed = (float)(EditorApplication.timeSinceStartup - started);
+                    if (elapsed >= duration)
+                    {
+                        ClearConfigurationHighlight();
+                        return;
+                    }
+                    float pulse = .72f + .28f * Mathf.Cos(2 * Mathf.PI * elapsed);
+                    style.opacity = pulse * Mathf.Clamp01((duration - elapsed) / .35f);
+                }).Every(33);
+            }).StartingIn(30);
         }
 
         void OpenFootstepTimeline() => OpenFootstepTimeline(previewMessage != null && previewMessage.text.Contains("模型"));
@@ -174,14 +351,10 @@ namespace CombatEditor.Authoring
             {
                 var settings = ViewRoot.Q<ToolbarToggle>("移动预览设置");
                 if (settings != null) settings.value = true;
+                HighlightConfigurationTarget(ViewRoot.Q<ObjectField>("移动预览模型"));
             }
         }
 
-        void ShowAssetSettings()
-        {
-            selectedBindingId = selectedTransitionId = null;
-            ClearTimelineSelections(); RefreshList(); RefreshInspector(); RefreshNetworkView();
-        }
 
         [Serializable]
         sealed class WorkspaceState

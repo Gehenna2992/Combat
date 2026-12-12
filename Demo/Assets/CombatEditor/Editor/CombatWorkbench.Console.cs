@@ -173,6 +173,18 @@ namespace CombatEditor.Authoring
         void CollapseConsole()
         {showLogs=false;diagnostics?.SetExpanded(false);UpdateLogVisibility();}
 
+        void RevealLocatedConfiguration()
+        {
+            var console = externalConsole;
+            if (!console) return;
+            rootVisualElement.schedule.Execute(() =>
+            {
+                if (!this || externalConsole != console) return;
+                CollapseConsole();
+                Focus();
+            });
+        }
+
         void ReleaseConsolePresentation()
         {
             applyingConsoleLayout=true;

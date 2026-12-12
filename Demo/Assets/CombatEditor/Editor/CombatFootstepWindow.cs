@@ -16,7 +16,7 @@ namespace CombatEditor.Authoring
         [SerializeField] float previewLightIntensity = 1;
         [SerializeField] string sourceId, targetId, selectedBindingId;
         [SerializeField] float sourceCut, blendSeconds = .08f, targetAnchorTime;
-        [SerializeField] bool synchronizeRate = true, useTargetAnchor;
+        [SerializeField] bool synchronizeRate, useTargetAnchor;
         [SerializeField] CombatFoot anchorFoot;
         [SerializeField] CombatPreviewCamera previewCamera = new CombatPreviewCamera();
         CombatPreview preview;
@@ -186,7 +186,12 @@ namespace CombatEditor.Authoring
             model.RegisterValueChangedCallback(evt =>
             {
                 if (evt.newValue && !(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(evt.newValue)) is ModelImporter))
-                { diagnostics?.SetGroup("locomotion.model", new[] { CombatDiagnosticEntry.Error("invalid-model", "移动预览", "请使用导入的骨骼模型资源。", evt.newValue) }); model.SetValueWithoutNotify(previewModel); return; }
+                {
+                    diagnostics?.SetGroup("locomotion.model", new[] { CombatDiagnosticEntry.Error("invalid-model", "移动预览", "请使用导入的骨骼模型资源。", evt.newValue,
+                        () => OpenFootstepTimeline(true)) });
+                    model.SetValueWithoutNotify(previewModel);
+                    return;
+                }
                 diagnostics?.ClearGroup("locomotion.model");
                 previewModel = evt.newValue as GameObject; RefreshPreview(0);
             }); settingsBar.Add(model);
@@ -355,6 +360,7 @@ namespace CombatEditor.Authoring
         }
         void RefreshInspector()
         {
+            ClearConfigurationHighlight();
             if (inspector == null) return; inspector.Clear(); detailTitle.tooltip = "";
             inspector.schedule.Execute(() => AdaptInspectorFields(inspector));
             var marker = activeTimeline?.SelectedMarker;
@@ -394,7 +400,7 @@ namespace CombatEditor.Authoring
                 controller.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动控制器", () => profile.controller = evt.newValue as RuntimeAnimatorController)); inspector.Add(controller);
                 AddLocomotionFootstepSetField();
                 AddControlFields();
-                AddFloat("协调最小倍率", profile.minimumRateScale, value => profile.minimumRateScale = value, profile);
+                AddFloat("协调最小倍率", profile.minimumRateScale, value => profile.minimumRateScale = value, profile, nameof(profile.minimumRateScale));
                 AddFloat("协调最大倍率", profile.maximumRateScale, value => profile.maximumRateScale = value, profile);
                 return;
             }
@@ -402,10 +408,10 @@ namespace CombatEditor.Authoring
             AddText("状态名称", binding.displayName, value => binding.displayName = value, profile);
             AddText("搜索别名", binding.aliases, value => binding.aliases = value, profile);
             AddStateRoleFields(binding);
-            AddText("完整状态路径", binding.stateFullPath, value => binding.stateFullPath = value, profile);
-            var layer = new IntegerField("控制器层索引") { value = binding.layer, isDelayed = true }; layer.RegisterValueChangedCallback(evt => Mutate(profile, "修改状态层", () => binding.layer = evt.newValue)); inspector.Add(layer);
-            AddFloat("Animator 基础播放倍率", binding.baselineSpeed, value => binding.baselineSpeed = value, profile);
-            AddText("专属播放倍率参数", binding.speedParameter, value => binding.speedParameter = value, profile);
+            AddText("完整状态路径", binding.stateFullPath, value => binding.stateFullPath = value, profile, nameof(binding.stateFullPath));
+            var layer = new IntegerField("控制器层索引") { value = binding.layer, isDelayed = true, name = nameof(binding.layer) }; layer.RegisterValueChangedCallback(evt => Mutate(profile, "修改状态层", () => binding.layer = evt.newValue)); inspector.Add(layer);
+            AddFloat("Animator 基础播放倍率", binding.baselineSpeed, value => binding.baselineSpeed = value, profile, nameof(binding.baselineSpeed));
+            AddText("专属播放倍率参数", binding.speedParameter, value => binding.speedParameter = value, profile, nameof(binding.speedParameter));
             AddBindingFootstepField(binding);
             var actions = new VisualElement(); actions.style.flexDirection = FlexDirection.Row;
             actions.Add(new Button(() => { selectedTransitionId = null; sourceId = binding.id; RefreshAll(); }) { text = "设为来源" }); actions.Add(new Button(() => { selectedTransitionId = null; targetId = binding.id; RefreshAll(); }) { text = "设为目标" }); inspector.Add(actions);
@@ -422,7 +428,7 @@ namespace CombatEditor.Authoring
         {
             AddText("素材名称", data.displayName, value => data.displayName = value, data);
             AddText("素材搜索别名", data.aliases, value => data.aliases = value, data);
-            var clip = new ObjectField("动画片段") { objectType = typeof(AnimationClip), allowSceneObjects = false, value = data.clip };
+            var clip = new ObjectField("动画片段") { objectType = typeof(AnimationClip), allowSceneObjects = false, value = data.clip, name = nameof(data.clip) };
             clip.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步动画", () =>
             {
                 var animation = evt.newValue as AnimationClip;
@@ -434,14 +440,14 @@ namespace CombatEditor.Authoring
                 data.clip = animation;
             }));
             inspector.Add(clip);
-            var looping = new Toggle("循环素材") { value = data.looping }; looping.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步循环", () => data.looping = evt.newValue)); inspector.Add(looping);
+            var looping = new Toggle("循环素材") { value = data.looping, name = nameof(data.looping) }; looping.RegisterValueChangedCallback(evt => Mutate(data, "修改脚步循环", () => data.looping = evt.newValue)); inspector.Add(looping);
             var fps = new IntegerField("编辑帧率") { value = data.authoringFps, isDelayed = true }; fps.RegisterValueChangedCallback(evt => Mutate(data, "修改标记吸帧", () => data.authoringFps = Mathf.Clamp(evt.newValue, 1, 240))); inspector.Add(fps);
             inspector.Add(new Button(() => Selection.activeObject = data) { text = "定位脚步资产" });
         }
-        void AddText(string label, string value, Action<string> assign, UnityEngine.Object owner)
-        { var field = new TextField(label) { value = value ?? "", isDelayed = true, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(owner, "修改" + label, () => assign(evt.newValue))); inspector.Add(field); }
-        void AddFloat(string label, float value, Action<float> assign, UnityEngine.Object owner)
-        { var field = new FloatField(label) { value = value, isDelayed = true, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(owner, "修改" + label, () => assign(evt.newValue))); inspector.Add(field); }
+        void AddText(string label, string value, Action<string> assign, UnityEngine.Object owner, string fieldName = null)
+        { var field = new TextField(label) { value = value ?? "", isDelayed = true, name = fieldName, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(owner, "修改" + label, () => assign(evt.newValue))); inspector.Add(field); }
+        void AddFloat(string label, float value, Action<float> assign, UnityEngine.Object owner, string fieldName = null)
+        { var field = new FloatField(label) { value = value, isDelayed = true, name = fieldName, tooltip = CombatLocomotionInspectorGUI.Tooltip(label) }; field.RegisterValueChangedCallback(evt => Mutate(owner, "修改" + label, () => assign(evt.newValue))); inspector.Add(field); }
         void Mutate(UnityEngine.Object owner, string title, Action change)
         { if (!owner) return; Undo.RecordObjects(new UnityEngine.Object[] { owner, this }, title); change(); EditorUtility.SetDirty(owner); RefreshAll(); }
         void AddBinding()
@@ -467,8 +473,14 @@ namespace CombatEditor.Authoring
         void Validate()
         {
             if (validationMessage == null) return;
-            var errors = FootstepMode ? new List<string>() : CombatLocomotionControllerValidation.Validate(profile);
-            if (standalone) CombatFootstepPlanner.Validate(standalone, errors);
+            var issues = new List<CombatLocomotionControllerValidation.ConfigurationError>();
+            var errors = FootstepMode ? new List<string>() : CombatLocomotionControllerValidation.Validate(profile, true, issues);
+            if (standalone)
+            {
+                CombatFootstepPlanner.Validate(standalone, errors);
+                foreach (string error in errors)
+                    issues.Add(new CombatLocomotionControllerValidation.ConfigurationError(error, standalone, "脚步标记配置"));
+            }
             var warnings = FootstepMode ? new List<CombatLocomotionControllerValidation.ExecutionWarning>() : CombatLocomotionControllerValidation.GetExecutionWarnings(profile);
             validationMessage.text = errors.Count > 0 ? string.Join("\n", errors) : warnings.Count > 0 ? "状态绑定校验通过，但有 " + warnings.Count + " 项衔接执行风险；详见 Console。" : "校验通过。标记精度与动作姿态仍需逐帧检查。";
             var entries = new List<CombatDiagnosticEntry>();
@@ -482,15 +494,20 @@ namespace CombatEditor.Authoring
                 entries.Add(CombatDiagnosticEntry.Info("pose-check", "脚步标记", "可在脚步时间轴中逐帧核对标记与动作姿态。", context, OpenFootstepTimeline));
             }
             else
-                for (int i = 0; i < errors.Count; i++)
-                    entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "移动校验", errors[i], context, ShowAssetSettings));
+                for (int i = 0; i < issues.Count; i++)
+                {
+                    var issue = issues[i];
+                    var diagnosticProfile = profile;
+                    entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "移动校验", issue.Message, context,
+                        () => LocateConfiguration(diagnosticProfile, issue.Target, issue.Field)));
+                }
             for (int i = 0; i < warnings.Count; i++)
             {
                 var warning = warnings[i];
                 var diagnosticProfile = profile;
-                string ruleId = warning.Rule?.id;
-                entries.Add(CombatDiagnosticEntry.Warning("execution-" + (warning.Rule?.id ?? "state") + "-" + i, "移动衔接", warning.Message, context,
-                    ruleId == null ? (Action)null : () => LocateTransitionConfiguration(diagnosticProfile, ruleId)));
+                object target = (object)warning.Rule ?? warning.State;
+                entries.Add(CombatDiagnosticEntry.Warning("execution-" + (warning.Rule?.id ?? warning.State?.id ?? "") + "-" + i, "移动衔接", warning.Message, context,
+                    () => LocateConfiguration(diagnosticProfile, target, warning.Field)));
             }
             var materials = FootstepMode ? (standalone ? new[] { standalone } : null) : profile?.states?.Where(item => item != null).Select(item => item.footstepProfile).Where(item => item).Distinct().ToArray();
             if (materials != null)
@@ -498,7 +515,11 @@ namespace CombatEditor.Authoring
                 {
                     var material = materials[i]; string name = material.displayName ?? "";
                     if (name.Contains("模板") || name.Contains("待校准") || name.Contains("待逐帧校准"))
-                        entries.Add(CombatDiagnosticEntry.Warning("calibration-" + i, "脚步标记", name + "：人工模板标记尚待逐帧校准。", material, OpenFootstepTimeline));
+                    {
+                        var set = FootstepMode ? footstepSet : profile?.footstepSet;
+                        entries.Add(CombatDiagnosticEntry.Warning("calibration-" + i, "脚步标记", name + "：人工模板标记尚待逐帧校准。", material,
+                            () => LocateFootstepMaterial(set, material)));
+                    }
                 }
             diagnostics?.SetGroup("locomotion.validation", entries);
         }
@@ -568,7 +589,17 @@ namespace CombatEditor.Authoring
                     " → 目标 " + plan.TargetTime.ToString("F3") + " 秒；" + (plan.SynchronizesRate ? "混合期目标速度参数 " + plan.TargetSpeedMultiplier.ToString("F2") : "保持原速度") + "。";
                 SetPreviewDiagnostic(message, CombatDiagnosticSeverity.Information);
             }
-            else { SetPreviewDiagnostic(reason, CombatDiagnosticSeverity.Error); playbackSummary.text = "预览未就绪；具体原因见 Console。"; }
+            else
+            {
+                if (preview.LocomotionConfigurationInvalid)
+                {
+                    Validate();
+                    previewMessage.text = "配置校验失败，请在 Console 定位对应配置。";
+                    diagnostics?.ClearGroup("locomotion.preview");
+                }
+                else SetPreviewDiagnostic(reason, CombatDiagnosticSeverity.Error);
+                playbackSummary.text = "预览未就绪；具体原因见 Console。";
+            }
             elapsed.highValue = Mathf.Max(.01f, preview.LocomotionDuration); elapsed.SetValueWithoutNotify(preview.LocomotionCursor);
             play.SetEnabled(preview.LocomotionPlan != null); play.text = "播放来源 → 目标";
             ViewRoot.Q("移动预览定位切换").SetEnabled(preview.LocomotionPlan != null);

@@ -182,6 +182,7 @@ namespace CombatEditor.Authoring
             var choice = new PopupField<CombatFootstepProfile>("脚步素材", entries,
                 Mathf.Max(0, entries.IndexOf(current)), item => item || set ? FootstepName(item) : "请先选择脚步集",
                 item => item ? $"{entries.IndexOf(item)}. {FootstepName(item)}" : "未绑定");
+            choice.name = set ? nameof(binding.footstepProfile) : null;
             choice.SetEnabled(set && entries.Count > 1);
             choice.RegisterValueChangedCallback(evt => Mutate(profile, "绑定脚步素材", () => binding.footstepProfile = evt.newValue));
             inspector.Add(choice);
@@ -221,6 +222,7 @@ namespace CombatEditor.Authoring
         ObjectField LocomotionFootstepSetField()
         {
             var field = FootstepSetField("关联脚步集", profile.footstepSet);
+            field.name = nameof(profile.footstepSet);
             field.tooltip = "此绑定资产中的所有状态共用这个脚步集。";
             field.RegisterValueChangedCallback(evt => Mutate(profile, "关联脚步集", () => AssignFootstepSet(profile, evt.newValue as CombatFootstepSet)));
             return field;

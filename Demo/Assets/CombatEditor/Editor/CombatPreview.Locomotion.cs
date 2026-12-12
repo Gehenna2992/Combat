@@ -11,6 +11,7 @@ namespace CombatEditor.Authoring
         public float LocomotionCursor => (float)locomotionCursor;
         public float LocomotionDuration { get; private set; }
         public bool LocomotionPlaying { get; private set; }
+        internal bool LocomotionConfigurationInvalid { get; private set; }
         public string LocomotionReason { get; private set; } = "";
         public float LocomotionCutTime { get; private set; }
         public float LocomotionSourceCut { get; private set; }
@@ -60,6 +61,7 @@ namespace CombatEditor.Authoring
             locomotionCursor = 0;
             LocomotionDuration = 0;
             LocomotionCutTime = LocomotionSourceCut = 0; locomotionPendingTransition = null;
+            LocomotionConfigurationInvalid = false;
             reason = "";
             if (renderer == null || !locomotion || !locomotion.controller)
                 return LocomotionFailed("请指定移动状态绑定与动画控制器。", out reason);
@@ -67,7 +69,11 @@ namespace CombatEditor.Authoring
                 !CombatValidation.Finite(sourceTime) || sourceTime < 0)
                 return LocomotionFailed("预览切换时间与播放时间必须是大于等于零的有限数值。", out reason);
             var errors = CombatLocomotionControllerValidation.Validate(locomotion);
-            if (errors.Count != 0) return LocomotionFailed(string.Join("\n", errors), out reason);
+            if (errors.Count != 0)
+            {
+                LocomotionConfigurationInvalid = true;
+                return LocomotionFailed(string.Join("\n", errors), out reason);
+            }
             var source = locomotion.Find(sourceId);
             if (source == null || !source.footstepProfile || source.footstepProfile.Duration <= 0)
                 return LocomotionFailed("来源状态没有有效的脚步配置。", out reason);

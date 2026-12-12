@@ -18,9 +18,9 @@ MonoBehaviour:
   actionSet: {fileID: 11400000, guid: 6fe99780a0e11a0479a87e8bc5e87b79, type: 2}
   footstepSet: {fileID: 11400000, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
   control:
-    enabled: 0
-    speedSource: 1
-    targetSpeed: 2
+    enabled: 1
+    speedSource: 2
+    targetSpeed: 10
     acceleration: 8
     turnSpeed: 540
     deceleration: 12
@@ -57,7 +57,7 @@ MonoBehaviour:
     stateFullPath: Base Layer.runstart
     layer: 0
     footstepProfile: {fileID: -7997723176957038089, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
-    role: 0
+    role: 2
     motionSource: 1
     overrideMovementSpeed: 0
     movementSpeed: 2
@@ -81,7 +81,7 @@ MonoBehaviour:
     stateFullPath: Base Layer.run
     layer: 0
     footstepProfile: {fileID: -4259218022900568459, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
-    role: 0
+    role: 3
     motionSource: 1
     overrideMovementSpeed: 0
     movementSpeed: 2
@@ -105,7 +105,7 @@ MonoBehaviour:
     stateFullPath: Base Layer.runend
     layer: 0
     footstepProfile: {fileID: -5369367180880020539, guid: ebe2de0fcb37bc94cb43172404fa2a27, type: 2}
-    role: 0
+    role: 5
     motionSource: 1
     overrideMovementSpeed: 0
     movementSpeed: 2
@@ -140,7 +140,7 @@ MonoBehaviour:
     departureEvent: 2
     priority: 0
     conditions: []
-    useSpeedRange: 1
+    useSpeedRange: 0
     minSpeed: 0
     maxSpeed: 10
     useMovingInputDuration: 0
@@ -158,6 +158,47 @@ MonoBehaviour:
     strategy: {fileID: 0}
     overrideStrategy: 0
     settings:
+      mode: 1
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: eee27df94b3f4eaa892ef3e65d8d3e19
+    displayName: "runstart \u2192 run"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 85b229bbc19543ed97da550a9aa24103
+    targetId: 97644d576a1146e8826f6456c98b1417
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 4
+    inputRequirement: 1
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 1
+    windowStart: 0.85
+    windowEnd: 1
+    unavailableMode: 1
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
       mode: 0
       blendSeconds: 0.12
       synchronizeRate: 0
@@ -165,5 +206,210 @@ MonoBehaviour:
       anchorFoot: 0
       targetAnchorTime: 0
       targetStartTime: 0
-  minimumRateScale: 0.5
-  maximumRateScale: 2
+  - id: e5de41b473324437bd11cdbb056f436b
+    displayName: "run \u2192 runend"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 97644d576a1146e8826f6456c98b1417
+    targetId: f5a69ed7586e4111ba0b50b2d57b7c90
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 2
+    inputRequirement: 2
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.15
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: c8c6598c1f344d69add38be574a27263
+    displayName: "runend \u2192 Idle"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: f5a69ed7586e4111ba0b50b2d57b7c90
+    targetId: 8dc0ebbcec2a4f49b71ed833030e8aeb
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 4
+    inputRequirement: 2
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 1
+    windowStart: 1
+    windowEnd: 1
+    unavailableMode: 1
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: 6afdc2b2b5eb43ccba3cb4bb8fe6b183
+    displayName: "runstart \u2192 runend"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 85b229bbc19543ed97da550a9aa24103
+    targetId: f5a69ed7586e4111ba0b50b2d57b7c90
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 2
+    inputRequirement: 2
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 1
+    conditions: []
+    useSpeedRange: 1
+    minSpeed: 5
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.15
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: e58016b1941a4fce99e49f6d7825e390
+    displayName: "runstart \u2192 Idle"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 85b229bbc19543ed97da550a9aa24103
+    targetId: 8dc0ebbcec2a4f49b71ed833030e8aeb
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 2
+    inputRequirement: 2
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 1
+    minSpeed: 0
+    maxSpeed: 5
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.2
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: c6f1c964843e404ba6d48df6f3a22d1d
+    displayName: "runend \u2192 runstart"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: f5a69ed7586e4111ba0b50b2d57b7c90
+    targetId: 85b229bbc19543ed97da550a9aa24103
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 1
+    inputRequirement: 1
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  minimumRateScale: 0.1
+  maximumRateScale: 5

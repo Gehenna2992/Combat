@@ -61,6 +61,7 @@ namespace CombatEditor.Authoring
         List<Item> visible = new List<Item>();
         public event Action<bool> ExpandedChanged;
         public event Action EntriesChanged;
+        internal event Action ConfigurationLocated;
         public bool Expanded => expanded;
         internal bool AutoExpandOnProblems { get; set; } = true;
         public string Scope => scope;
@@ -224,7 +225,11 @@ namespace CombatEditor.Authoring
         public void LocateSelected()
         {
             var entry = SelectedEntry; if (entry == null) return;
-            if (entry.Locate != null) entry.Locate();
+            if (entry.Locate != null)
+            {
+                entry.Locate();
+                ConfigurationLocated?.Invoke();
+            }
             else if (entry.Context) { Selection.activeObject = entry.Context; EditorGUIUtility.PingObject(entry.Context); }
         }
 

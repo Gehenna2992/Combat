@@ -320,6 +320,28 @@ namespace CombatEditor
             return string.IsNullOrWhiteSpace(effectId) ? 0 : RemoveMatchingEffects(effect => effect.definition.id == effectId, "主动移除");
         }
 
+        public int ReduceEffectStacks(string effectId, int stackCount)
+        {
+            if (stackCount <= 0 || !HasEffect(effectId)) return 0;
+            var before = CaptureDiagnosticState();
+            int remaining = stackCount;
+            // Active effects are stored in application order, so older instances are reduced first.
+            active.RemoveAll(effect =>
+            {
+                if (remaining == 0 || effect.definition.id != effectId) return false;
+                int removed = Math.Min(remaining, effect.stacks);
+                effect.stacks -= removed;
+                remaining -= removed;
+                if (RuntimeDiagnostics.Enabled)
+                    RecordEffect("减少 " + removed + " 层，剩余", effect);
+                return effect.stacks == 0;
+            });
+            if (before != null) RecordDiagnosticChanges(before, "Buff 减少层数");
+            Version++;
+            ReconcileRemovals();
+            return stackCount - remaining;
+        }
+
         internal void ClearEffectsOnConfirmedHit() => RemoveMatchingEffects(effect => effect.definition.clearOnConfirmedHit, "受击移除");
 
         int RemoveMatchingEffects(Predicate<ActiveEffect> matches, string reason)

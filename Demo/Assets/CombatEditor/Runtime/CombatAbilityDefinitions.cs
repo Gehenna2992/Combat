@@ -9,6 +9,7 @@ namespace CombatEditor
     public enum CombatAttributeOperation { Add, Multiply, Override }
     public enum CombatEffectTarget { Self, Target }
     public enum CombatBuffCueMode { PointTimed = 0, ActionStart = 3, ConditionRange = 4 }
+    public enum CombatBuffCueResult { Apply, Reduce, Clear }
     public enum CombatHitEffectTrigger { Hit, Miss, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
     public enum CombatHitEffectFrequency { OncePerAction, OncePerTarget, EveryHit }
 
@@ -219,14 +220,18 @@ namespace CombatEditor
         public string displayName = "状态效果";
         public string effectId;
         public CombatEffectTarget target;
+        public CombatBuffCueResult triggerResult;
         [Min(1)] public int stackCount = 1;
         public CombatBuffCueMode mode;
         public float start = .2f;
         public float end = .5f;
         public float duration;
-        public bool clearOnTrigger;
+        // Older assets stored the clear result as a separate flag.
+        [HideInInspector] public bool clearOnTrigger;
         public string requiredAbilityId = "";
         public List<CombatCondition> conditions = new List<CombatCondition>();
+        public CombatBuffCueResult TriggerResult => triggerResult == CombatBuffCueResult.Apply && clearOnTrigger
+            ? CombatBuffCueResult.Clear : triggerResult;
         public string InputPressKey => conditions?.Find(item => item?.kind == CombatConditionKind.InputPress)?.key;
         public CombatBuffCue Copy()
         {

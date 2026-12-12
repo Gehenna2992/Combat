@@ -272,7 +272,7 @@ namespace CombatEditor.Authoring
             AddRuleToggle("执行战斗动作", rule.requestAction, value => rule.requestAction = value, "移动规则执行动作");
             if (rule.requestAction)
             {
-                inspector.Add(new IMGUIContainer(() => DrawTransitionProperties(rule.id, true)));
+                inspector.Add(new IMGUIContainer(() => DrawTransitionProperties(rule.id, true)) { name = "移动规则战斗动作" });
                 if (!profile.actionSet) inspector.Add(new HelpBox("请先给移动配置关联战斗动作集。", HelpBoxMessageType.Info));
             }
             else AddStatePopup("目标状态", rule.targetId, value => rule.targetId = value, "移动规则目标");
@@ -300,7 +300,7 @@ namespace CombatEditor.Authoring
             aliases.RegisterValueChangedCallback(evt => Mutate(profile, "修改搜索别名", () => rule.aliases = evt.newValue)); extras.Add(aliases);
             var priority = new IntegerField("优先级（大者优先）") { value = rule.priority, isDelayed = true, name = "移动规则优先级" };
             priority.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动规则优先级", () => rule.priority = evt.newValue)); extras.Add(priority);
-            var ground = new PopupField<string>("着地要求", new List<string> { "不限", "必须着地", "必须腾空" }, Mathf.Clamp((int)rule.groundedRequirement, 0, 2));
+            var ground = new PopupField<string>("着地要求", new List<string> { "不限", "必须着地", "必须腾空" }, Mathf.Clamp((int)rule.groundedRequirement, 0, 2)) { name = nameof(rule.groundedRequirement) };
             ground.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动规则着地要求", () => rule.groundedRequirement = (CombatLocomotionGroundedRequirement)ground.choices.IndexOf(evt.newValue))); extras.Add(ground);
             AddRangeFields(extras, "速度范围（米／秒）", rule.useSpeedRange, rule.minSpeed, rule.maxSpeed, value => rule.useSpeedRange = value, value => rule.minSpeed = value, value => rule.maxSpeed = value, "移动规则速度");
             if (!rule.requestAction)
@@ -330,7 +330,7 @@ namespace CombatEditor.Authoring
             if (rule.trigger == CombatLocomotionTrigger.StateEnding) AddEndingWindowFields(timing, rule);
             else AddRangeFields(timing, "来源时间窗口（归一化）", rule.useSourceWindow, rule.windowStart, rule.windowEnd, value => rule.useSourceWindow = value, value => rule.windowStart = value, value => rule.windowEnd = value, "移动规则时间窗口");
             
-            var unavailable = new PopupField<string>("暂不可衔接时", new List<string> { "拒绝请求", "等待可衔接" }, Mathf.Clamp((int)rule.unavailableMode, 0, 1));
+            var unavailable = new PopupField<string>("暂不可衔接时", new List<string> { "拒绝请求", "等待可衔接" }, Mathf.Clamp((int)rule.unavailableMode, 0, 1)) { name = nameof(rule.unavailableMode) };
             unavailable.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动规则等待方式", () => rule.unavailableMode = (CombatLocomotionUnavailableMode)unavailable.choices.IndexOf(evt.newValue))); timing.Add(unavailable);
             var waiting = new FloatField("最长等待（秒）") { value = rule.maxWaitSeconds, isDelayed = true, name = "移动规则最长等待", tooltip = CombatLocomotionInspectorGUI.Tooltip("最长等待（秒）") };
             waiting.SetEnabled(rule.unavailableMode == CombatLocomotionUnavailableMode.Wait || rule.departureMode == CombatLocomotionDepartureMode.NextFootstep);

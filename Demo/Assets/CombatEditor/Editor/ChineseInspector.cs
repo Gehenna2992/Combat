@@ -245,7 +245,7 @@ namespace CombatEditor.Authoring
         {
             var values = new[] { CombatBuffCueMode.PointTimed, CombatBuffCueMode.ConditionRange, CombatBuffCueMode.ActionStart };
             int selected = EditorGUILayout.Popup("触发方式", Array.IndexOf(values, (CombatBuffCueMode)mode.intValue),
-                new[] { "时间点施加", "区间触发", "动作启动时施加" });
+                new[] { "时间点触发", "区间触发", "动作启动时触发" });
             if (selected >= 0 && selected < values.Length) mode.intValue = (int)values[selected];
         }
         public static List<CombatAction> CollectActionReferenceChoices(SerializedProperty property,CombatActionSet set)
@@ -538,6 +538,10 @@ namespace CombatEditor.Authoring
                     {item.FindPropertyRelative("start").floatValue=0;item.FindPropertyRelative("end").floatValue=1;}
                     break;
                 case "syncMarkers":ResetFromDefaults(item,"marker");break;
+                case "buffCues":
+                    ResetFromDefaults(item,"buffCue");
+                    item.FindPropertyRelative("clearOnTrigger").boolValue = false;
+                    break;
                 case "audioCues":ResetFromDefaults(item,"audioCue");break;
                 case "effectCues":ResetFromDefaults(item,"effectCue");break;
                 case "cameraShots":ResetFromDefaults(item,"cameraShot");break;
@@ -627,6 +631,8 @@ namespace CombatEditor.Authoring
         public static void DrawChildren(SerializedProperty parent, CombatActionSet set)
         {
             bool action=parent.FindPropertyRelative("clipStart")!=null&&parent.FindPropertyRelative("skill")!=null;
+            bool buffCue = parent.FindPropertyRelative("triggerResult") != null;
+            var result = CombatBuffCueResult.Apply;
             if(action)
             {
                 EditorGUILayout.LabelField("启动消耗、冷却与条件在时间轴启动配置中编辑；命中结果与条件强化在命中窗口中编辑。",EditorStyles.wordWrappedMiniLabel);
@@ -642,6 +648,18 @@ namespace CombatEditor.Authoring
             {
                 if (SerializedProperty.EqualContents(iterator, end)) break;
                 if(action&&(iterator.name=="skill"))continue;
+                if (buffCue)
+                {
+                    if (iterator.name == "triggerResult") { result = CombatAbilityGUI.DrawBuffCueResult(parent); continue; }
+                    if (iterator.name == "stackCount")
+                    {
+                        if (result != CombatBuffCueResult.Clear)
+                            CombatAbilityGUI.DrawStackCount(iterator.Copy(), result == CombatBuffCueResult.Reduce);
+                        continue;
+                    }
+                    if (iterator.name == "duration" && (result != CombatBuffCueResult.Apply ||
+                        parent.FindPropertyRelative("mode").intValue == (int)CombatBuffCueMode.ConditionRange)) continue;
+                }
                 Draw(iterator.Copy(), set);
             }while(iterator.NextVisible(false));
         }
@@ -679,6 +697,7 @@ namespace CombatEditor.Authoring
         public CombatComboGroup group=new CombatComboGroup();
         public CombatChargeLevel level=new CombatChargeLevel();
         public CombatSyncMarker marker=new CombatSyncMarker();
+        public CombatBuffCue buffCue=new CombatBuffCue();
         public CombatAudioCue audioCue=new CombatAudioCue();
         public CombatEffectCue effectCue=new CombatEffectCue();
         public CombatCameraShot cameraShot=new CombatCameraShot();

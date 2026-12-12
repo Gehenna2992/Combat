@@ -11,7 +11,7 @@ namespace CombatEditor.Authoring
 
         void DrawActionBuffs(SerializedProperty action, SerializedObject serialized)
         {
-            EditorGUILayout.LabelField("Buff 轨道支持动作启动、时间点施加和区间触发。依赖命中、未命中或防御结果的 Buff，请在对应的命中窗口编辑。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("Buff 轨道支持动作启动、时间点和区间触发。依赖命中、未命中或防御结果的 Buff，请在对应的命中窗口编辑。", EditorStyles.wordWrappedMiniLabel);
             var cues = action.FindPropertyRelative("buffCues");
             for (int i = 0; i < cues.arraySize; i++)
             {
@@ -28,13 +28,14 @@ namespace CombatEditor.Authoring
                     bool point = mode == CombatBuffCueMode.PointTimed;
                     var effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(cue.FindPropertyRelative("effectId").stringValue) : null;
                     float start = cue.FindPropertyRelative("start").floatValue;
-                    string time = mode == CombatBuffCueMode.ActionStart ? "动作启动时施加" : point ? start.ToString("0.###") + " 秒施加" :
-                        start.ToString("0.###") + "～" + cue.FindPropertyRelative("end").floatValue.ToString("0.###") + (cue.FindPropertyRelative("clearOnTrigger").boolValue ? " 秒内按键清空" : " 秒内按键施加");
+                    string time = mode == CombatBuffCueMode.ActionStart ? "动作启动时" : point ? start.ToString("0.###") + " 秒" :
+                        start.ToString("0.###") + "～" + cue.FindPropertyRelative("end").floatValue.ToString("0.###") + " 秒内按键";
+                    string operation = CombatAbilityGUI.BuffCueOperationLabel(CombatAbilityGUI.ReadBuffCueResult(cue));
                     string target = cue.FindPropertyRelative("target").enumValueIndex == (int)CombatEffectTarget.Self ? "自身" : "当前目标";
-                    EditorGUILayout.LabelField(time + " · " + target + " · " + (effect?.displayName ?? "尚未选择 Buff"), EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField(time + operation + " · " + target + " · " + (effect?.displayName ?? "尚未选择 Buff"), EditorStyles.wordWrappedMiniLabel);
                 }
             }
-            EditorGUILayout.LabelField("在动作时间轴右键 → 添加窗口 → Buff → 选择施加方式。", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("在动作时间轴右键 → 添加窗口 → Buff → 选择触发方式。", EditorStyles.wordWrappedMiniLabel);
         }
 
         void DrawSelectedBuff(SerializedProperty action)
@@ -55,7 +56,6 @@ namespace CombatEditor.Authoring
                 {
                     int inputIndex = CombatAbilityGUI.FindInputCondition(conditions);
                     if (inputIndex >= 0) conditions.DeleteArrayElementAtIndex(inputIndex);
-                    cue.FindPropertyRelative("clearOnTrigger").boolValue = false;
                 }
                 else cue.FindPropertyRelative("duration").floatValue = 0;
                 if (mode.intValue == (int)CombatBuffCueMode.ActionStart) { start.floatValue = 0; end.floatValue = 0; }
@@ -69,24 +69,25 @@ namespace CombatEditor.Authoring
             }
             bool startup = mode.intValue == (int)CombatBuffCueMode.ActionStart;
             var effectId = cue.FindPropertyRelative("effectId");
-            var clear = cue.FindPropertyRelative("clearOnTrigger");
+            var result = CombatAbilityGUI.ReadBuffCueResult(cue);
             CombatEffectDefinition effect = null;
             if (input)
                 if (GUILayout.Button("覆盖整个动作"))
                 { cue.FindPropertyRelative("start").floatValue = 0; cue.FindPropertyRelative("end").floatValue = Selected.duration; }
-            InspectorSection("施加设置",()=>
+            InspectorSection("触发设置",()=>
             {
                 CombatAbilityGUI.DrawEffectReference(effectId, set.abilityLibrary, "Buff 定义");
                 effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(effectId.stringValue) : null;
-                if (input)
-                    clear.boolValue = EditorGUILayout.Popup("触发结果", clear.boolValue ? 1 : 0,
-                        new[] { "施加 Buff", "清空 Buff" }) == 1;
+                result = CombatAbilityGUI.DrawBuffCueResult(cue);
                 var target = cue.FindPropertyRelative("target");
                 target.enumValueIndex = EditorGUILayout.Popup("作用对象", target.enumValueIndex, new[] { "自身", "当前目标" });
-                if (!(input && clear.boolValue) && effect?.durationMode != CombatEffectDurationMode.Instant)
-                    CombatAbilityGUI.DrawAppliedStacks(cue.FindPropertyRelative("stackCount"));
+                if (result == CombatBuffCueResult.Reduce || result == CombatBuffCueResult.Apply && effect?.durationMode != CombatEffectDurationMode.Instant)
+                    CombatAbilityGUI.DrawStackCount(cue.FindPropertyRelative("stackCount"), result == CombatBuffCueResult.Reduce);
             });
-            if (!input && effect?.durationMode != CombatEffectDurationMode.Instant)
+            bool apply = result == CombatBuffCueResult.Apply;
+            if (!apply && effect?.durationMode == CombatEffectDurationMode.Instant)
+                EditorGUILayout.HelpBox("立即效果没有可以减少或清空的层数。", MessageType.Warning);
+            if (apply && !input && effect?.durationMode != CombatEffectDurationMode.Instant)
             {
                 EditorGUILayout.Space(4);EditorGUILayout.LabelField("效果持续时间",EditorStyles.miniBoldLabel);
                 using(new CombatInspectorIndentScope())
@@ -99,27 +100,28 @@ namespace CombatEditor.Authoring
                     else EditorGUILayout.LabelField("持续时间", effect?.durationMode == CombatEffectDurationMode.Infinite ? "沿用定义：永久，直到主动移除" : effect != null ? "沿用定义：" + effect.duration.ToString("0.###") + " 秒" : "沿用 Buff 定义");
                 }
             }
-            else if (!input && cue.FindPropertyRelative("duration").floatValue != 0)
+            else if (apply && !input && cue.FindPropertyRelative("duration").floatValue != 0)
             {
                 EditorGUILayout.LabelField("立即效果没有持续时间，请清除之前的时长覆盖。", EditorStyles.wordWrappedMiniLabel);
                 if (GUILayout.Button(new GUIContent("清除无效时长覆盖", "立即效果不使用持续时间，清除之前保留的时长覆盖。"))) cue.FindPropertyRelative("duration").floatValue = 0;
             }
             EditorGUILayout.Space(4);
-            string summary = startup ? "动作成功启动时施加。" : "到达标记时施加。";
+            string operationLabel = CombatAbilityGUI.BuffCueOperationLabel(result);
+            string summary = (startup ? "动作成功启动时" : "到达标记时") + operationLabel + " Buff。";
             if (input)
-                summary = clear.boolValue
-                    ? "区间内按下指定按键时，清空接收者身上该 Buff 的全部层数。"
-                    : "本窗口每次执行动作最多施加一次，持续时间沿用 Buff 定义。";
+                summary = apply
+                    ? "本窗口每次执行动作最多施加一次，持续时间沿用 Buff 定义。"
+                    : "区间内每次有效按下指定按键，" + operationLabel + "该 Buff 的层数。";
             EditorGUILayout.LabelField(summary, EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(5);
-            if (input) EditorGUILayout.LabelField("施加条件（全部满足）", EditorStyles.boldLabel);
+            if (input) EditorGUILayout.LabelField("触发条件（全部满足）", EditorStyles.boldLabel);
             else conditions.isExpanded = EditorGUILayout.Foldout(conditions.isExpanded,
-                conditions.arraySize == 0 ? "施加条件 · 无条件" : "施加条件（" + conditions.arraySize + "，全部满足）", true);
+                conditions.arraySize == 0 ? "触发条件 · 无条件" : "触发条件（" + conditions.arraySize + "，全部满足）", true);
             if (input || conditions.isExpanded)
                 using (new CombatInspectorIndentScope())
                 {
                     if (input && CombatAbilityGUI.FindInputCondition(conditions) < 0)
-                        EditorGUILayout.HelpBox("添加一条施加条件，将类型选为「按键输入」。", MessageType.Info);
+                        EditorGUILayout.HelpBox("添加一条触发条件，将类型选为「按键输入」。", MessageType.Info);
                     CombatAbilityGUI.DrawConditions(conditions, set.abilityLibrary, false, buffTrigger: true, inputSet: input ? set : null);
                 }
             var ability = cue.FindPropertyRelative("requiredAbilityId");
