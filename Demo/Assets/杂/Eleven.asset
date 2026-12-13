@@ -4214,7 +4214,46 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows: []
-    interruptWindows: []
+    interruptWindows:
+    - id: 2fffd9c4d9ec43f18c2e6383db0c77a9
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0
+      end: 0.45000002
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      actionIds: []
+      priority: 0
+      blendSeconds: 0.15
+    - id: 153bc02ad8344301a95de3adb0d8a0d4
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0.45000002
+      end: 4.4333334
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      priority: 0
+      blendSeconds: 0.15
     buffCues:
     - id: ccb59c6747cb40f1b3fcd3ef49174730
       displayName: "\u9519"
@@ -4244,7 +4283,37 @@ MonoBehaviour:
     audioCues: []
     effectCues: []
     cameraShots: []
-    transitions: []
+    transitions:
+    - id: 22d24fe5e6284acdbe649e414df37950
+      displayName: "\u65B0\u52A8\u4F5C\u8DF3\u8F6C"
+      targetId: 54ebed76b61a44989b28aa1fa29f2518
+      targetModuleId: 
+      start: 0
+      end: 0.43333337
+      priority: 0
+      bufferSeconds: 0.2
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      sequenceGap: 0.8
+      minimumHold: 0.35
+      blendSeconds: 0.12
+      blendCurve:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+      syncMode: 0
+      syncMarker: 
+      targetStart: 0
+      requiresHit: 0
+      conditions: []
+      sequence:
+      - key: attack
+        gesture: 4
+        direction: 0
+        modifiers: []
   - id: 54ebed76b61a44989b28aa1fa29f2518
     displayName: "\u666E\u653B\u4E09\u6BB5"
     aliases: action
@@ -6189,7 +6258,46 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows: []
-    interruptWindows: []
+    interruptWindows:
+    - id: 9e7243f4793f4997a4301d87f024741c
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0.43333337
+      end: 3.516667
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.17656904
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      priority: 0
+      blendSeconds: 0.15
+    - id: 5b8b3a1452d54b5c8f55206b01156b4a
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0
+      end: 0.45000002
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.16903767
+      actionIds: []
+      priority: 0
+      blendSeconds: 0.15
     buffCues:
     - id: 4a3212441e4044f99125504f61ce8b37
       displayName: "\u9519"
@@ -6219,7 +6327,37 @@ MonoBehaviour:
     audioCues: []
     effectCues: []
     cameraShots: []
-    transitions: []
+    transitions:
+    - id: c5503b87e9844ebb9fe67a86756bcb19
+      displayName: "\u65B0\u52A8\u4F5C\u8DF3\u8F6C"
+      targetId: 1a938d1cbf624e2887e49b3fedfe20fe
+      targetModuleId: 
+      start: 0
+      end: 0.43333337
+      priority: 0
+      bufferSeconds: 0.2
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      sequenceGap: 0.8
+      minimumHold: 0.35
+      blendSeconds: 0.12
+      blendCurve:
+        serializedVersion: 2
+        m_Curve: []
+        m_PreInfinity: 2
+        m_PostInfinity: 2
+        m_RotationOrder: 4
+      syncMode: 0
+      syncMarker: 
+      targetStart: 0
+      requiresHit: 0
+      conditions: []
+      sequence:
+      - key: attack
+        gesture: 4
+        direction: 0
+        modifiers: []
   - id: 43efeb4911cc46e9bfed56fbe8b457b0
     displayName: "\u683C\u6321"
     aliases: action
@@ -10057,7 +10195,27 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows: []
-    interruptWindows: []
+    interruptWindows:
+    - id: 8ba369a4ec9942ae9a14f1da2730e46e
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0.21666668
+      end: 4.1833334
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 1
+        seconds: 0.21666668
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      priority: 0
+      blendSeconds: 0.15
     buffCues:
     - id: ca5d7ea3ef4246f997c7fcfc0a09d28e
       displayName: "\u9519"
