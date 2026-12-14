@@ -51,6 +51,7 @@ namespace CombatEditor
         public bool IsReaction { get; internal set; }
         internal float sustainDeadline;
         internal long sustainInputSequence;
+        internal HashSet<string> attemptedAutomaticTransitions;
         internal readonly Dictionary<string, CombatWindow> resolvedHitWindows = new Dictionary<string, CombatWindow>();
         internal readonly HashSet<string> activeWindows = new HashSet<string>();
         internal readonly Dictionary<string, HashSet<int>> hitTargets = new Dictionary<string, HashSet<int>>();
@@ -243,7 +244,11 @@ namespace CombatEditor
             {
                 expected = mutationVersion + 1;
                 if (interrupt != null) Current.InterruptedBlendSeconds = interrupt.blendSeconds;
-                Stop(forcedReaction ? "被受击响应强制打断" : interrupt == null ? "被新动作替换" : "被允许的动作打断");
+                bool completed = interrupt == null && edge?.IsAutomatic == true &&
+                    edge.start == Current.Definition.duration && Current.Time >= Current.Definition.duration &&
+                    Current.Phase != CombatActionPhase.Sustain;
+                if (completed) Finish("自然结束", true);
+                else Stop(forcedReaction ? "被受击响应强制打断" : interrupt == null ? "被新动作替换" : "被允许的动作打断");
                 if (mutationVersion != expected || Current != null)
                     return Reject(request, requestId, edge, "结束回调已提交其他动作或改变执行状态", interrupt);
                 // End notifications are extension points: recheck affordability and conditions before committing.
@@ -517,12 +522,22 @@ namespace CombatEditor
         }
         CombatWindow ResolveHitWindow(CombatActionInstance instance, CombatWindow source)
         {
-            if (source.buffBranches == null || source.buffBranches.Count == 0) return source;
+            if (source.buffBranches == null || source.buffBranches.Count == 0) return source.requireBuffBranch ? null : source;
             if (instance.resolvedHitWindows.TryGetValue(source.id, out var resolved)) return resolved;
             var branch = SelectBuffBranch(source.buffBranches);
-            resolved = branch == null ? source : source.ApplyBranch(branch);
+            resolved = branch != null ? source.ApplyBranch(branch) : source.requireBuffBranch ? null : source;
             instance.resolvedHitWindows.Add(source.id, resolved);
             return resolved;
+        }
+
+        void SampleHitWindow(CombatActionInstance instance, CombatWindow window, float previous, float time)
+        {
+            var resolved = ResolveHitWindow(instance, window);
+            if (resolved == null) return;
+            if (window.requireBuffBranch && IsWindowActive(instance, window, time) && instance.activeWindows.Add(window.id))
+                States.Acquire(window.kind, WindowToken(instance, window), resolved);
+            BeginHitWindowSample(instance, window, previous, time);
+            SampleHit?.Invoke(instance, resolved);
         }
 
         T SelectBuffBranch<T>(List<T> branches) where T : CombatBuffBranch
@@ -531,11 +546,21 @@ namespace CombatEditor
             RefreshContext();
             T selected = null;
             foreach (var branch in branches)
-                if (branch?.enabled == true && (selected == null || branch.priority > selected.priority) &&
-                    (branch.condition?.kind == CombatConditionKind.Effect || branch.condition?.kind == CombatConditionKind.EffectStacks) &&
-                    CombatConditions.Evaluate(branch.condition, Context, null, out _))
+                if (branch?.enabled == true && (selected == null || branch.priority > selected.priority) && MatchesBuffBranch(branch))
                     selected = branch;
             return selected;
+        }
+
+        bool MatchesBuffBranch(CombatBuffBranch branch)
+        {
+            if (!Matches(branch.condition)) return false;
+            if (branch.additionalConditions != null)
+                foreach (var condition in branch.additionalConditions)
+                    if (!Matches(condition)) return false;
+            return true;
+
+            bool Matches(CombatCondition condition) => CombatConditions.IsBuffCondition(condition) &&
+                CombatConditions.Evaluate(condition, Context, null, out _);
         }
 
         public void Hitstop(float seconds)
@@ -658,20 +683,31 @@ namespace CombatEditor
             }
         }
         static long WindowToken(CombatActionInstance instance, CombatWindow window) => (instance.Serial << 32) | (uint)instance.Definition.windows.IndexOf(window);
+        static bool IsWindowActive(CombatActionInstance instance, CombatWindow window, float time)
+        {
+            var sustain = instance.Definition.sustain;
+            if (sustain?.enabled == true && instance.Phase == CombatActionPhase.Sustain)
+            {
+                if (window.end <= sustain.start) return false;
+                if (window.start <= sustain.start && window.end >= sustain.end) return true;
+            }
+            return time >= window.start && time < window.end;
+        }
+
         void SynchronizeWindows(CombatActionInstance instance, float time)
         {
             SampleBuffs(instance, time, time);
             if (Current != instance) return;
             foreach (var window in instance.Definition.windows)
             {
-                bool active = time >= window.start && time < window.end;
-                var sustain = instance.Definition.sustain;
-                if (sustain != null && sustain.enabled && instance.Phase == CombatActionPhase.Sustain)
+                bool active = IsWindowActive(instance, window, time);
+                var currentWindow = window;
+                if (window.kind == CombatWindowKind.Hit && window.requireBuffBranch)
                 {
-                    if (window.end <= sustain.start) active = false;
-                    else if (window.start <= sustain.start && window.end >= sustain.end) active = true;
+                    // Resolve on the first hit sample, after Buff cues and input at this time have been applied.
+                    active = active && instance.resolvedHitWindows.TryGetValue(window.id, out currentWindow) && currentWindow != null;
                 }
-                if (active && instance.activeWindows.Add(window.id)) States.Acquire(window.kind, WindowToken(instance, window), window);
+                if (active && instance.activeWindows.Add(window.id)) States.Acquire(window.kind, WindowToken(instance, window), currentWindow);
                 if (!active && instance.activeWindows.Remove(window.id)) States.Release(window.kind, WindowToken(instance, window));
             }
         }

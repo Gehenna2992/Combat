@@ -10,6 +10,7 @@ namespace CombatEditor
         sealed class PresentationPlayback
         {
             public readonly HashSet<string> sounds = new HashSet<string>();
+            // A null entry records an interval entered without an effect to play.
             public readonly Dictionary<string, CombatEffectCue> effects = new Dictionary<string, CombatEffectCue>();
         }
         readonly Dictionary<CombatActionInstance, PresentationPlayback> presentationPlayback = new Dictionary<CombatActionInstance, PresentationPlayback>();
@@ -43,14 +44,15 @@ namespace CombatEditor
             return time >= cue.start && time < cue.end;
         }
 
-        void SamplePresentation(CombatActionInstance instance, float previous, float time, bool initialize = false)
+        void SamplePresentation(CombatActionInstance instance, float previous, float time, bool initialize = false,
+            float remainingActionTime = 0)
         {
             if (!presentationPlayback.TryGetValue(instance, out var playback)) return;
             // End intervals before starting others at a shared boundary. Remove ownership before callbacks.
             foreach (var cue in instance.Definition.effectCues)
             {
                 if (Current != instance) return;
-                if (!PresentationEffectActive(instance, cue, time) && playback.effects.Remove(cue.id, out var active))
+                if (!PresentationEffectActive(instance, cue, time) && playback.effects.Remove(cue.id, out var active) && active != null)
                 {
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴特效结束调度：「" + cue.name + "」；已发出结束通知。");
@@ -65,10 +67,12 @@ namespace CombatEditor
                 bool crossed = initialize ? Mathf.Abs(cue.start - time) < .00001f : previous < cue.start && time >= cue.start;
                 if (crossed && playback.sounds.Add(cue.id))
                 {
-                    if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
-                        RecordPresentationDispatch(instance, cue.id, "时间轴音效调度：「" + cue.name + "」；实际播放由角色表现接收器处理。");
                     var branch = SelectBuffBranch(cue.buffBranches);
-                    AudioCue?.Invoke(instance, branch == null ? cue : cue.ApplyBranch(branch));
+                    var effective = branch == null ? cue : cue.ApplyBranch(branch);
+                    if (!effective.clip) continue;
+                    if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
+                        RecordPresentationDispatch(instance, cue.id, "时间轴音效调度：「" + effective.name + "」；实际播放由角色表现接收器处理。");
+                    AudioCue?.Invoke(instance, effective);
                 }
             }
             foreach (var cue in instance.Definition.effectCues)
@@ -78,10 +82,13 @@ namespace CombatEditor
                 {
                     var branch = SelectBuffBranch(cue.buffBranches);
                     var active = branch == null ? cue : cue.ApplyBranch(branch);
-                    playback.effects.Add(cue.id, active);
+                    playback.effects.Add(cue.id, active.prefab ? active : null);
+                    if (!active.prefab) continue;
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴特效开始调度：「" + cue.name + "」；实际生成与挂点处理由角色表现接收器完成。");
-                    EffectCueStarted?.Invoke(instance, active, Mathf.Max(0, time - cue.start));
+                    // Elapsed already includes the rest of this span. Match the cue age to that clock.
+                    float age = Mathf.Max(0, time - cue.start) + remainingActionTime;
+                    EffectCueStarted?.Invoke(instance, active, age);
                 }
             }
         }
@@ -104,6 +111,7 @@ namespace CombatEditor
             presentationPlayback.Remove(instance);
             foreach (var active in playback.effects.Values)
             {
+                if (active == null) continue;
                 if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                     RecordPresentationDispatch(instance, active.id, "时间轴特效结束调度：「" + active.name + "」；来源动作已结束。");
                 EffectCueEnded?.Invoke(instance, active);

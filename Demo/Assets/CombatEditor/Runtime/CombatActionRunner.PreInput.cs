@@ -31,8 +31,6 @@ namespace CombatEditor
         float preInputFramePose, preInputFreeze;
         const float InputWindowTolerance = .00001f;
 
-        static bool AutomaticInput(ActionTransition edge)
-            => edge.sequence.Count == 1 && edge.sequence[0].gesture == InputGesture.Automatic;
         static CombatPreInput PreInput(ActionTransition edge, CombatInterruptWindow window)
             => window == null ? edge.preInput : window.preInput;
         static string WaitingKey(ActionTransition edge, CombatInterruptWindow window)
@@ -107,7 +105,7 @@ namespace CombatEditor
         void CapturePreInput(CombatActionInstance instance, ActionTransition edge, CombatInterruptWindow window)
         {
             var settings = PreInput(edge, window);
-            if (AutomaticInput(edge)) return;
+            if (edge.IsAutomatic) return;
             string key = WaitingKey(edge, window);
             float start = window?.start ?? edge.start, end = window?.end ?? edge.end;
             float acceptanceStart = settings?.Start(start) ?? start;

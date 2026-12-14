@@ -1020,7 +1020,7 @@ MonoBehaviour:
     - time: 1.3166667
       position: {x: 0, y: 0, z: 9.5633545}
       yaw: 0
-  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:b679b154e9fa89a3bfae456bf1acda6a:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:293bef4b0b12a70fd0d668f4bb03b195:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/JH_L/Bip001/Bip001 Pelvis/Bip001
@@ -1193,7 +1193,7 @@ MonoBehaviour:
     Pelvis/Bip001 Spine/Skirt_08/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Bip001/Bip001
     Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Skirt_39/Bip001/Bip001
     Pelvis/Pelvis_L/Bip001/Bip001 Pelvis/Pelvis_L2/Bip001/Bip001 Pelvis/Pelvis_R/Bip001/Bip001
-    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:b679b154e9fa89a3bfae456bf1acda6a:27a4fc21599d8a0438ad2942d914b842:-2162150774625663151:b679b154e9fa89a3bfae456bf1acda6a:(1,
+    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:293bef4b0b12a70fd0d668f4bb03b195:27a4fc21599d8a0438ad2942d914b842:-2162150774625663151:293bef4b0b12a70fd0d668f4bb03b195:(1,
     1, 1)
 --- !u!114 &-5369367180880020539
 MonoBehaviour:
@@ -3205,7 +3205,7 @@ MonoBehaviour:
     - time: 2.7166667
       position: {x: 0, y: 0, z: 0.43486}
       yaw: 0
-  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:b679b154e9fa89a3bfae456bf1acda6a:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:293bef4b0b12a70fd0d668f4bb03b195:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/JH_L/Bip001/Bip001 Pelvis/Bip001
@@ -3378,7 +3378,7 @@ MonoBehaviour:
     Pelvis/Bip001 Spine/Skirt_08/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Bip001/Bip001
     Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Skirt_39/Bip001/Bip001
     Pelvis/Pelvis_L/Bip001/Bip001 Pelvis/Pelvis_L2/Bip001/Bip001 Pelvis/Pelvis_R/Bip001/Bip001
-    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:b679b154e9fa89a3bfae456bf1acda6a:27a4fc21599d8a0438ad2942d914b842:2214767828162396679:b679b154e9fa89a3bfae456bf1acda6a:(1,
+    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:293bef4b0b12a70fd0d668f4bb03b195:27a4fc21599d8a0438ad2942d914b842:2214767828162396679:293bef4b0b12a70fd0d668f4bb03b195:(1,
     1, 1)
 --- !u!114 &-4259218022900568459
 MonoBehaviour:
@@ -3758,7 +3758,7 @@ MonoBehaviour:
     - time: 0.45000002
       position: {x: 0, y: 0, z: 0}
       yaw: 0
-  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:b679b154e9fa89a3bfae456bf1acda6a:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:293bef4b0b12a70fd0d668f4bb03b195:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/JH_L/Bip001/Bip001 Pelvis/Bip001
@@ -3931,7 +3931,7 @@ MonoBehaviour:
     Pelvis/Bip001 Spine/Skirt_08/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Bip001/Bip001
     Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Skirt_39/Bip001/Bip001
     Pelvis/Pelvis_L/Bip001/Bip001 Pelvis/Pelvis_L2/Bip001/Bip001 Pelvis/Pelvis_R/Bip001/Bip001
-    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:b679b154e9fa89a3bfae456bf1acda6a:27a4fc21599d8a0438ad2942d914b842:-5252921028454336924:b679b154e9fa89a3bfae456bf1acda6a:(1,
+    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:293bef4b0b12a70fd0d668f4bb03b195:27a4fc21599d8a0438ad2942d914b842:-5252921028454336924:293bef4b0b12a70fd0d668f4bb03b195:(1,
     1, 1)
 --- !u!114 &-3002434733157676570
 MonoBehaviour:
@@ -5665,7 +5665,7 @@ MonoBehaviour:
     motionRootPath: Root
     poseCompensationPaths: []
     poseCompensationSamples: []
-  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:b679b154e9fa89a3bfae456bf1acda6a:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::27a4fc21599d8a0438ad2942d914b842:9000000:293bef4b0b12a70fd0d668f4bb03b195:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Calf Adv/JH_L/Bip001/Bip001 Pelvis/Bip001
@@ -5838,7 +5838,7 @@ MonoBehaviour:
     Pelvis/Bip001 Spine/Skirt_08/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Bip001/Bip001
     Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Bip001/Bip001 Pelvis/Bip001 Spine/Skirt_08/Skirt_37/Skirt_38/Skirt_39/Bip001/Bip001
     Pelvis/Pelvis_L/Bip001/Bip001 Pelvis/Pelvis_L2/Bip001/Bip001 Pelvis/Pelvis_R/Bip001/Bip001
-    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:b679b154e9fa89a3bfae456bf1acda6a:27a4fc21599d8a0438ad2942d914b842:2791728886211392928:b679b154e9fa89a3bfae456bf1acda6a:(1,
+    Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:293bef4b0b12a70fd0d668f4bb03b195:27a4fc21599d8a0438ad2942d914b842:2791728886211392928:293bef4b0b12a70fd0d668f4bb03b195:(1,
     1, 1)
 --- !u!114 &11400000
 MonoBehaviour:

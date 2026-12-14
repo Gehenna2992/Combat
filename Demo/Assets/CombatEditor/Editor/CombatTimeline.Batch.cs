@@ -41,7 +41,7 @@ namespace CombatEditor.Authoring
             foreach (var item in action.windows ?? new List<CombatWindow>())
                 if (item != null) Add(CombatTimelineItem.Window, item.id, WindowRow(item.kind), item.start, item.end, item);
             foreach (var item in action.transitions ?? new List<ActionTransition>())
-                if (item != null) Add(CombatTimelineItem.Transition, item.id, FirstTransitionRow + EffectiveTransitions.FindIndex(edge => edge.id == item.id), item.start, item.end, item);
+                if (item != null) Add(CombatTimelineItem.Transition, item.id, FirstTransitionRow + EffectiveTransitions.FindIndex(edge => edge.id == item.id), item.start, item.ExecutionEnd, item);
             for (int i = 0; i < InterruptWindows.Count; i++) { var item = InterruptWindows[i]; Add(CombatTimelineItem.InterruptWindow, item.id, FirstInterruptRow + i, item.start, item.end, item); }
             for (int i = 0; i < Buffs.Count; i++) { var item = Buffs[i]; if (item.mode != CombatBuffCueMode.ActionStart) Add(CombatTimelineItem.Buff, item.id, FirstBuffRow + i, item.start, BuffIsPoint(item) ? item.start : item.end, item); }
             foreach (var item in Audios) Add(CombatTimelineItem.Audio, item.id, AudioRow, item.start, item.start, item);
@@ -179,7 +179,15 @@ namespace CombatEditor.Authoring
                 case CombatTimelineItem.Window:
                     var w = (CombatWindow)item.Value;
                     w.start = range.x; w.end = range.y; break;
-                case CombatTimelineItem.Transition: var t = (ActionTransition)item.Value; t.start = range.x; t.end = range.y; if(t.preInput!=null)t.preInput.seconds*=timeScale; break;
+                case CombatTimelineItem.Transition:
+                    var t = (ActionTransition)item.Value;
+                    t.start = range.x;
+                    if (!t.IsAutomatic)
+                    {
+                        t.end = range.y;
+                        if (t.preInput != null) t.preInput.seconds *= timeScale;
+                    }
+                    break;
                 case CombatTimelineItem.InterruptWindow: var i = (CombatInterruptWindow)item.Value; i.start = range.x; i.end = range.y; if(i.preInput!=null)i.preInput.seconds*=timeScale; break;
                 case CombatTimelineItem.Buff: var b = (CombatBuffCue)item.Value; b.start = range.x; b.end = range.y; break;
                 case CombatTimelineItem.Audio: ((CombatAudioCue)item.Value).start = range.x; break;
@@ -294,7 +302,8 @@ namespace CombatEditor.Authoring
         static Vector2 PasteRange(TimelineEntry item, float scale, float delta, float duration)
             => new Vector2(Mathf.Clamp(item.Range.x * scale + delta, 0, duration), Mathf.Clamp(item.Range.y * scale + delta, 0, duration));
         static bool EntryIsPoint(TimelineEntry item) => item.Kind == CombatTimelineItem.Audio || item.Kind == CombatTimelineItem.SyncMarker ||
-            item.Kind == CombatTimelineItem.ComboRecordPoint || item.Kind == CombatTimelineItem.Buff && BuffIsPoint(item.Value as CombatBuffCue);
+            item.Kind == CombatTimelineItem.ComboRecordPoint || item.Value is ActionTransition { IsAutomatic: true } ||
+            item.Kind == CombatTimelineItem.Buff && BuffIsPoint(item.Value as CombatBuffCue);
         public bool PasteSelectedItems(CombatAction target, float startTime, bool preserveTimes = false)
         {
             if (!set || target == null || set.actions?.Contains(target) != true || clipboard == null || clipboard.Count == 0 || clipboardOwner != set) return BatchFailure("请先复制当前动作集中的时间轴配置。");

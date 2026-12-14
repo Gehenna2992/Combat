@@ -7,7 +7,7 @@ namespace CombatEditor.Authoring
     {
         float originalPreInput;
         static bool PreInputVisible(ActionTransition edge)
-            => edge?.preInput?.enabled == true && !(edge.sequence?.Count == 1 && edge.sequence[0]?.gesture == InputGesture.Automatic);
+            => edge?.preInput?.enabled == true && !edge.IsAutomatic;
         static float ReceiveStart(ActionTransition edge) => PreInputVisible(edge) ? edge.preInput.Start(edge.start) : edge.start;
         static float ReceiveStart(CombatInterruptWindow window) => window.preInput?.enabled == true ? window.preInput.Start(window.start) : window.start;
         CombatPreInput SelectedPreInput => track == CombatTimelineItem.Transition && !SelectedTransitionIsInherited && PreInputVisible(SelectedTransition) ? SelectedTransition.preInput :

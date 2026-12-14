@@ -1,12 +1,13 @@
 using CombatEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using HudEvent = RhythmPrototype.RhythmStackHud.Feedback;
 
 namespace RhythmPrototype
 {
     public sealed partial class RhythmPractice : MonoBehaviour
     {
-        const int MaxStacks = 3;
+        const int MaxStacks = RhythmStackHud.SlotCount;
         const float HeavyHold = .36f;
         const float Reach = 2.37f;
 
@@ -24,7 +25,7 @@ namespace RhythmPrototype
         readonly Color[] tierColors =
         {
             new(.77f, .86f, .93f), new(.33f, .91f, .93f),
-            new(.99f, .72f, .31f), new(1f, .42f, .16f), new(1f, .80f, .32f)
+            new(.99f, .72f, .31f), new(1f, .42f, .16f), RhythmStackHud.PowerColor
         };
         readonly HitFeedbackSnapshot[] shakeProfiles = new HitFeedbackSnapshot[5];
         CombatCameraShake cameraShake;
@@ -68,14 +69,12 @@ namespace RhythmPrototype
 
         void OnEnable()
         {
-            if (hudRoot)
-                hudRoot.gameObject.SetActive(true);
+            hud?.SetVisible(true);
         }
 
         void OnDisable()
         {
-            if (hudRoot)
-                hudRoot.gameObject.SetActive(false);
+            hud?.SetVisible(false);
         }
 
         void OnApplicationFocus(bool focused)
@@ -120,10 +119,10 @@ namespace RhythmPrototype
         void TapAttack(double pressedAt)
         {
             double elapsed = pressedAt - lastBeat.GetValueOrDefault();
-            bool restarting = hudEvent == HudEvent.Missed && elapsed > beatInterval + beatTolerance;
+            bool restarting = hud.CurrentFeedback == HudEvent.Lost && elapsed > beatInterval + beatTolerance;
             if (lastBeat.HasValue && !restarting && System.Math.Abs(elapsed - beatInterval) > beatTolerance)
             {
-                ClearRhythm(HudEvent.Missed);
+                ClearRhythm(HudEvent.Lost);
                 lastBeat = pressedAt;
                 audioSource.PlayOneShot(missedSound, .64f);
                 StartSwing(0);
@@ -147,7 +146,7 @@ namespace RhythmPrototype
                 SetHudEvent(HudEvent.Pulse);
             }
 
-            AudioClip rhythmSound = hudEvent == HudEvent.Complete ? rhythmLockSound : rhythmTapSound;
+            AudioClip rhythmSound = hud.CurrentFeedback == HudEvent.Complete ? rhythmLockSound : rhythmTapSound;
             if (!rhythmSound)
                 audioSource.PlayOneShot(confirmedSound, .67f);
             StartSwing(stacks, rhythmSound);
@@ -155,8 +154,8 @@ namespace RhythmPrototype
 
         void ClearRhythm(HudEvent feedback)
         {
-            FadeHud(feedback);
             stacks = 0;
+            SetHudEvent(feedback);
             nextAttackCompletesStack = false;
             lastBeat = null;
             heldAttack = null;

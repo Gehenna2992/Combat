@@ -383,8 +383,7 @@ namespace RhythmPrototype
         {
             if (hudLabel != null)
                 hudLabel.font = null;
-            if (hudRoot)
-                Destroy(hudRoot.gameObject);
+            hud?.Dispose();
             foreach (var asset in generatedAssets)
                 Destroy(asset);
         }

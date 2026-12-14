@@ -13,6 +13,11 @@ namespace CombatEditor.Authoring
     /// <summary>A view and debug surface for the actual Play Mode actors, never a second combat simulation.</summary>
     public sealed class CombatSimulationWindow : EditorWindow
     {
+        /// <summary>Called before painting the simulation camera, with the fitted viewport in GUI points.</summary>
+        public static event Action<CombatSimulationHost, Rect> PreparingViewport;
+        /// <summary>Called after painting the simulation camera. Handlers can draw over the fitted viewport.</summary>
+        public static event Action<CombatSimulationHost, Rect> DrawingViewportOverlay;
+
         [SerializeField] CombatActionSet playerSet;
         [SerializeField] GameObject playerPrefab;
         [SerializeField] CombatEnemyDefinition enemyDefinition;
@@ -49,7 +54,6 @@ namespace CombatEditor.Authoring
         Vector3 posePosition;
         float poseYaw;
         bool poseDirty;
-        readonly object debugBuffOwner = new object();
         double nextRepaint;
         string renderError = "";
         Texture2D hiddenPointer;
@@ -290,11 +294,17 @@ namespace CombatEditor.Authoring
             }
             EnsureRenderTexture(host.ViewCamera, area);
             if (!renderTexture) return;
-            if (Event.current.type == EventType.Repaint) RenderViewportCamera();
+            var picture = FittedPictureRect(area, (float)renderTexture.width / renderTexture.height);
+            if (evt.type == EventType.Repaint)
+            {
+                PreparingViewport?.Invoke(host, picture);
+                RenderViewportCamera();
+            }
             GUI.DrawTexture(area, renderTexture, ScaleMode.ScaleToFit, false);
             if (!string.IsNullOrEmpty(renderError))
                 GUI.Label(new Rect(area.x + 20, area.center.y - 35, area.width - 40, 70), renderError, CenteredMessageStyle());
-            var picture = FittedPictureRect(area, (float)renderTexture.width / renderTexture.height);
+            else if (evt.type == EventType.Repaint)
+                DrawingViewportOverlay?.Invoke(host, picture);
             var screenOrigin = GUIUtility.GUIToScreenPoint(picture.position);
             viewportScreenRect = new Rect(screenOrigin, picture.size);
             CombatSimulationSession.RegisterViewport(this, viewportScreenRect);
@@ -717,12 +727,7 @@ namespace CombatEditor.Authoring
                 buffChoice = EditorGUILayout.Popup("状态效果", buffChoice, matches.Select(item => item.label).ToArray());
                 using (new EditorGUI.DisabledScope(target.Effects == null))
                     if (GUILayout.Button("施加到「" + target.name + "」"))
-                    {
-                        var choice = matches[buffChoice];
-                        var handle = target.Effects.Apply(choice.definition, debugBuffOwner, 0, host.Player, out var reason);
-                        Report(target, handle > 0 ? "已施加 Buff「" + choice.definition.displayName + "」。" : "Buff 施加失败：" + reason,
-                            handle > 0 ? CombatRuntimeDiagnosticSeverity.Information : CombatRuntimeDiagnosticSeverity.Warning);
-                    }
+                        ApplyDebugBuff(target, host, matches[buffChoice].definition);
             }
             else EditorGUILayout.LabelField(buffs.Count == 0 ? "项目中尚无 Buff，请在技能与状态库中创建。" : "没有匹配的 Buff。", EditorStyles.wordWrappedMiniLabel);
             GUILayout.Space(6);
@@ -740,6 +745,16 @@ namespace CombatEditor.Authoring
                     { target.Effects.Remove(effect.Handle); Report(target, "已移除 Buff「" + effect.DisplayName + "」。"); GUIUtility.ExitGUI(); }
                 }
             }
+        }
+
+        void ApplyDebugBuff(CombatActionActor target, CombatSimulationHost host, CombatEffectDefinition definition)
+        {
+            var source = host.Player;
+            // Combat actions use their source runner as the stack owner.
+            object owner = (object)(source ? source.Runner : null) ?? host;
+            var handle = target.Effects.Apply(definition, owner, 0, source, out var reason);
+            Report(target, handle > 0 ? "已施加 Buff「" + definition.displayName + "」。" : "Buff 施加失败：" + reason,
+                handle > 0 ? CombatRuntimeDiagnosticSeverity.Information : CombatRuntimeDiagnosticSeverity.Warning);
         }
 
         void LoadBuffChoices()

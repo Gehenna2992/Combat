@@ -9,8 +9,7 @@ namespace CombatEditor.Authoring
         {
             var value = owner?.FindPropertyRelative("preInput");
             if (value == null) return;
-            var sequence = owner.FindPropertyRelative("sequence");
-            if (sequence?.arraySize == 1 && sequence.GetArrayElementAtIndex(0).FindPropertyRelative("gesture").enumValueIndex == (int)InputGesture.Automatic) return;
+            if (ChineseInspector.IsAutomaticSequence(owner.FindPropertyRelative("sequence"))) return;
             var enabled = value.FindPropertyRelative("enabled");
             var seconds = value.FindPropertyRelative("seconds");
             string summary = enabled.boolValue ? "提前 " + seconds.floatValue.ToString("0.###") + " 秒" : "未启用";

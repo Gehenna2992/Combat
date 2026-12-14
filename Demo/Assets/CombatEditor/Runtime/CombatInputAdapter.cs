@@ -19,6 +19,7 @@ namespace CombatEditor
         readonly HashSet<string> bridgePaths = new HashSet<string>(StringComparer.Ordinal);
         readonly HashSet<string> blockedBridgePaths = new HashSet<string>(StringComparer.Ordinal);
         readonly List<NativeSample> pending = new List<NativeSample>();
+        readonly Queue<NativeSample> scheduledNative = new Queue<NativeSample>();
         CombatInputProfileSnapshot snapshot;
         InputAction vector;
         CombatDigitalDirection digitalDirection;
@@ -29,7 +30,6 @@ namespace CombatEditor
         bool blockedBridgeDirection;
         int discardedNativeFrame = -1;
         double lastPollTime = double.NegativeInfinity;
-        double lastReplayTime = double.NegativeInfinity;
 
         sealed class NativeSample
         {
@@ -79,10 +79,10 @@ namespace CombatEditor
                 action.performed += CaptureNativeSample; action.canceled += CaptureNativeSample;
             }
             if (vector != null) { vector.performed += CaptureNativeSample; vector.canceled += CaptureNativeSample; }
-            pending.Clear(); controlPressed.Clear(); blockedControls.Clear(); blockedVectors.Clear();
+            pending.Clear(); scheduledNative.Clear(); controlPressed.Clear(); blockedControls.Clear(); blockedVectors.Clear();
             digitalDirection = default;
             bridgePaths.Clear(); blockedBridgePaths.Clear(); bridgeDirectionActive = blockedBridgeDirection = false;
-            lastPollTime = lastReplayTime = double.NegativeInfinity;
+            lastPollTime = double.NegativeInfinity;
             pressed.Clear(); history.Clear(); history.Configure(profile);
             if (suspended || discardedNativeFrame == Time.frameCount) ReadNativeSample(InputState.currentTime, true);
         }
@@ -93,7 +93,7 @@ namespace CombatEditor
             if (disposed || suspended == value) return;
             suspended = value;
             discardedNativeFrame = !value && discardCurrentFrame ? Time.frameCount : -1;
-            pending.Clear(); pressed.Clear(); history.Clear();
+            pending.Clear(); scheduledNative.Clear(); pressed.Clear(); history.Clear();
             blockedBridgePaths.UnionWith(bridgePaths);
             blockedBridgeDirection |= bridgeDirectionActive;
             // 同步读取硬件，覆盖本帧事件已派发、但尚未 Poll 的边界。
@@ -112,27 +112,40 @@ namespace CombatEditor
             if (nativeClockPaused == paused) return;
             nativeClockPaused = paused;
             // 保留输入历史，恢复时由下一次 Poll 同步当前按键状态。
-            pending.Clear();
+            pending.Clear(); scheduledNative.Clear();
         }
 
-        public void Poll(double time) => Poll(time, 1);
-
-        internal void Poll(double time, float timeScale)
+        public void Poll(double time)
         {
-            if (disposed || nativeClockPaused || double.IsNaN(time) || double.IsInfinity(time)) return;
-            ResetClockIfNeeded(time);
+            CaptureNativeFrame(double.NegativeInfinity, time, 1);
+            ReplayNativeThrough(time);
+        }
+
+        internal void CaptureNativeFrame(double simulatedThrough, double frameTime, float timeScale)
+        {
+            if (disposed || nativeClockPaused || double.IsNaN(frameTime) || double.IsInfinity(frameTime)) return;
+            ResetClockIfNeeded(frameTime);
             double nativeNow = InputState.currentTime;
+            double previous = Math.Max(lastPollTime, simulatedThrough);
             foreach (var sample in pending)
             {
-                // 输入系统使用真实时间，将事件年龄换算为执行器的游戏时间。
-                double replayTime = Math.Max(lastReplayTime, Math.Min(time, time + (sample.time - nativeNow) * timeScale));
-                Apply(replayTime, sample.keys, sample.direction);
-                lastReplayTime = replayTime;
+                // 相对本次渲染帧末尾换算事件时间，迟到的事件从尚未执行的时间开始处理。
+                sample.time = Math.Max(previous, Math.Min(frameTime, frameTime + (sample.time - nativeNow) * timeScale));
+                scheduledNative.Enqueue(sample);
+                previous = sample.time;
             }
             pending.Clear();
-            var current = ReadNativeSample(nativeNow, discardedNativeFrame == Time.frameCount);
-            Apply(time, current.keys, current.direction);
-            lastReplayTime = lastPollTime = time;
+            scheduledNative.Enqueue(ReadNativeSample(frameTime, discardedNativeFrame == Time.frameCount));
+            lastPollTime = frameTime;
+        }
+
+        internal void ReplayNativeThrough(double time)
+        {
+            while (scheduledNative.Count > 0 && scheduledNative.Peek().time <= time)
+            {
+                var sample = scheduledNative.Dequeue();
+                Apply(sample.time, sample.keys, sample.direction);
+            }
         }
 
         void CaptureNativeSample(InputAction.CallbackContext context)
@@ -202,7 +215,7 @@ namespace CombatEditor
         void ResetClockIfNeeded(double time)
         {
             if (time >= lastPollTime) return;
-            pressed.Clear(); history.Clear(); lastReplayTime = double.NegativeInfinity;
+            scheduledNative.Clear(); pressed.Clear(); history.Clear(); lastPollTime = double.NegativeInfinity;
         }
 
         /// <summary>供试打、自动验证和其他输入桥接使用，与硬件轮询共用聚合与仲裁。</summary>
@@ -211,7 +224,7 @@ namespace CombatEditor
             if (disposed || double.IsNaN(time) || double.IsInfinity(time)) return;
             if (readButton == null) throw new ArgumentNullException(nameof(readButton));
             ResetClockIfNeeded(time);
-            pending.Clear();
+            pending.Clear(); scheduledNative.Clear();
             var now = new HashSet<string>(StringComparer.Ordinal);
             bridgePaths.Clear();
             foreach (var binding in snapshot.bindings)
@@ -226,7 +239,7 @@ namespace CombatEditor
             if (!bridgeDirectionActive) blockedBridgeDirection = false;
             else if (suspended) blockedBridgeDirection = true;
             Apply(time, now, suspended || blockedBridgeDirection ? Vector2.zero : direction);
-            lastReplayTime = lastPollTime = time;
+            lastPollTime = time;
         }
 
         void Apply(double time, HashSet<string> now, Vector2 direction)
@@ -256,7 +269,7 @@ namespace CombatEditor
         public void Dispose()
         {
             if (disposed) return;
-            disposed = true; ReleaseActions(); pending.Clear(); controlPressed.Clear(); blockedControls.Clear(); blockedVectors.Clear();
+            disposed = true; ReleaseActions(); pending.Clear(); scheduledNative.Clear(); controlPressed.Clear(); blockedControls.Clear(); blockedVectors.Clear();
             bridgePaths.Clear(); blockedBridgePaths.Clear(); pressed.Clear(); history.Clear();
         }
     }

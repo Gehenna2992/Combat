@@ -71,6 +71,7 @@ namespace CombatEditor.Authoring
             return string.IsNullOrWhiteSpace(name) ? trigger : trigger + " · " + name;
         }
         public bool SelectedBuffIsPoint => track == CombatTimelineItem.Buff && BuffIsPoint(SelectedBuff);
+        public bool SelectedTransitionIsPoint => track == CombatTimelineItem.Transition && SelectedTransition?.IsAutomatic == true;
         public bool SelectedBuffIsStart => track == CombatTimelineItem.Buff && SelectedBuff?.mode == CombatBuffCueMode.ActionStart;
         public ActionTransition SelectedTransition => action?.transitions?.Find(item => item != null && item.id == trackId)
             ?? EffectiveTransitions.Find(item => item.id == trackId);
@@ -334,7 +335,7 @@ namespace CombatEditor.Authoring
         public Vector2 SelectedRange => track == CombatTimelineItem.Animation && action != null
             ? new Vector2(action.clipStart, action.clipStart + action.duration)
             : track == CombatTimelineItem.Window && SelectedWindow != null ? new Vector2(SelectedWindow.start, SelectedWindow.end)
-            : track == CombatTimelineItem.Transition && SelectedTransition != null ? new Vector2(SelectedTransition.start, SelectedTransition.end)
+            : track == CombatTimelineItem.Transition && SelectedTransition != null ? new Vector2(SelectedTransition.start, SelectedTransition.ExecutionEnd)
             : track == CombatTimelineItem.InterruptWindow && SelectedInterruptWindow != null ? new Vector2(SelectedInterruptWindow.start, SelectedInterruptWindow.end)
             : track == CombatTimelineItem.Buff && SelectedBuff != null ? new Vector2(SelectedBuff.start, SelectedBuffIsPoint ? SelectedBuff.start : SelectedBuff.end)
             : track == CombatTimelineItem.Audio && SelectedAudio != null ? Vector2.one * SelectedAudio.start
@@ -383,7 +384,7 @@ namespace CombatEditor.Authoring
             });
             RegisterCallback<AttachToPanelEvent>(_ => { if (revealPending) RevealSelectionNow(); });
             RegisterCallback<DetachFromPanelEvent>(_ => { EndDrag(); revealTask?.Pause(); });
-            var hint = new Label("滚轮缩放 · 右键平移／添加 · Shift 多选 · Ctrl+C／V 复制粘贴 · Delete 删除") { name = "时间轴操作提示" };
+            var hint = new Label("滚轮上下滚动 · Ctrl＋滚轮缩放 · 右键平移／添加 · Shift 多选 · Ctrl+C／V 复制粘贴 · Delete 删除") { name = "时间轴操作提示" };
             hint.style.whiteSpace = WhiteSpace.Normal; hint.style.fontSize = 11; hint.style.flexShrink = 0; Add(hint);
         }
         public void Bind(CombatActionSet value, CombatAction definition)
@@ -494,7 +495,12 @@ namespace CombatEditor.Authoring
             if (action.syncMarkers != null)
                 foreach (var marker in action.syncMarkers) if (marker != null) AddMarkerLabel(marker);
             for (int i = 0; i < extra; i++)
-                InputBarLabels(transitions[i].displayName, transitions[i].start, transitions[i].end, PreInputVisible(transitions[i]) ? transitions[i].preInput : null, FirstTransitionRow + i);
+            {
+                var edge = transitions[i];
+                int row = FirstTransitionRow + i;
+                if (edge.IsAutomatic) AddPointLabel(edge.displayName, edge.start, row, description: AutoTransitionDescription(edge));
+                else InputBarLabels(edge.displayName, edge.start, edge.end, PreInputVisible(edge) ? edge.preInput : null, row);
+            }
             for (int i = 0; i < interrupts.Count; i++)
                 InputBarLabels(interrupts[i].displayName, interrupts[i].start, interrupts[i].end, interrupts[i].preInput, FirstInterruptRow + i);
         }
@@ -521,11 +527,11 @@ namespace CombatEditor.Authoring
         }
         static string CueName(string name, string fallback) => string.IsNullOrWhiteSpace(name) ? fallback : name;
         string AudioDescription(CombatAudioCue cue) => "音效：" + CueName(cue.name, "未命名音效") +
-            "\n" + (cue.clip ? cue.clip.name : "尚未选择音效资源") + " · 音量 " + (cue.volume * 100).ToString("0.###") + "%" +
+            "\n" + (cue.clip ? cue.clip.name + " · 音量 " + (cue.volume * 100).ToString("0.###") + "%" : "无默认音效") +
             "\n" + TimeDescription(cue.start) + "播放 · " + (cue.repeatOnLoop ? "维持段循环时重复播放" : "每次动作只播放一次") +
             "\n拖动菱形调整播放时刻；同刻多条音效可右键选择。";
         static string EffectDescription(CombatEffectCue cue) => "特效：" + CueName(cue.name, "未命名特效") +
-            "\n" + (cue.prefab ? cue.prefab.name : "尚未选择特效预制体") + " · " +
+            "\n" + (cue.prefab ? cue.prefab.name : "无默认特效") + " · " +
             (cue.attachment == CombatEffectAttachment.Bone ? "人形骨骼挂点" : cue.attachment == CombatEffectAttachment.TransformPath ? "角色内路径挂点" : "角色根节点") +
             " · " + (cue.follow ? "跟随挂点" : "保留生成位置") +
             "\n进入区间生成，离开区间或动作结束移除。拖动两端调整时间，拖动条身移动整段。";
@@ -655,10 +661,16 @@ namespace CombatEditor.Authoring
             var transitions = EffectiveTransitions;
             for (int i = 0; i < transitions.Count; i++)
             {
-                var edge = transitions[i]; Bar(p, edge.start, edge.end, FirstTransitionRow + i,
-                    string.IsNullOrEmpty(edge.inheritedComboGroupId) ? new Color(.2f,.68f,.62f) : new Color(.3f,.47f,.67f), IsWorkspaceSelected(CombatTimelineItem.Transition, edge.id));
-                if (PreInputVisible(edge)) PreInputBar(p, edge.preInput, edge.start, edge.end, FirstTransitionRow+i,
-                    new Color(.2f,.68f,.62f), IsWorkspaceSelected(CombatTimelineItem.Transition,edge.id));
+                var edge = transitions[i];
+                int row = FirstTransitionRow + i;
+                var color = string.IsNullOrEmpty(edge.inheritedComboGroupId) ? new Color(.2f,.68f,.62f) : new Color(.3f,.47f,.67f);
+                bool selected = IsWorkspaceSelected(CombatTimelineItem.Transition, edge.id);
+                if (edge.IsAutomatic) Marker(p, edge.start, selected, row, color);
+                else
+                {
+                    Bar(p, edge.start, edge.end, row, color, selected);
+                    if (PreInputVisible(edge)) PreInputBar(p, edge.preInput, edge.start, edge.end, row, new Color(.2f,.68f,.62f), selected);
+                }
             }
             var interrupts = InterruptWindows;
             for (int i = 0; i < interrupts.Count; i++)
@@ -687,6 +699,10 @@ namespace CombatEditor.Authoring
             p.fillColor = p.strokeColor; p.BeginPath(); p.MoveTo(new Vector2(x, y - 5));
             p.LineTo(new Vector2(x + 5, y)); p.LineTo(new Vector2(x, y + 5)); p.LineTo(new Vector2(x - 5, y)); p.ClosePath(); p.Fill();
         }
+        string AutoTransitionDescription(ActionTransition edge) =>
+            edge.displayName + "\n自动跳转 · " + TimeDescription(edge.start) +
+            (string.IsNullOrEmpty(edge.inheritedComboGroupId) ? "\n拖动菱形调整跳转时间。" : "\n来自连招组，按共享进度换算。");
+
         void Bar(Painter2D p, float start, float end, int row, Color color, bool selected)
         {
             if (VisibleRow(row) < 0 || end < viewStart || start > viewStart + VisibleDuration) return;
@@ -771,7 +787,8 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < transitions.Count; i++)
             {
                 var edge = transitions[i];
-                if (!Hit(point, ReceiveStart(edge), edge.end, FirstTransitionRow + i)) continue;
+                if (!Hit(point, ReceiveStart(edge), edge.ExecutionEnd, FirstTransitionRow + i)) continue;
+                if (edge.IsAutomatic) return AutoTransitionDescription(edge);
                 return edge.displayName + "\n" + RangeDescription(edge.start, edge.end) + PreInputDescription(PreInputVisible(edge)?edge.preInput:null,edge.start,edge.end) +
                     (string.IsNullOrEmpty(edge.inheritedComboGroupId) ? "\n本动作独立窗口：可拖动调整开始／结束时间，不改变其他动作。" :
                     "\n来自连招组“" + ActionComboGroup?.displayName + "”；只对组内启用继承的动作生效。" +
@@ -857,8 +874,8 @@ namespace CombatEditor.Authoring
             var transitions = EffectiveTransitions;
             for (int i = 0; i < transitions.Count && track == CombatTimelineItem.Action; i++)
             {
-                var edge = transitions[i]; if (!Hit(point, ReceiveStart(edge), edge.end, FirstTransitionRow + i)) continue;
-                track = CombatTimelineItem.Transition; trackId = edge.id; originalStart = edge.start; originalEnd = edge.end;
+                var edge = transitions[i]; if (!Hit(point, ReceiveStart(edge), edge.ExecutionEnd, FirstTransitionRow + i)) continue;
+                track = CombatTimelineItem.Transition; trackId = edge.id; originalStart = edge.start; originalEnd = edge.ExecutionEnd;
             }
             var interrupts = InterruptWindows;
             for (int i = 0; i < interrupts.Count && track == CombatTimelineItem.Action; i++)
@@ -946,6 +963,8 @@ namespace CombatEditor.Authoring
             }
             else if (track == CombatTimelineItem.Audio)
                 ApplyRange(AudioTime(originalStart + delta), 0);
+            else if (SelectedTransitionIsPoint)
+                ApplyRange(Mathf.Clamp(originalStart + delta, 0, action.duration), 0);
             else if (track == CombatTimelineItem.SyncMarker || track == CombatTimelineItem.ComboRecordPoint || SelectedBuffIsPoint)
                 ApplyRange(Mathf.Clamp(Snap(originalStart + delta), 0, action.duration), 0);
             else
@@ -980,7 +999,11 @@ namespace CombatEditor.Authoring
                 var window = SelectedWindow;
                 window.start = start; window.end = end;
             }
-            if (track == CombatTimelineItem.Transition && SelectedTransition != null && !SelectedTransitionIsInherited) { SelectedTransition.start = start; SelectedTransition.end = end; }
+            if (track == CombatTimelineItem.Transition && SelectedTransition is ActionTransition edge && !SelectedTransitionIsInherited)
+            {
+                edge.start = start;
+                if (!edge.IsAutomatic) edge.end = end;
+            }
             if (track == CombatTimelineItem.InterruptWindow && SelectedInterruptWindow != null) { SelectedInterruptWindow.start = start; SelectedInterruptWindow.end = end; }
             if (track == CombatTimelineItem.Buff && SelectedBuff != null && !SelectedBuffIsStart) { SelectedBuff.start = start; SelectedBuff.end = SelectedBuffIsPoint ? start : end; }
             if (track == CombatTimelineItem.Audio && SelectedAudio != null) SelectedAudio.start = start;
@@ -1014,7 +1037,11 @@ namespace CombatEditor.Authoring
                 if (action.windows[i] == null) continue; Vector2 range = ClampRange(windows[i]); action.windows[i].start = range.x; action.windows[i].end = range.y;
             }
             for (int i = 0; i < (action.transitions?.Count ?? 0) && i < transitions.Count; i++)
-            { if (action.transitions[i] == null) continue; Vector2 range = ClampRange(transitions[i]); action.transitions[i].start = range.x; action.transitions[i].end = range.y; }
+            {
+                var edge = action.transitions[i]; if (edge == null) continue;
+                if (edge.IsAutomatic) edge.start = Mathf.Clamp(transitions[i].x, 0, action.duration);
+                else { Vector2 range = ClampRange(transitions[i]); edge.start = range.x; edge.end = range.y; }
+            }
             for (int i = 0; i < (action.interruptWindows?.Count ?? 0) && i < interrupts.Count; i++)
             { if (action.interruptWindows[i] == null) continue; Vector2 range = ClampRange(interrupts[i]); action.interruptWindows[i].start = range.x; action.interruptWindows[i].end = range.y; }
             for (int i = 0; i < (action.buffCues?.Count ?? 0) && i < buffs.Count; i++)
@@ -1063,6 +1090,7 @@ namespace CombatEditor.Authoring
                 ApplyAnimation(start, end, windows, transitions, interrupts, buffs, markers);
             }
             else if (track == CombatTimelineItem.Audio) ApplyRange(AudioTime(start), 0);
+            else if (SelectedTransitionIsPoint) ApplyRange(Mathf.Clamp(start, 0, action.duration), 0);
             else if (track == CombatTimelineItem.SyncMarker || track == CombatTimelineItem.ComboRecordPoint || SelectedBuffIsPoint) ApplyRange(Mathf.Clamp(Snap(start), 0, action.duration), 0);
             else
             {

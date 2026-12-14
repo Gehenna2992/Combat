@@ -197,7 +197,9 @@ namespace CombatEditor.Authoring
             if(string.IsNullOrEmpty(edge.FindPropertyRelative("targetId").stringValue))
                 EditorGUILayout.LabelField("请选择目标动作，再配置触发输入。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space();EditorGUILayout.LabelField("触发输入",EditorStyles.boldLabel);
-            using(new CombatInspectorIndentScope())DrawInputSequence(edge.FindPropertyRelative("sequence"));
+            using(new CombatInspectorIndentScope())
+                if(ChineseInspector.DrawTransitionInput(edge,set,Selected.duration))
+                    ChineseInspector.DrawSetJumpAtEnd(edge,Selected.duration);
             CombatPreInputGUI.Draw(edge);
             EditorGUILayout.Space();EditorGUILayout.LabelField("触发条件与混合",EditorStyles.boldLabel);
             using(new CombatInspectorIndentScope())

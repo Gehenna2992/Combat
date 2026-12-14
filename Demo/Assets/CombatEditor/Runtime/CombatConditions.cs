@@ -82,6 +82,9 @@ namespace CombatEditor
         public CombatAttributeComparison comparison = CombatAttributeComparison.GreaterOrEqual;
         public float value;
         public bool expected = true;
+        public bool useStackRange;
+        public int minimumStacks;
+        public int maximumStacks;
         public CombatCondition Copy() => (CombatCondition)MemberwiseClone();
     }
 
@@ -146,13 +149,17 @@ namespace CombatEditor
                     var effects = source is ICombatEffectTarget effectTarget ? effectTarget.Effects : source as CombatEffectSystem;
                     if (effects == null) { reason = SubjectName(condition.subject) + "不能查询 Buff"; return false; }
                     if (string.IsNullOrWhiteSpace(condition.key)) { reason = "Buff 标识不能为空"; return false; }
-                    if (condition.kind == CombatConditionKind.EffectStacks &&
-                        (!CombatValidation.Finite(condition.value) || condition.value < 0 || condition.value != Math.Truncate(condition.value) ||
-                         !Enum.IsDefined(typeof(CombatAttributeComparison), condition.comparison)))
-                    { reason = "Buff 层数条件需要有效的比较方式与非负整数"; return false; }
-                    bool matches = condition.kind == CombatConditionKind.Effect
-                        ? effects.HasEffect(condition.key)
-                        : Compare(effects.GetEffectStacks(condition.key), condition.value, condition.comparison);
+                    bool matches;
+                    if (condition.kind == CombatConditionKind.Effect) matches = effects.HasEffect(condition.key);
+                    else
+                    {
+                        if (!ValidStackComparison(condition))
+                        { reason = "Buff 层数需要有效的比较方式与非负整数，范围上限须大于或等于下限"; return false; }
+                        long stacks = effects.GetEffectStacks(condition.key);
+                        matches = condition.useStackRange
+                            ? stacks >= condition.minimumStacks && stacks <= condition.maximumStacks
+                            : Compare(stacks, condition.value, condition.comparison);
+                    }
                     if (matches == condition.expected) return true;
                     reason = "Buff 条件未满足：" + SubjectName(condition.subject) + "／" + condition.key;
                     return false;
@@ -171,6 +178,15 @@ namespace CombatEditor
                     return false;
             }
         }
+        internal static bool IsBuffCondition(CombatCondition condition)
+            => condition?.kind == CombatConditionKind.Effect || condition?.kind == CombatConditionKind.EffectStacks;
+
+        internal static bool ValidStackComparison(CombatCondition condition)
+            => condition.useStackRange
+                ? condition.minimumStacks >= 0 && condition.maximumStacks >= condition.minimumStacks
+                : CombatValidation.Finite(condition.value) && condition.value >= 0 && condition.value == Math.Truncate(condition.value) &&
+                    Enum.IsDefined(typeof(CombatAttributeComparison), condition.comparison);
+
         static bool Compare(double left, double right, CombatAttributeComparison comparison)
         {
             switch (comparison)

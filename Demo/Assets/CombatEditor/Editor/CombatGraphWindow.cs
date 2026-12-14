@@ -256,13 +256,7 @@ namespace CombatEditor.Authoring
             if (index < 0) return;
             edge = action.FindPropertyRelative("transitions").GetArrayElementAtIndex(index);
             if (selection.SelectedTransitionOverridesShared && GUILayout.Button("恢复组内共享窗口")) { selection.RestoreSelectedSharedTransition(); serialized.Update(); return; }
-            Section("允许跳转的时间区间", () =>
-            {
-                var start = edge.FindPropertyRelative("start"); var end = edge.FindPropertyRelative("end");
-                start.floatValue = EditorGUILayout.DelayedFloatField("开始时间（秒）", start.floatValue);
-                end.floatValue = EditorGUILayout.DelayedFloatField("结束时间（秒）", end.floatValue);
-            });
-            ChineseInspector.DrawSharedTransition(edge, actionSet, false);
+            ChineseInspector.DrawSharedTransition(edge, actionSet, Action.duration);
             EditorGUILayout.LabelField("移动、闪避和大招取消使用动作时间轴中的打断窗口。", EditorStyles.wordWrappedMiniLabel);
         }
 

@@ -13,9 +13,13 @@ namespace CombatEditor.Authoring
 
         public void ConfigureEnemy(CombatEnemyDefinition definition, CombatActionSet playerSet,
             GameObject model, float targetDistance, float targetFacingDegrees = 180)
+            => ConfigureEnemy(definition, playerSet, model, model, targetDistance, targetFacingDegrees);
+
+        internal void ConfigureEnemy(CombatEnemyDefinition definition, CombatActionSet playerSet,
+            GameObject playerModel, GameObject enemyModel, float targetDistance, float targetFacingDegrees = 180)
         {
             if (!definition || !definition.actionSet) throw new ArgumentException("请选择敌人及其动作集");
-            Configure(definition.actionSet, model, targetDistance, targetFacingDegrees);
+            Configure(definition.actionSet, playerModel, enemyModel, targetDistance, targetFacingDegrees);
             enemyDefinition = definition;
             enemyPlayerSet = playerSet ? playerSet : definition.actionSet;
             player.name = "试打玩家";
@@ -109,7 +113,7 @@ namespace CombatEditor.Authoring
             return EnemyBrain.SetBlackboard(key, value);
         }
 
-        void SeekEnemyPose(CombatAction action, float time)
+        void SeekEnemyPose(CombatAction action, float time, CombatEffectCue selectedEffect)
         {
             if (renderer == null || action == null || !CombatValidation.Finite(action.duration) || action.duration <= 0) return;
             ResetEnemyPlayerPose();
@@ -125,7 +129,7 @@ namespace CombatEditor.Authoring
             Range(action, Cursor, target.transform);
             SetPath(targetPath, ref targetPathMesh, t => EnemyPreviewMotion(CombatMotion.Sample(action, t * action.duration)));
             sourcePath.SetActive(false);
-            SeekPresentation(action, Cursor, target, targetAnimation);
+            SeekPresentation(action, Cursor, target, targetAnimation, selectedEffect);
         }
 
         CombatMotionPose EnemyPreviewMotion(CombatMotionPose sample)

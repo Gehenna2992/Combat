@@ -22,14 +22,33 @@ namespace CombatEditor.Authoring
         string lastResult="";
         CombatDiagnosticSeverity lastResultSeverity=CombatDiagnosticSeverity.Information;
         CombatDiagnosticsPanel diagnostics;
+        double abilityLibraryHighlightUntil;
         [MenuItem("战斗编辑器/输入与模组配置")]
         public static void OpenMenu()=>Open(Selection.activeObject as CombatActionSet);
-        public static void Open(CombatActionSet value)
+        public static void Open(CombatActionSet value) => Open(value, false);
+        static void Open(CombatActionSet value, bool highlightAbilityLibrary)
         {
             var window=GetWindow<CombatConfigurationWindow>();window.titleContent=new GUIContent("输入与模组配置");
-            window.ApplyActionSet(value);
+            if (!highlightAbilityLibrary || window.set != value) window.ApplyActionSet(value);
+            else if (window.current != value) window.SelectAsset(value);
+            else window.scroll = Vector2.zero;
             window.minSize=new Vector2(650,480);window.Show();CombatWindowControls.Restore(window);window.RefreshList();
+            if (highlightAbilityLibrary)
+            {
+                window.abilityLibraryHighlightUntil = EditorApplication.timeSinceStartup + 3;
+                window.rootVisualElement.schedule.Execute(window.Repaint).StartingIn(3000);
+                window.Focus();
+                window.Repaint();
+            }
         }
+
+        internal static Action GetAbilityLibraryLocator(CombatActionSet owner, string message)
+        {
+            if (!owner || owner.abilityLibrary || !message.Split('\n').Contains(CombatAbilityValidation.MissingLibraryMessage))
+                return null;
+            return () => { if (owner) Open(owner, true); };
+        }
+
         void OnEnable(){Undo.undoRedoPerformed+=AuthoringChanged;ChineseInspector.ReferenceChanged+=ReferenceSelectionChanged;}
         void OnDisable(){Undo.undoRedoPerformed-=AuthoringChanged;ChineseInspector.ReferenceChanged-=ReferenceSelectionChanged;}
         void ReferenceSelectionChanged(UnityEngine.Object target)
@@ -39,7 +58,21 @@ namespace CombatEditor.Authoring
         }
         void ClearSearch()
         {search="";rootVisualElement.Q<TextField>("配置搜索")?.SetValueWithoutNotify("");RefreshList();}
-        void AuthoringChanged(){if(runner!=null){runner=null;SetResult("配置已变化，请按当前配置重建执行器。",CombatDiagnosticSeverity.Warning);}RefreshList();}
+        void AuthoringChanged()
+        {
+            if (runner != null)
+            {
+                runner = null;
+                SetResult("配置已变化，请按当前配置重建执行器。", CombatDiagnosticSeverity.Warning);
+            }
+            else if (lastResultSeverity == CombatDiagnosticSeverity.Error)
+            {
+                lastResult = "";
+            }
+            RefreshList();
+            inspector?.MarkDirtyRepaint();
+            PublishDiagnostics();
+        }
         public void CreateGUI()
         {
             rootVisualElement.Clear();rootVisualElement.style.flexDirection=FlexDirection.Column;
@@ -114,12 +147,15 @@ namespace CombatEditor.Authoring
             else
             {
                 var serialized=new SerializedObject(current);serialized.Update();
+                var previousLibrary = set ? set.abilityLibrary : null;
                 EditorGUILayout.LabelField(current is CombatActionSet?"战斗装配":current is CombatInputProfile?"输入配置":"战斗模组",EditorStyles.boldLabel);
                 if(current is CombatInputProfile profile)CombatConfigurationGUI.DrawInput(serialized,profile,search,ClearSearch);
                 else if(current is CombatModule module)CombatConfigurationGUI.DrawModule(serialized,module,set,search);
                 else
                 {
-                    foreach(string name in new[]{"displayName","inputProfile","modules","initialModuleId","reactionProfile","idleTransitions"})ChineseInspector.Draw(serialized.FindProperty(name),set);
+                    ChineseInspector.Draw(serialized.FindProperty("displayName"), set);
+                    DrawAbilityLibrary(serialized.FindProperty(nameof(CombatActionSet.abilityLibrary)));
+                    foreach(string name in new[]{"inputProfile","modules","initialModuleId","reactionProfile","idleTransitions"})ChineseInspector.Draw(serialized.FindProperty(name),set);
                     EditorGUILayout.Space();EditorGUILayout.LabelField("基础移动",EditorStyles.boldLabel);
                     var locomotion=serialized.FindProperty("locomotionProfile");
                     if(locomotion!=null)
@@ -138,12 +174,24 @@ namespace CombatEditor.Authoring
                     EditorGUILayout.HelpBox("未被任何模组收录的动作属于公共动作，可用于格挡、闪避与受击。原动作的模组文字是列表分类；独立模组资产决定运行时成员与切换。",MessageType.None);
                 }
                 if(serialized.ApplyModifiedProperties()){AuthoringChanged();}
+                if (set && set.abilityLibrary != previousLibrary) ChineseInspector.NotifyReferenceChanged(set);
                 if(set)
                 {
                     EditorGUILayout.Space();DrawSimulation();
                 }
             }
             EditorGUIUtility.labelWidth=width;EditorGUILayout.EndScrollView();PublishDiagnostics();
+        }
+        void DrawAbilityLibrary(SerializedProperty property)
+        {
+            Rect row = EditorGUILayout.GetControlRect();
+            if (Event.current.type == EventType.Repaint && EditorApplication.timeSinceStartup < abilityLibraryHighlightUntil)
+            {
+                var gold = new Color(1f, .76f, .23f);
+                EditorGUI.DrawRect(new Rect(row.x - 3, row.y, 2, row.height), gold);
+                EditorGUI.DrawRect(row, new Color(gold.r, gold.g, gold.b, .22f));
+            }
+            EditorGUI.PropertyField(row, property, new GUIContent(ChineseInspector.Label(property.name)));
         }
         void DrawSimulation()
         {
@@ -196,7 +244,7 @@ namespace CombatEditor.Authoring
         }
         void SelectAsset(UnityEngine.Object value)
         {
-            current=value;scroll=Vector2.zero;lastResult="";
+            current=value;scroll=Vector2.zero;lastResult="";abilityLibraryHighlightUntil=0;
             inspector?.MarkDirtyRepaint();RefreshList();PublishDiagnostics();
         }
         void SetResult(string message,CombatDiagnosticSeverity severity){lastResult=message;lastResultSeverity=severity;PublishDiagnostics();}
@@ -208,14 +256,20 @@ namespace CombatEditor.Authoring
             else
             {
                 var errors=current is CombatInputProfile p?p.Validate():set?CombatValidation.Validate(set):new List<string>();
-                for(int i=0;i<errors.Count;i++)entries.Add(CombatDiagnosticEntry.Error("validation-"+i,"配置校验",errors[i],current));
+                for (int i = 0; i < errors.Count; i++)
+                {
+                    string message = errors[i];
+                    entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "配置校验", message, current,
+                        GetAbilityLibraryLocator(set, message)));
+                }
                 if(current is CombatInputProfile input)
                     entries.AddRange(input.CameraBindingWarnings().Select((message,index)=>CombatDiagnosticEntry.Warning("camera-input-"+index,"镜头输入",message,input)));
                 if(errors.Count==0)entries.Add(!set&&current is CombatModule
                     ?CombatDiagnosticEntry.Warning("unassembled","配置校验","尚未装配，请在动作集中检查入口与成员。",current)
                     :CombatDiagnosticEntry.Info("valid","配置校验","配置有效。",current));
             }
-            diagnostics.SetGroup("configuration.execution",string.IsNullOrEmpty(lastResult)?Array.Empty<CombatDiagnosticEntry>():new[]{new CombatDiagnosticEntry("result",lastResultSeverity,"执行检查",lastResult,set)});
+            diagnostics.SetGroup("configuration.execution", string.IsNullOrEmpty(lastResult) ? Array.Empty<CombatDiagnosticEntry>() :
+                new[] { new CombatDiagnosticEntry("result", lastResultSeverity, "执行检查", lastResult, set, GetAbilityLibraryLocator(set, lastResult)) });
             diagnostics.SetGroup("configuration.validation",entries);
         }
         void SetTestAttribute()

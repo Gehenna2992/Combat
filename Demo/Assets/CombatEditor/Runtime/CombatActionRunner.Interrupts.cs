@@ -23,6 +23,7 @@ namespace CombatEditor
         {
             int result = right.Priority.CompareTo(left.Priority);
             if (result == 0) result = left.Movement.CompareTo(right.Movement);
+            if (result == 0) result = (left.entry?.IsAutomatic == true).CompareTo(right.entry?.IsAutomatic == true);
             if (result == 0) result = (left.interrupt != null).CompareTo(right.interrupt != null);
             if (result == 0) result = right.EntryPriority.CompareTo(left.EntryPriority);
             return result == 0 ? left.order.CompareTo(right.order) : result;
@@ -120,16 +121,20 @@ namespace CombatEditor
                 CombatInputHistory.Record record;
                 WaitingInput pending = null;
                 if (edge == comboEdge) record = comboRecord;
-                else if (AutomaticInput(edge))
+                else if (edge.IsAutomatic)
                 {
-                    if (candidate.interrupt != null && !InterruptActive(instance, candidate.interrupt)) continue;
-                    if (candidate.interrupt == null && !PreInputExecutionOpen(instance, edge.start, edge.end))
-                    { RecordClosedWindow(edge, instance); continue; }
+                    if (candidate.interrupt != null)
+                    {
+                        if (!InterruptActive(instance, candidate.interrupt)) continue;
+                    }
+                    else if (!ReachedActionPoint(edge.start) ||
+                        !(instance.attemptedAutomaticTransitions ??= new HashSet<string>()).Add(edge.id)) continue;
                     if (!MatchInput(edge, instance.StartedAt, instance, out record, candidate.interrupt?.id)) continue;
                 }
                 else if (!MatchPreInput(instance, edge, candidate.interrupt, out record, out pending)) continue;
                 AddTrace(CombatTraceKind.Candidate, edge.targetId, candidate.interrupt?.id ?? edge.id, 0, instance.Serial,
-                    (candidate.interrupt == null ? "候选派生：" : "候选打断：") + edge.displayName + DiagnosticInputLabel(record),
+                    (candidate.interrupt != null ? "候选打断：" : edge.IsAutomatic ? "自动跳转：" : "候选派生：") +
+                    edge.displayName + DiagnosticInputLabel(record),
                     diagnosticAttempt: DiagnosticAttemptKey(edge, record, instance, candidate.interrupt), inputSequence: record?.sequence ?? 0);
                 if (Current != instance) return true;
                 if (edge == comboEdge && mutationVersion != comboCandidateVersion) return true;

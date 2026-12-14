@@ -13,6 +13,7 @@ namespace CombatEditor
             public float age;
             public float elapsed;
             public ParticleSystem[] particles;
+            public CombatBladeSweep[] bladeSweeps;
             public GameObject effect;
         }
         sealed class CueAudioPlayback
@@ -106,7 +107,9 @@ namespace CombatEditor
                     foreach (var particle in playback.effect.GetComponentsInChildren<ParticleSystem>(true))
                         if (!particle.transform.parent || !particle.transform.parent.GetComponentInParent<ParticleSystem>()) systems.Add(particle);
                     playback.particles = systems.ToArray();
+                    playback.bladeSweeps = playback.effect.GetComponentsInChildren<CombatBladeSweep>(true);
                     float age = playback.age + Mathf.Max(0, playback.instance.Elapsed - playback.elapsed) * playback.instance.Definition.playbackSpeed;
+                    foreach (var sweep in playback.bladeSweeps) if (sweep) sweep.BeginCue(cue.end - cue.start, age);
                     foreach (var particle in playback.particles) if (particle) { particle.Simulate(age, true, true, true); particle.Pause(true); }
                 }
                 else
@@ -114,6 +117,7 @@ namespace CombatEditor
                     if (cue.follow) playback.effect.transform.SetPositionAndRotation(position, rotation);
                     float delta = Mathf.Max(0, playback.instance.Elapsed - playback.elapsed) * playback.instance.Definition.playbackSpeed;
                     if (delta > 0) foreach (var particle in playback.particles) if (particle) { particle.Simulate(delta, true, false, true); particle.Pause(true); }
+                    foreach (var sweep in playback.bladeSweeps) if (sweep) sweep.Sample(delta);
                 }
                 playback.elapsed = playback.instance.Elapsed;
             }

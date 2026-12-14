@@ -89,15 +89,52 @@ namespace CombatEditor.Authoring
         void DrawBuffBranchConditions(SerializedProperty branch)
         {
             DrawFields(branch, "displayName", "enabled", "priority");
-            var condition = branch.FindPropertyRelative("condition");
+            InspectorSection("Buff 条件（全部满足）", () =>
+            {
+                var first = branch.FindPropertyRelative("condition");
+                var additional = branch.FindPropertyRelative("additionalConditions");
+                bool removeFirst = DrawBuffBranchCondition(first, 1, additional.arraySize > 0);
+                int removeIndex = -1;
+                for (int i = 0; i < additional.arraySize; i++)
+                    if (DrawBuffBranchCondition(additional.GetArrayElementAtIndex(i), i + 2, true))
+                        removeIndex = i;
+
+                if (GUILayout.Button("添加条件"))
+                {
+                    int index = additional.arraySize;
+                    additional.arraySize++;
+                    additional.GetArrayElementAtIndex(index).boxedValue = new CombatCondition { kind = CombatConditionKind.Effect };
+                }
+                else if (removeFirst)
+                {
+                    first.boxedValue = additional.GetArrayElementAtIndex(0).boxedValue;
+                    additional.DeleteArrayElementAtIndex(0);
+                }
+                else if (removeIndex >= 0) additional.DeleteArrayElementAtIndex(removeIndex);
+            });
+            EditorGUILayout.HelpBox("事件触发时选择优先级最高的匹配分支，同级按创建顺序。区间持续期间沿用本次选择。", MessageType.None);
+        }
+
+        bool DrawBuffBranchCondition(SerializedProperty condition, int index, bool removable)
+        {
+            using var card = new EditorGUILayout.VerticalScope(EditorStyles.helpBox);
+            bool remove;
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("条件 " + index, EditorStyles.miniBoldLabel);
+                remove = removable && GUILayout.Button("移除", GUILayout.Width(43));
+            }
             var kind = condition.FindPropertyRelative("kind");
             var expected = condition.FindPropertyRelative("expected");
-            int mode = kind.intValue == (int)CombatConditionKind.EffectStacks ? 2 : expected.boolValue ? 0 : 1;
-            int newMode = EditorGUILayout.Popup("Buff 条件", mode, new[] { "持有", "未持有", "层数比较" });
+            var useRange = condition.FindPropertyRelative("useStackRange");
+            int mode = kind.intValue == (int)CombatConditionKind.EffectStacks
+                ? (useRange.boolValue ? 3 : 2) : (expected.boolValue ? 0 : 1);
+            int newMode = EditorGUILayout.Popup("判断方式", mode, new[] { "持有", "未持有", "层数比较", "层数范围" });
             if (mode != newMode)
             {
-                kind.intValue = (int)(newMode == 2 ? CombatConditionKind.EffectStacks : CombatConditionKind.Effect);
+                kind.intValue = (int)(newMode >= 2 ? CombatConditionKind.EffectStacks : CombatConditionKind.Effect);
                 expected.boolValue = newMode != 1;
+                useRange.boolValue = newMode == 3;
             }
             ChineseInspector.Draw(condition.FindPropertyRelative("subject"));
             CombatAbilityGUI.DrawEffectReference(condition.FindPropertyRelative("key"), set.abilityLibrary);
@@ -109,7 +146,16 @@ namespace CombatEditor.Authoring
                 int stacks = EditorGUILayout.IntField("层数", Mathf.RoundToInt(value.floatValue));
                 if (EditorGUI.EndChangeCheck()) value.floatValue = Mathf.Max(0, stacks);
             }
-            EditorGUILayout.HelpBox("事件触发时选择优先级最高的匹配分支，同级按创建顺序。区间持续期间沿用本次选择。", MessageType.None);
+            else if (newMode == 3)
+            {
+                var minimum = condition.FindPropertyRelative("minimumStacks");
+                var maximum = condition.FindPropertyRelative("maximumStacks");
+                minimum.intValue = Mathf.Max(0, EditorGUILayout.IntField("最少层数（含）", minimum.intValue));
+                maximum.intValue = Mathf.Max(0, EditorGUILayout.IntField("最多层数（含）", maximum.intValue));
+                if (minimum.intValue > maximum.intValue)
+                    EditorGUILayout.HelpBox("最多层数须大于或等于最少层数。", MessageType.Warning);
+            }
+            return remove;
         }
 
         void DrawBranchValue(SerializedProperty branch, string toggle, string field, string label)
@@ -123,7 +169,12 @@ namespace CombatEditor.Authoring
         {
             if(hitInspectorPage==1){DrawHitWindowRules(window);return;}
             if(hitInspectorPage==2){DrawHitFeedback(window,owner);return;}
-            InspectorSection("检测范围",()=>DrawHitDetection(window));
+            InspectorSection("检测范围",()=>
+            {
+                EditorGUILayout.PropertyField(window.FindPropertyRelative("requireBuffBranch"),
+                    new GUIContent("仅匹配 Buff 分支时检测", "开启后，没有匹配分支时跳过整个命中窗口；分支仍可沿用此处的基础配置。"));
+                DrawHitDetection(window);
+            });
             InspectorSection("伤害与冲击",()=>
             {
                 DrawFields(window,"damage");

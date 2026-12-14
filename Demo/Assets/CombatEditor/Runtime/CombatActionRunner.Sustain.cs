@@ -42,6 +42,14 @@ namespace CombatEditor
             return false;
         }
 
+        bool ReachedActionPoint(float point)
+        {
+            if (preInputFramePose == point) return true;
+            foreach (var span in traversedSpans)
+                if (span.x <= point && span.y >= point) return true;
+            return false;
+        }
+
         bool SampleActionSpan(CombatActionInstance instance, float next)
         {
             // Process authored effect boundaries in chronological order, including a frame that crosses several cues.
@@ -78,11 +86,11 @@ namespace CombatEditor
                 }
             boundaries.Sort();
             foreach (float boundary in boundaries)
-                if (boundary > instance.Time && !SampleActionSegment(instance, boundary)) return false;
+                if (boundary > instance.Time && !SampleActionSegment(instance, boundary, next - boundary)) return false;
             return SampleActionSegment(instance, next);
         }
 
-        bool SampleActionSegment(CombatActionInstance instance, float next)
+        bool SampleActionSegment(CombatActionInstance instance, float next, float remainingActionTime = 0)
         {
             float old = instance.Time;
             instance.Time = next;
@@ -103,14 +111,13 @@ namespace CombatEditor
                 MotionSampleStart = old; MotionSampleDelta = (next - old) / instance.Definition.playbackSpeed;
                 Motion?.Invoke(instance, delta, turn);
                 if (Current != instance) return false;
-                SamplePresentation(instance, old, next);
+                SamplePresentation(instance, old, next, remainingActionTime: remainingActionTime);
                 if (Current != instance) return false;
                 foreach (var window in instance.Definition.windows)
                 {
                     if (window.kind != CombatWindowKind.Hit || next < window.start || old >= window.end) continue;
                     if (instance.Phase == CombatActionPhase.Sustain && window.end <= instance.Definition.sustain.start) continue;
-                    BeginHitWindowSample(instance, window, old, next);
-                    SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
+                    SampleHitWindow(instance, window, old, next);
                     if (Current != instance) return false;
                 }
                 CompleteHitWindows(instance, old, next);
@@ -152,7 +159,7 @@ namespace CombatEditor
             {
                 if (window.kind != CombatWindowKind.Hit || definition.end < window.start || definition.start >= window.end) continue;
                 // All cycles share this instance's hit registry, so a skipped full cycle cannot create another hit on an old target.
-                SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
+                SampleHitWindow(instance, window, definition.start, definition.end);
                 if (Current != instance) return false;
             }
             UpdateComboProgress(instance, definition.start, definition.end);
@@ -194,9 +201,11 @@ namespace CombatEditor
             var definition = action.sustain;
             if (definition == null || !definition.enabled)
             {
-                float advanced = Mathf.Min(delta, Mathf.Max(0, action.duration - instance.Time) / action.playbackSpeed);
+                float remainingTime = Mathf.Max(0, action.duration - instance.Time) / action.playbackSpeed;
+                float advanced = Mathf.Min(delta, remainingTime);
                 instance.Elapsed = AccumulateSeconds(instance.Elapsed, advanced);
-                return SampleActionSpan(instance, Mathf.Min(action.duration, instance.Time + advanced * action.playbackSpeed));
+                return SampleActionSpan(instance, advanced >= remainingTime ? action.duration :
+                    Mathf.Min(action.duration, instance.Time + advanced * action.playbackSpeed));
             }
             // Input remains buffered during hitstop, while maintenance and its implicit release wait for thawing.
             // An unfrozen Tick(0) still evaluates a release, which is useful for editor and hit-confirm callbacks.
@@ -227,9 +236,11 @@ namespace CombatEditor
                 }
                 if (instance.Phase == CombatActionPhase.Exit)
                 {
-                    float step = (float)Math.Min(remaining, Mathf.Max(0, action.duration - instance.Time) / action.playbackSpeed);
+                    float remainingTime = Mathf.Max(0, action.duration - instance.Time) / action.playbackSpeed;
+                    float step = (float)Math.Min(remaining, remainingTime);
                     instance.Elapsed = AccumulateSeconds(instance.Elapsed, step);
-                    return SampleActionSpan(instance, Mathf.Min(action.duration, instance.Time + step * action.playbackSpeed));
+                    return SampleActionSpan(instance, step >= remainingTime ? action.duration :
+                        Mathf.Min(action.duration, instance.Time + step * action.playbackSpeed));
                 }
 
                 float allowed = (float)remaining;
@@ -285,8 +296,7 @@ namespace CombatEditor
                         foreach (var window in instance.Definition.windows)
                         {
                             if (window.kind != CombatWindowKind.Hit || instance.Time < window.start || instance.Time >= window.end) continue;
-                            BeginHitWindowSample(instance, window, instance.Time, instance.Time);
-                            SampleHit?.Invoke(instance, ResolveHitWindow(instance, window));
+                            SampleHitWindow(instance, window, instance.Time, instance.Time);
                             if (Current != instance) return false;
                         }
                     }

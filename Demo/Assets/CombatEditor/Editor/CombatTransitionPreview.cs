@@ -29,9 +29,15 @@ namespace CombatEditor.Authoring
                 !CombatValidation.Finite(target.duration) || target.duration <= 0 ||
                 !CombatValidation.Finite(transition.blendSeconds) || transition.blendSeconds < 0)
             { reason = "动作时长、播放速度或混合时间无效"; return false; }
-            if (!CombatValidation.Finite(transition.start)||!CombatValidation.Finite(transition.end)||transition.start<0||
+            if (transition.IsAutomatic)
+            {
+                cut = transition.start;
+                if (!CombatValidation.Finite(cut) || cut < 0 || cut > source.duration)
+                { reason = "自动跳转时间点越界"; return false; }
+            }
+            else if (!CombatValidation.Finite(transition.start)||!CombatValidation.Finite(transition.end)||transition.start<0||
                 transition.end<=transition.start||transition.end>source.duration||
-                !CombatValidation.Finite(cut) || cut<0||cut < transition.start || cut > transition.end || cut > source.duration)
+                !CombatValidation.Finite(cut)||cut < transition.start||cut > transition.end)
             { reason = "预览切点需要位于派生窗口内"; return false; }
             if (!CombatTransitionTiming.TryResolve(source, target, transition, cut, out float entry, out reason)) return false;
             if (!CombatBlend.IsValid(transition.blendCurve,out reason)) return false;

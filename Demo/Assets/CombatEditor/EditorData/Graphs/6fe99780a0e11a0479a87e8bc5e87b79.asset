@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   actionSetGuid: 6fe99780a0e11a0479a87e8bc5e87b79
   positions: []
-  hasView: 0
-  zoom: 1
-  pan: {x: 0, y: 0}
+  hasView: 1
+  zoom: 0.5910813
+  pan: {x: 60.257812, y: 127.12125}
   actionListOrder:
   - fa5ea7acea1649319134e384c6c02aec
   - d23988338a144928a6e408bc0f679e90

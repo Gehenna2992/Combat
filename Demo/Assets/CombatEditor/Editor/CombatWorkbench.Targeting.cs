@@ -140,10 +140,9 @@ namespace CombatEditor.Authoring
             var item = !cameraProfileViewing && !reactionProfileViewing && !targetSelectionViewing && !enemyOverviewViewing && string.IsNullOrEmpty(enemyNodeId) &&
                 timeline?.SelectionKind == CombatTimelineItem.Window && timeline.SelectedWindow?.kind == CombatWindowKind.Hit ? timeline.SelectedWindow : null;
             var branch = timeline?.SelectedBuffBranch as CombatHitBuffBranch;
-            preview.SetHitSelection(item == null ? null : Selected, item != null && branch != null ? item.ApplyBranch(branch) : item);
-            if (branch != null)
+            if (item != null && branch != null)
             {
-                preview.SetHitEdit(null, null, null);
+                preview.SetHitEdit(Selected, item.ApplyBranch(branch), null, CombatHitEditMode.None);
                 return;
             }
             var owner = set; string actionId = Selected?.id, windowId = item?.id;

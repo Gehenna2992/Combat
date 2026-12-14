@@ -22,7 +22,7 @@ MonoBehaviour:
     speedSource: 2
     targetSpeed: 10
     acceleration: 8
-    turnSpeed: 540
+    turnSpeed: 1200
     deceleration: 12
     quickTurnSeconds: 0.2
     quickTurnMinAngle: 150

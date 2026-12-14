@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -132,7 +133,8 @@ namespace CombatEditor.Authoring
 
         public void SetHitSelection(CombatAction action, CombatWindow window)
         {
-            if (window != null && (action?.windows == null || !action.windows.Contains(window) || window.kind != CombatWindowKind.Hit)) window = null;
+            if (window != null && (window.kind != CombatWindowKind.Hit ||
+                action?.windows?.Exists(item => item?.id == window.id) != true)) window = null;
             if (selectedHitAction == action && selectedHit == window) return;
             CancelHitSizeHandle(); sweepCached = false;
             selectedHitAction = window == null ? null : action; selectedHit = window;
@@ -194,13 +196,25 @@ namespace CombatEditor.Authoring
             HideHitRanges();
             if (!source || action?.windows == null) return;
             var animator = source.GetComponentInChildren<Animator>();
+            var runner = World == null ? null : enemyDefinition ? World.target.runner : World.player.runner;
             foreach (var window in action.windows)
             {
                 if (window == null || window.kind != CombatWindowKind.Hit) continue;
                 bool active = cursor >= window.start && cursor < window.end;
-                bool selected = action == selectedHitAction && window == selectedHit;
+                bool selected = action == selectedHitAction && selectedHit?.id == window.id;
+                var effective = selected ? selectedHit : window;
+                if (window.requireBuffBranch)
+                {
+                    if (runner != null)
+                    {
+                        effective = runner.States.Windows(CombatWindowKind.Hit).FirstOrDefault(item => item?.id == window.id);
+                        if (effective == null) continue;
+                        active = true;
+                    }
+                    else active = false;
+                }
                 if (!active && !selected) continue;
-                if (!CombatHitGeometry.TryResolve(source, animator, window, out var hit, out var reason))
+                if (!CombatHitGeometry.TryResolve(source, animator, effective, out var hit, out var reason))
                 { WarnPresentation(reason); continue; }
                 var outline = GetHitOutline(displayedHitCount++);
                 outline.obj.GetComponent<MeshRenderer>().sharedMaterial = active ? rangeMaterial : selectedHitMaterial;
@@ -295,8 +309,9 @@ namespace CombatEditor.Authoring
         void DrawHitHint(Rect rect)
         {
             if (selectedHit == null || selectedHitAction != pose || World != null || transition != null) return;
-            bool active = Cursor >= selectedHit.start && Cursor < selectedHit.end;
-            string text = active ? "命中范围：当前生效" : "命中范围：当前未生效（橙色仅供编辑）";
+            bool active = !selectedHit.requireBuffBranch && Cursor >= selectedHit.start && Cursor < selectedHit.end;
+            string text = selectedHit.requireBuffBranch ? "命中范围：配置预览 · 试打时由 Buff 分支决定" :
+                active ? "命中范围：当前生效" : "命中范围：当前未生效（橙色仅供编辑）";
             if (hitEditMode != CombatHitEditMode.None) text += hitEditMode == CombatHitEditMode.Size ? " · 拖动方块调整尺寸" : " · 拖动手柄编辑";
             var style = new GUIStyle(EditorStyles.miniLabel) { clipping = TextClipping.Clip };
             style.normal.textColor = active ? new Color(1, .5f, .4f) : new Color(1, .75f, .35f);

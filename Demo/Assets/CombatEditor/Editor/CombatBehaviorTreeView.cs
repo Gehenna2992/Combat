@@ -11,9 +11,9 @@ namespace CombatEditor.Authoring
     public sealed class CombatBehaviorTreeView : VisualElement
     {
         const float Width=192, Height=88;
-        readonly VisualElement viewport,canvas,edgeLabels;
-        readonly Label percent,empty;
-        readonly Button newWindow;
+        readonly VisualElement viewport,canvas,edgeLabels,empty;
+        readonly Label percent,emptyMessage;
+        readonly Button newWindow,addRoot;
         readonly CombatGraphNavigation navigation;
         readonly List<(CombatBehaviorNode data,Button view)> views=new List<(CombatBehaviorNode,Button)>();
         readonly HashSet<string> folded=new HashSet<string>(),hiddenNodes=new HashSet<string>();
@@ -52,8 +52,23 @@ namespace CombatEditor.Authoring
             canvas=new VisualElement(){name="行为树画布"};canvas.style.position=Position.Absolute;canvas.style.transformOrigin=new TransformOrigin(0,0);
             canvas.style.width=8000;canvas.style.height=8000;viewport.Add(canvas);canvas.generateVisualContent+=DrawEdges;
             edgeLabels=new VisualElement(){name="行为树执行顺序",pickingMode=PickingMode.Ignore};edgeLabels.style.position=Position.Absolute;
-            empty=new Label("请在“敌人概要”中指定或创建行为树。\n右键单击空白处添加节点；从组合节点下方端口拖到子节点；滚轮缩放，右键拖动平移。") {name="行为树空提示",pickingMode=PickingMode.Ignore};
-            empty.style.whiteSpace=WhiteSpace.Normal;empty.style.position=Position.Absolute;empty.style.left=16;empty.style.top=20;viewport.Add(empty);
+            empty = new VisualElement { name = "行为树空提示", pickingMode = PickingMode.Ignore };
+            empty.style.position = Position.Absolute;
+            empty.style.left = 16;
+            empty.style.right = 16;
+            empty.style.top = 20;
+            emptyMessage = new Label { pickingMode = PickingMode.Ignore };
+            emptyMessage.style.whiteSpace = WhiteSpace.Normal;
+            empty.Add(emptyMessage);
+            addRoot = new Button(() =>
+            {
+                if (!tree || tree.nodes?.Count > 0) return;
+                AddNode(CombatBehaviorNodeKind.Selector, Vector2.zero);
+                FitAll();
+            }) { text = "添加 Selector 根节点", name = "行为树添加根节点" };
+            addRoot.style.alignSelf = Align.FlexStart;
+            empty.Add(addRoot);
+            viewport.Add(empty);
             tooltip="节点从上到下执行；同级节点按连线序号执行。左键拖动节点或端口；右键拖动平移，右键单击管理；滚轮缩放；Delete 删除所选节点。";
             viewport.RegisterCallback<WheelEvent>(e=>{SetZoom(zoom*Mathf.Exp(-e.delta.y*.08f),e.localMousePosition);e.StopPropagation();});
             navigation=new CombatGraphNavigation(viewport,()=>pan,value=>{pan=value;ApplyTransform();},EndGesture,ShowContextMenu);
@@ -69,6 +84,25 @@ namespace CombatEditor.Authoring
         public static string KindName(CombatBehaviorNodeKind kind)=>(int)kind>=0&&(int)kind<NodeNames.Length?NodeNames[(int)kind]:"未知节点";
         internal static string KindSearchAliases(CombatBehaviorNodeKind kind)=>(int)kind>=0&&(int)kind<NodeSearchAliases.Length?NodeSearchAliases[(int)kind]:"";
         public static bool Composite(CombatBehaviorNodeKind kind)=>kind==CombatBehaviorNodeKind.Selector||kind==CombatBehaviorNodeKind.Sequence;
+
+        [MenuItem("Assets/Create/战斗编辑器/敌人与队伍/敌人行为树")]
+        static void CreateTreeInProject()
+        {
+            ProjectWindowUtil.CreateAsset(CreateTree(), "新敌人行为树.asset");
+        }
+
+        internal static CombatBehaviorTree CreateTree()
+        {
+            var asset = ScriptableObject.CreateInstance<CombatBehaviorTree>();
+            var root = CreateNode(CombatBehaviorNodeKind.Selector, Vector2.zero);
+            asset.nodes.Add(root);
+            asset.rootId = root.id;
+            return asset;
+        }
+
+        static CombatBehaviorNode CreateNode(CombatBehaviorNodeKind kind, Vector2 position) =>
+            new CombatBehaviorNode { displayName = KindName(kind), kind = kind, position = position };
+
         public void Bind(CombatBehaviorTree value,CombatActionSet actionSet,string selection=null)
         {
             navigation.Cancel();EndGesture();bool changed=tree!=value;tree=value;actions=actionSet;
@@ -80,7 +114,11 @@ namespace CombatEditor.Authoring
             canvas.Clear();views.Clear();
             if(tree)foreach(var data in tree.nodes??new List<CombatBehaviorNode>())if(data!=null)BuildNode(data);
             canvas.Add(edgeLabels);RefreshVisibility();
-            empty.style.display=views.Count==0?DisplayStyle.Flex:DisplayStyle.None;
+            bool canAddRoot = tree && (tree.nodes?.Count ?? 0) == 0;
+            emptyMessage.text = !tree ? "请在“敌人概要”中指定或创建行为树。" :
+                canAddRoot ? CombatEnemyValidation.EmptyTreeMessage + "。" : "行为树中没有可显示的节点。";
+            addRoot.style.display = canAddRoot ? DisplayStyle.Flex : DisplayStyle.None;
+            empty.style.display = views.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
             RefreshState();ApplyTransform();if(fitPending)schedule.Execute(FitAll);
         }
         public void SetRuntime(IReadOnlyDictionary<string,CombatBehaviorNodeState> states){runtime=states;RefreshState();}
@@ -316,8 +354,9 @@ namespace CombatEditor.Authoring
         public CombatBehaviorNode AddNode(CombatBehaviorNodeKind kind,Vector2 position,string parentId=null)
         {
             if(!tree)return null;Undo.RecordObject(tree,"添加行为树节点");tree.nodes??=new List<CombatBehaviorNode>();
-            var node=new CombatBehaviorNode(){id=Guid.NewGuid().ToString("N"),displayName=KindName(kind),kind=kind,position=position};tree.nodes.Add(node);
-            if(string.IsNullOrEmpty(tree.rootId))tree.rootId=node.id;
+            var node=CreateNode(kind,position);
+            if(tree.nodes.Count==0||string.IsNullOrEmpty(tree.rootId))tree.rootId=node.id;
+            tree.nodes.Add(node);
             var parent=Find(parentId);if(parent!=null&&Composite(parent.kind)){parent.children??=new List<string>();parent.children.Add(node.id);}
             selectedId=node.id;Commit();Selected?.Invoke(node.id);return node;
         }

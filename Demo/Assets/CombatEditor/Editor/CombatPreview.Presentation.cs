@@ -16,6 +16,7 @@ namespace CombatEditor.Authoring
             public CombatEffectCue cue;
             public CombatActionInstance instance;
             public ParticleSystem[] particles;
+            public CombatBladeSweep[] bladeSweeps;
             public PreviewTrail[] trails;
             public float lifetime, elapsed, visualTime;
             public bool manual;
@@ -131,14 +132,14 @@ namespace CombatEditor.Authoring
             if (!CombatEffectPlacement.TryResolve(actor.transform, actor.GetComponentInChildren<Animator>(), cue,
                     out var position, out var rotation, out var anchor, out var reason))
             { WarnPresentation(cue.name + "：" + reason); return null; }
-            var effect = SpawnVisual(cue.prefab, position, rotation);
+            var effect = SpawnVisual(cue.prefab, position, rotation, cue.end - cue.start);
             effect.actor = actor; effect.instance = instance; effect.cue = cue;
             effect.anchorMatrix = anchor.localToWorldMatrix; effect.anchorRotation = anchor.rotation;
             effect.elapsed = instance?.Elapsed ?? 0;
             SimulateVisual(effect, age);
             return effect;
         }
-        PreviewEffect SpawnVisual(GameObject prefab, Vector3 position, Quaternion rotation)
+        PreviewEffect SpawnVisual(GameObject prefab, Vector3 position, Quaternion rotation, float cueDuration = 0)
         {
             // An inactive parent suppresses Awake/OnEnable before gameplay components are removed.
             var staging = new GameObject("特效预览暂存") { hideFlags = HideFlags.HideAndDontSave };
@@ -147,7 +148,8 @@ namespace CombatEditor.Authoring
             go.SetActive(false);
             go.name = "工作台特效 · " + prefab.name;
             // Visual preview never executes prefab gameplay scripts or plays embedded audio sources.
-            foreach (var script in go.GetComponentsInChildren<MonoBehaviour>(true)) UnityEngine.Object.DestroyImmediate(script);
+            foreach (var script in go.GetComponentsInChildren<MonoBehaviour>(true))
+                if (!(script is CombatBladeSweep)) UnityEngine.Object.DestroyImmediate(script);
             foreach (var audio in go.GetComponentsInChildren<AudioSource>(true)) UnityEngine.Object.DestroyImmediate(audio);
             foreach (var listener in go.GetComponentsInChildren<AudioListener>(true)) UnityEngine.Object.DestroyImmediate(listener);
             foreach (var body in go.GetComponentsInChildren<Rigidbody>(true)) UnityEngine.Object.DestroyImmediate(body);
@@ -167,15 +169,17 @@ namespace CombatEditor.Authoring
                 var main = ps.main; main.playOnAwake = false; main.stopAction = ParticleSystemStopAction.None; }
             var roots = all.Where(ps => !all.Any(other => other != ps && ps.transform.IsChildOf(other.transform))).ToArray();
             var effect = new PreviewEffect { visual = go, particles = roots,
+                bladeSweeps = go.GetComponentsInChildren<CombatBladeSweep>(true),
                 trails = go.GetComponentsInChildren<TrailRenderer>(true).Select(trail =>
                 {
                     var item = new PreviewTrail { renderer = trail, lifetime = trail.time,
                         emitting = trail.emitting, minimumDistance = trail.minVertexDistance };
-                    // Trail history follows animation time, never the editor's repaint clock.
-                    trail.emitting = false; trail.autodestruct = false; trail.time = float.MaxValue; trail.Clear();
+                    trail.autodestruct = false;
+                    trail.Clear();
                     return item;
                 }).ToArray() };
             go.SetActive(true);
+            foreach (var sweep in effect.bladeSweeps) if (sweep) sweep.BeginCue(cueDuration);
             foreach (var ps in roots)
             { ps.Play(true); ps.Simulate(0, true, true, true); ps.Pause(true); }
             UpdateTrails(effect);
@@ -184,7 +188,9 @@ namespace CombatEditor.Authoring
         }
         static void SimulateVisual(PreviewEffect effect, float delta)
         {
-            if (!effect.visual || delta <= 0) return;
+            if (!effect.visual) return;
+            foreach (var sweep in effect.bladeSweeps) if (sweep) sweep.Sample(delta);
+            if (delta <= 0) return;
             foreach (var ps in effect.particles) if (ps) { ps.Simulate(delta, true, false, true); ps.Pause(true); }
             effect.visualTime += delta;
             UpdateTrails(effect);
@@ -210,9 +216,21 @@ namespace CombatEditor.Authoring
                         item.times[count - 1] = effect.visualTime;
                     }
                 }
-                trail.Clear();
-                if (item.positions.Count > 0) trail.AddPositions(item.positions.ToArray());
             }
+        }
+        void PreparePresentationTrails()
+        {
+            foreach (var effect in presentationEffects)
+                foreach (var item in effect.trails)
+                {
+                    var trail = item.renderer;
+                    if (!trail) continue;
+                    // Unity needs emission enabled to draw editor trails. Restore the sampled
+                    // history before rendering so paused previews still follow animation time.
+                    trail.emitting = item.emitting && item.positions.Count >= 2;
+                    trail.Clear();
+                    if (trail.emitting) trail.AddPositions(item.positions.ToArray());
+                }
         }
         static void FollowCue(PreviewEffect effect)
         {
@@ -227,6 +245,7 @@ namespace CombatEditor.Authoring
                 if (!effect.visual) continue;
                 effect.visual.transform.position += delta;
                 effect.anchorMatrix = Matrix4x4.Translate(delta) * effect.anchorMatrix;
+                foreach (var sweep in effect.bladeSweeps) if (sweep) sweep.OffsetHistory(delta);
                 foreach (var particleSystem in effect.visual.GetComponentsInChildren<ParticleSystem>(true))
                 {
                     if (particleSystem.main.simulationSpace != ParticleSystemSimulationSpace.World ||
@@ -240,8 +259,6 @@ namespace CombatEditor.Authoring
                 {
                     if (!trail.renderer || trail.positions.Count == 0) continue;
                     for (int i = 0; i < trail.positions.Count; i++) trail.positions[i] += delta;
-                    trail.renderer.Clear();
-                    trail.renderer.AddPositions(trail.positions.ToArray());
                 }
             }
         }

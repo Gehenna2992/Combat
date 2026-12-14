@@ -268,13 +268,22 @@ namespace CombatEditor
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
             if (advancingEffectClock || ticking || !CombatValidation.Finite(realDelta) || realDelta < 0) return;
-            if (realDelta == 0 || abilitiesById.Count == 0 && !hasBuffCues && !hasPresentationCues && Effects.ActiveEffectCount == 0)
+            bool splitEffects = abilitiesById.Count > 0 || hasBuffCues || hasPresentationCues || Effects.ActiveEffectCount > 0;
+            var source = Current;
+            bool automaticPoints = ActionInputEnabled && source != null && source.ModuleId == ActiveModuleId &&
+                source.Definition.transitions.Exists(edge => edge.IsAutomatic);
+            if (realDelta == 0 || !splitEffects && !automaticPoints)
             { TickStep(realDelta); return; }
             advancingEffectClock = true;
             float totalActionDelta = 0;
             try
             {
                 double remaining = realDelta;
+                // A point at the entry pose is sampled before advancing past it.
+                if (automaticPoints && freezeRemaining <= 0 && ResponseLockRemaining <= 0 &&
+                    source.Definition.transitions.Exists(edge => edge.IsAutomatic && edge.start == source.Time &&
+                        source.attemptedAutomaticTransitions?.Contains(edge.id) != true))
+                    TickStep(0);
                 while (remaining > 0)
                 {
                     float step = (float)remaining;
@@ -295,6 +304,10 @@ namespace CombatEditor
                             foreach (var cue in instance.Definition.effectCues) { Boundary(cue.start); Boundary(cue.end); }
                             foreach(var window in instance.Definition.windows) { Boundary(window.start); Boundary(window.end); }
                             if(sustain?.enabled==true){Boundary(sustain.start);Boundary(sustain.end);}
+                            if (ActionInputEnabled && instance.ModuleId == ActiveModuleId)
+                                foreach (var edge in instance.Definition.transitions)
+                                    if (edge.IsAutomatic && instance.attemptedAutomaticTransitions?.Contains(edge.id) != true)
+                                        Boundary(edge.start);
                             float toBoundary = Mathf.Max(.000001f, (next-instance.Time)/instance.Definition.playbackSpeed);
                             step = Mathf.Min(step, freezeRemaining + toBoundary);
                         }

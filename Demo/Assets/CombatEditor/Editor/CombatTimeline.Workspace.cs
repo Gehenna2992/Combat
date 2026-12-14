@@ -70,6 +70,7 @@ namespace CombatEditor.Authoring
             {
                 if (action == null || evt.localMousePosition.x < Left) return;
                 if (dragging || marqueeActive) { evt.StopPropagation(); return; }
+                if (!evt.actionKey) return;
                 SetZoom(viewZoom * Mathf.Exp(-evt.delta.y * .08f), evt.localMousePosition.x);
                 evt.StopPropagation();
             });

@@ -709,8 +709,9 @@ namespace CombatEditor.Authoring
                 ((int)token.gesture >= 0 && (int)token.gesture < CombatText.GestureNames.Length ? CombatText.GestureNames[(int)token.gesture] : "无效输入方式")));
             if (string.IsNullOrEmpty(input)) input = "未配置输入";
             string groupName = CombatComboRules.FindGroup(set, edge.inheritedComboGroupId)?.displayName;
-            return (edge.displayName ?? "未命名派生") + (string.IsNullOrEmpty(edge.inheritedComboGroupId) ? "（本动作独立窗口）" : "（组内共享窗口，来自连招组“" + groupName + "”；对组内启用继承的动作生效）") +
-                "：" + input + $"；{edge.start:F2}～{edge.end:F2} 秒";
+            string scope = string.IsNullOrEmpty(edge.inheritedComboGroupId) ? "（本动作独立跳转）" : "（连招组“" + groupName + "”共享跳转）";
+            string time = edge.IsAutomatic ? $"{edge.start:F3} 秒触发" : $"{edge.start:F2}～{edge.end:F2} 秒";
+            return (edge.displayName ?? "未命名派生") + scope + "：" + input + " · " + time;
         }
         string InputName(string key)
         {

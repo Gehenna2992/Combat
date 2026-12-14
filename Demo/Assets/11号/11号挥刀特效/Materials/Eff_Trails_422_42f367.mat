@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Eff_Trails_422_42f367
+  m_Shader: {fileID: 4800000, guid: f79968c65e19e1442b40a52e9454dc95, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: 3005
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: d71414dcecef1534cbc4d64c8e305efd, type: 3}
+        m_Scale: {x: 1.3, y: 1}
+        m_Offset: {x: -0.03, y: 0}
+    - _MaskTex:
+        m_Texture: {fileID: 2800000, guid: 460396275549a3340b327ade8bb876b8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _NoiseTex:
+        m_Texture: {fileID: 2800000, guid: 5588b5676ed779d40871a37bd37e6f64, type: 3}
+        m_Scale: {x: 0.5, y: 0.75}
+        m_Offset: {x: 0.24, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AlphaChannel: 1
+    - _ClampMain: 1
+    - _Cull: 0
+    - _Dissolve: 0.45
+    - _Dst: 1
+    - _MainChannel: 1
+    - _MaskChannel: 0
+    - _Opacity: 1
+    - _ParticleTint: 1
+    - _Refraction: 0
+    - _Warp: 0
+    m_Colors:
+    - _Flow: {r: 0, g: 0, b: 0, a: 0}
+    - _Tint: {r: 1.8, g: 1.8, b: 1.8, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -67,6 +67,9 @@ namespace CombatEditor.Authoring
         public event Action ViewChanged;
         public CombatPreview(CombatPreviewCamera view=null) { this.view=view??new CombatPreviewCamera(); }
         public void Configure(CombatActionSet value, GameObject model, float targetDistance, float targetFacingDegrees=180)
+            => Configure(value,model,model,targetDistance,targetFacingDegrees);
+
+        internal void Configure(CombatActionSet value,GameObject playerModel,GameObject enemyModel,float targetDistance,float targetFacingDegrees=180)
         {
             Dispose();set=value;distance=targetDistance;targetFacing=NormalizeTargetFacing(targetFacingDegrees,targetFacing);
             view.Initialize(actorOffset+new Vector3(0,.9f,distance*.5f));
@@ -77,7 +80,7 @@ namespace CombatEditor.Authoring
             ApplyLighting();renderer.ambientColor=CombatStageLighting.Ambient;
             actorMaterial=Material(CombatStageLighting.Player);targetMaterial=Material(CombatStageLighting.Target);
             rangeMaterial=Material(new Color(1,.18f,.12f),true);floorMaterial=Material(CombatStageLighting.Floor);
-            player=Actor("攻击方",model,actorMaterial);target=Actor("受击方",model,targetMaterial);
+            player=Actor("攻击方",playerModel,actorMaterial);target=Actor("受击方",enemyModel,targetMaterial);
             player.transform.position=actorOffset;
             target.transform.position=PreviewTargetBase+actorOffset;target.transform.rotation=Quaternion.Euler(0,targetFacing,0);
             floor=GameObject.CreatePrimitive(PrimitiveType.Cube);floor.name="验证地面";floor.transform.position=new Vector3(0,-.05f,1);
@@ -197,7 +200,7 @@ namespace CombatEditor.Authoring
             if(PlacingCameraShot && (pose!=action || Cursor!=time)) EndCameraShotPlacement();
             ClearMovementExitPreview();
             ClearPresentation();
-            if(enemyDefinition){SeekEnemyPose(action,time);return;}
+            if(enemyDefinition){SeekEnemyPose(action,time,selectedEffect);return;}
             if(renderer==null||action==null)return;Simulating=false;pose=action;
             Cursor=CombatValidation.Finite(time)&&CombatValidation.Finite(action.duration)?Mathf.Clamp(time,0,Mathf.Max(0,action.duration)):0;
             transition=null;TransitionPlaying=false;
@@ -379,6 +382,7 @@ namespace CombatEditor.Authoring
                 if(sourcePath)sourcePath.GetComponent<MeshRenderer>().enabled=ShowTrajectory&&!cameraView;
                 if(targetPath)targetPath.GetComponent<MeshRenderer>().enabled=ShowTrajectory&&!cameraView;
                 renderer.BeginPreview(rect,GUIStyle.none);
+                PreparePresentationTrails();
                 renderer.Render(true);var texture=renderer.EndPreview();GUI.DrawTexture(rect,texture,ScaleMode.StretchToFill,false);
                 if(!cameraView)DrawEnemyActorLabels(rect);
             }
@@ -601,6 +605,7 @@ namespace CombatEditor.Authoring
             renderer.BeginStaticPreview(new Rect(0,0,width,height));
             bool framingShot=TryGetShotFraming(out var cameraPose,out var fieldOfView,out var viewDistance);
             PositionCamera(framingShot,cameraPose,fieldOfView,viewDistance);
+            PreparePresentationTrails();
             renderer.Render(true);return renderer.EndStaticPreview();
         }
         public void Dispose()

@@ -117,7 +117,12 @@ namespace CombatEditor
                 if (edge == null) { errors.Add(prefix + "存在空公共取消规则"); continue; }
                 string name = prefix + "公共取消“" + edge.displayName + "”：";
                 if (string.IsNullOrWhiteSpace(edge.id) || !ids.Add(edge.id)) errors.Add(name + "规则标识缺失或重复");
-                if (!CombatValidation.Finite(edge.start) || !CombatValidation.Finite(edge.end) || edge.start < 0 || edge.end > 1 || edge.end <= edge.start)
+                if (edge.IsAutomatic)
+                {
+                    if (!CombatValidation.Finite(edge.start) || edge.start < 0 || edge.start > 1)
+                        errors.Add(name + "自动跳转时间点应为零到一的动作进度");
+                }
+                else if (!CombatValidation.Finite(edge.start) || !CombatValidation.Finite(edge.end) || edge.start < 0 || edge.end > 1 || edge.end <= edge.start)
                     errors.Add(name + "窗口应为零到一的动作进度，且结束晚于开始");
                 var target = definitions.Find(action => action != null && action.id == edge.targetId);
                 if (target == null) errors.Add(name + "目标动作不存在或未装配");

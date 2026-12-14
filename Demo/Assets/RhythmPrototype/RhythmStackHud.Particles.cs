@@ -4,26 +4,29 @@ using UnityEngine.Rendering;
 
 namespace RhythmPrototype
 {
-    public sealed partial class RhythmPractice
+    public sealed partial class RhythmStackHud
     {
         const float OrbitSampleInterval = 1f / 320f;
         const float LockSparkTime = .11f;
         static readonly Color MistimedSpark = new(.55f, .57f, .62f, .55f);
+        static readonly Color[] HudParticleColors =
+        {
+            new(1f, .36f, .28f), new(1f, .54f, .37f), new(1f, .70f, .48f)
+        };
 
+        Transform hudRoot;
+        Material particleMaterial;
         ParticleSystem hudOrbit, hudSparks;
         int orbitSlot;
         float orbitDuration, nextOrbitSample;
         bool pendingLockSparks;
 
-        void BuildHudParticles()
+        void BuildParticles(Shader shader)
         {
-            if (!hudParticleShader)
-                return;
-
-            hudRoot = Pivot("Rhythm HUD Effects", gameCamera.transform, Vector3.zero);
-            var light = Own(new Material(hudParticleShader));
-            hudOrbit = CreateHudParticleSystem("Orbit · Particle System", light, 256);
-            hudSparks = CreateHudParticleSystem("Sparks · Particle System", light, 96);
+            hudRoot = CreateChild("Rhythm HUD Effects", camera.transform);
+            particleMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+            hudOrbit = CreateHudParticleSystem("Orbit · Particle System", 256);
+            hudSparks = CreateHudParticleSystem("Sparks · Particle System", 96);
 
             var renderer = hudSparks.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Stretch;
@@ -31,9 +34,16 @@ namespace RhythmPrototype
             renderer.velocityScale = .08f;
         }
 
-        ParticleSystem CreateHudParticleSystem(string label, Material material, int capacity)
+        static Transform CreateChild(string label, Transform parent)
         {
-            var system = Pivot(label, hudRoot, Vector3.zero).gameObject.AddComponent<ParticleSystem>();
+            var child = new GameObject(label) { layer = parent.gameObject.layer };
+            child.transform.SetParent(parent, false);
+            return child.transform;
+        }
+
+        ParticleSystem CreateHudParticleSystem(string label, int capacity)
+        {
+            var system = CreateChild(label, hudRoot).gameObject.AddComponent<ParticleSystem>();
             system.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = system.main;
             main.playOnAwake = false;
@@ -59,7 +69,7 @@ namespace RhythmPrototype
             var renderer = system.GetComponent<ParticleSystemRenderer>();
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.sharedMaterial = material;
+            renderer.sharedMaterial = particleMaterial;
             renderer.SetActiveVertexStreams(new List<ParticleSystemVertexStream>
             {
                 ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color, ParticleSystemVertexStream.UV
@@ -68,43 +78,43 @@ namespace RhythmPrototype
             return system;
         }
 
-        void StartHudParticleFeedback(HudEvent feedback)
+        void StartParticleFeedback(Feedback feedback)
         {
             if (!hudOrbit)
                 return;
 
             orbitDuration = 0f;
             nextOrbitSample = 0f;
-            pendingLockSparks = feedback == HudEvent.Complete;
+            pendingLockSparks = feedback == Feedback.Complete;
             switch (feedback)
             {
-                case HudEvent.Pulse:
+                case Feedback.Pulse:
                     orbitSlot = stacks;
                     orbitDuration = .25f + orbitSlot * .027f;
                     break;
-                case HudEvent.Complete:
+                case Feedback.Complete:
                     orbitSlot = stacks - 1;
                     orbitDuration = .32f + orbitSlot * .045f;
                     break;
-                case HudEvent.Refresh:
-                    orbitSlot = MaxStacks - 1;
+                case Feedback.Refresh:
+                    orbitSlot = SlotCount - 1;
                     orbitDuration = .30f;
                     break;
-                case HudEvent.Missed:
-                case HudEvent.Spent:
+                case Feedback.Lost:
+                case Feedback.Spent:
                     hudOrbit.Clear(false);
                     hudSparks.Clear(false);
-                    bool missed = feedback == HudEvent.Missed;
-                    for (int slot = 0; slot < MaxStacks; slot++)
+                    bool missed = feedback == Feedback.Lost;
+                    for (int slot = stacks; slot < SlotCount; slot++)
                     {
-                        if (clearingFills[slot] > .05f)
-                            BurstAroundSlot(slot, 8 + slot * 3, missed ? MistimedSpark : tierColors[4], missed);
+                        if (startingFills[slot] > .05f)
+                            BurstAroundSlot(slot, 8 + slot * 3, missed ? MistimedSpark : PowerColor, missed);
                     }
                     break;
             }
         }
 
-        void UpdateHudParticles(float age)
+        void EmitParticles(float age)
         {
             if (pendingLockSparks && age >= LockSparkTime)
             {
@@ -115,7 +125,7 @@ namespace RhythmPrototype
             if (orbitDuration <= 0f)
                 return;
 
-            bool aroundWholeBar = hudEvent == HudEvent.Complete && orbitSlot == MaxStacks - 1;
+            bool aroundWholeBar = CurrentFeedback == Feedback.Complete && orbitSlot == SlotCount - 1;
             // Sample the path at a fixed interval to avoid gaps when the frame rate dips.
             nextOrbitSample = Mathf.Max(nextOrbitSample, age - .09f);
             while (nextOrbitSample <= age && nextOrbitSample <= orbitDuration)
@@ -141,7 +151,7 @@ namespace RhythmPrototype
             float y = Mathf.Sign(sin) * Mathf.Pow(Mathf.Abs(sin), .75f) * height;
             Vector3 position = new(x + (aroundWholeBar ? 0f : SlotCenter(orbitSlot)), y + cos * 6f, -sin * 31f);
             float nearSide = .5f + sin * .5f;
-            bool locking = hudEvent == HudEvent.Complete;
+            bool locking = CurrentFeedback == Feedback.Complete;
             Color glow = Color.Lerp(HudParticleColors[orbitSlot], Color.white, .13f + nearSide * .23f);
             glow.a = Mathf.Lerp(.27f, .52f, nearSide) * strength;
             if (locking)

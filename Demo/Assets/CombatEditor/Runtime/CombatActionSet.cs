@@ -16,11 +16,13 @@ namespace CombatEditor
         public bool enabled = true;
         public int priority;
         public CombatCondition condition = new CombatCondition { kind = CombatConditionKind.Effect };
+        public List<CombatCondition> additionalConditions = new List<CombatCondition>();
 
         protected T CopyBranch<T>() where T : CombatBuffBranch
         {
             var copy = (T)MemberwiseClone();
             copy.condition = condition?.Copy();
+            copy.additionalConditions = additionalConditions?.ConvertAll(item => item?.Copy()) ?? new List<CombatCondition>();
             return copy;
         }
     }
@@ -62,6 +64,7 @@ namespace CombatEditor
         public HitFeedbackProfile feedback;
         [NonSerialized] internal HitFeedbackSnapshot compiledFeedback;
         public List<CombatHitBuffBranch> buffBranches = new List<CombatHitBuffBranch>();
+        public bool requireBuffBranch;
 
         public CombatWindow ApplyBranch(CombatHitBuffBranch branch)
         {
@@ -138,6 +141,10 @@ namespace CombatEditor
         public List<InputToken> sequence = new List<InputToken> { new InputToken() };
         // Set on resolved copies only; source authoring data never contains a compiled ownership marker.
         [NonSerialized] public string inheritedComboGroupId;
+
+        public bool IsAutomatic => sequence?.Count == 1 && sequence[0]?.gesture == InputGesture.Automatic;
+        public float ExecutionEnd => IsAutomatic ? start : end;
+
         public ActionTransition Copy()
         {
             var result = (ActionTransition)MemberwiseClone();

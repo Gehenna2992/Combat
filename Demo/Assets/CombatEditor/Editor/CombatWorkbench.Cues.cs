@@ -40,10 +40,15 @@ namespace CombatEditor.Authoring
             InspectorSection("声音", () =>
             {
                 EditorGUILayout.PropertyField(cue.FindPropertyRelative("name"), new GUIContent("事件名称"));
-                EditorGUILayout.PropertyField(cue.FindPropertyRelative("clip"), new GUIContent("音效资源"));
-                EditorGUILayout.Slider(cue.FindPropertyRelative("volume"), 0, 1, new GUIContent("音量"));
-                var clip = cue.FindPropertyRelative("clip").objectReferenceValue as AudioClip;
-                if (clip) EditorGUILayout.LabelField("音效长度", clip.length.ToString("0.###") + " 秒");
+                var defaultClip = cue.FindPropertyRelative("clip");
+                EditorGUILayout.PropertyField(defaultClip, new GUIContent("默认音效资源", "没有匹配的 Buff 分支时使用。"));
+                var clip = defaultClip.objectReferenceValue as AudioClip;
+                if (clip)
+                {
+                    EditorGUILayout.Slider(cue.FindPropertyRelative("volume"), 0, 1, new GUIContent("音量"));
+                    EditorGUILayout.LabelField("音效长度", clip.length.ToString("0.###") + " 秒");
+                }
+                else EditorGUILayout.LabelField("留空时，仅在触发时刻匹配 Buff 分支才播放。", EditorStyles.wordWrappedMiniLabel);
                 if (Selected.sustain?.enabled == true && Selected.sustain.playback == CombatSustainPlayback.Loop)
                     EditorGUILayout.PropertyField(cue.FindPropertyRelative("repeatOnLoop"), new GUIContent("维持段每圈重播"));
                 using (new EditorGUILayout.HorizontalScope())
@@ -74,8 +79,10 @@ namespace CombatEditor.Authoring
             {
                 EditorGUILayout.PropertyField(cue.FindPropertyRelative("name"), new GUIContent("事件名称"));
                 var prefab = cue.FindPropertyRelative("prefab");
-                prefab.objectReferenceValue = EditorGUILayout.ObjectField(new GUIContent("特效预制体"), prefab.objectReferenceValue, typeof(GameObject), false);
-                EditorGUILayout.LabelField("区间内显示，区间结束或动作被打断时清理。", EditorStyles.wordWrappedMiniLabel);
+                prefab.objectReferenceValue = EditorGUILayout.ObjectField(
+                    new GUIContent("默认特效预制体", "没有匹配的 Buff 分支时使用。"), prefab.objectReferenceValue, typeof(GameObject), false);
+                EditorGUILayout.LabelField(prefab.objectReferenceValue ? "区间内显示，区间结束或动作被打断时清理。" :
+                    "留空时，仅在进入区间且匹配 Buff 分支时播放特效。", EditorStyles.wordWrappedMiniLabel);
             });
             InspectorSection("放置与跟随", () =>
             {
@@ -151,9 +158,9 @@ namespace CombatEditor.Authoring
             UpdateEffectEditor();
             UpdateHitEditor();
             var cue = timeline?.SelectedEffect;
-            if (timeline?.SelectionKind == CombatTimelineItem.Effect && cue != null &&
-                (preview?.World != null || (scrub?.value ?? 0) < cue.start || (scrub?.value ?? 0) >= cue.end))
-                Seek(EffectPreviewTime(cue));
+            if (timeline?.SelectionKind != CombatTimelineItem.Effect || cue == null) return;
+            float time = scrub?.value ?? 0;
+            Seek(preview?.World != null || time < cue.start || time >= cue.end ? EffectPreviewTime(cue) : time);
         }
     }
 }

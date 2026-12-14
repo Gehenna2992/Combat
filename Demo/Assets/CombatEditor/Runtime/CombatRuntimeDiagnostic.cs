@@ -159,15 +159,6 @@ namespace CombatEditor
             return matched;
         }
 
-        void RecordClosedWindow(ActionTransition edge, CombatActionInstance instance)
-        {
-            if (!DetailedDiagnosticsEnabled || !Inputs.Match(edge, InputTime, instance.StartedAt, out var record)) return;
-            bool early = instance.Time < edge.start;
-            RecordRuleSkipped(edge, instance, record?.sequence ?? 0, early ? "window-not-open" : "window-ended",
-                "派生窗口" + (early ? "尚未开放" : "已经结束") + "；动作时间 " + instance.Time.ToString("F3") +
-                " 秒，允许区间 " + edge.start.ToString("F3") + "～" + edge.end.ToString("F3") + " 秒");
-        }
-
         void RecordBlockedEntrances(CombatActionInstance instance, ActionTransition[] entries)
         {
             if (!DetailedDiagnosticsEnabled) return;

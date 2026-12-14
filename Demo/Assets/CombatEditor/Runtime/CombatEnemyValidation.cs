@@ -7,6 +7,7 @@ namespace CombatEditor
     public static class CombatEnemyValidation
     {
         public const int MaximumNodes = 256, MaximumDepth = 64, MaximumBlackboardEntries = 64, MaximumConditions = 32;
+        public const string EmptyTreeMessage = "行为树为空，请添加根节点";
         public static List<string> Validate(CombatEnemyDefinition enemy)
             => Validate(enemy, true);
 
@@ -27,7 +28,8 @@ namespace CombatEditor
             var errors = new List<string>();
             if (!tree) { errors.Add("未配置敌人行为树"); return errors; }
             if (tree.nodes == null || tree.blackboard == null) { errors.Add("行为节点和黑板列表不能为空"); return errors; }
-            if (tree.nodes.Count == 0 || tree.nodes.Count > MaximumNodes) { errors.Add("行为树节点数应在 1～" + MaximumNodes + " 之间"); return errors; }
+            if (tree.nodes.Count == 0) { errors.Add(EmptyTreeMessage); return errors; }
+            if (tree.nodes.Count > MaximumNodes) { errors.Add("行为树节点数应在 1～" + MaximumNodes + " 之间"); return errors; }
             if (tree.blackboard.Count > MaximumBlackboardEntries) errors.Add("黑板变量最多为 " + MaximumBlackboardEntries + " 个");
             var blackboard = new Dictionary<string, CombatBlackboardEntry>(StringComparer.Ordinal);
             foreach (var entry in tree.blackboard)

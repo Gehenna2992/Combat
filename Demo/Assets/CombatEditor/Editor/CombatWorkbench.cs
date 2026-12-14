@@ -4,6 +4,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 
 namespace CombatEditor.Authoring
@@ -12,7 +13,8 @@ namespace CombatEditor.Authoring
     {
         [SerializeField] CombatActionSet set;
         [SerializeField] int selected;
-        [SerializeField] GameObject previewModel;
+        [SerializeField, FormerlySerializedAs("previewModel")] GameObject playerPreviewModel;
+        [SerializeField] GameObject enemyPreviewModel;
         [SerializeField] GameObject simulationPlayerPrefab;
         [SerializeField] float targetDistance=1.5f;
         [SerializeField] float targetFacingDegrees=180;
@@ -57,6 +59,7 @@ namespace CombatEditor.Authoring
         Vector2 inspectorScroll,logScroll;
         string filter="";
         CombatAction Selected => set && selected>=0 && selected<(set.actions?.Count??0) ? set.actions[selected] : null;
+        GameObject ActionPreviewModel => EnemyMode ? enemyPreviewModel : playerPreviewModel;
         [MenuItem("战斗编辑器/打开战斗工作台")]
         public static void OpenMenu() => Open(null);
         public static void Open(CombatActionSet asset,string actionId=null)
@@ -102,8 +105,7 @@ namespace CombatEditor.Authoring
             if(EditorApplication.isPlayingOrWillChangePlaymode){QueuePreviewRestore();return;}
             previewSuspended=false;lastUpdate=EditorApplication.timeSinceStartup;
             if(assets==null)return;
-            float time=scrub?.value??0;
-            RebuildPreview();if(!transitionViewing&&Selected!=null)Seek(time);
+            RebuildPreview(scrub?.value??0);
             locomotionWorkspace?.RestoreEditPreview();
             UpdateStatus();Repaint();
         }
@@ -162,15 +164,10 @@ namespace CombatEditor.Authoring
             var settingsToggle=new ToolbarToggle(){text="预览设置",name="显示预览设置"};previewToolbar.Add(settingsToggle);
             var previewSettings=WrappingToolbar();previewSettings.name="预览设置";previewSettings.style.display=DisplayStyle.None;previewHeader.Add(previewSettings);
             settingsToggle.RegisterValueChangedCallback(evt=>{previewSettings.style.display=evt.newValue?DisplayStyle.Flex:DisplayStyle.None;UpdateStatus();});
-            var model=new ObjectField("预览模型"){objectType=typeof(GameObject),allowSceneObjects=false,value=previewModel};model.style.width=230;
-            model.RegisterValueChangedCallback(evt=>
-            {
-                if(evt.newValue && !(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(evt.newValue)) is ModelImporter))
-                {SetCombatDiagnostic("combat.preview.model",CombatDiagnosticEntry.Error("invalid-model","角色预览","当前预览仅接收导入的模型资源，请选择模型文件中的角色资源。",evt.newValue));model.SetValueWithoutNotify(previewModel);return;}
-                diagnostics?.ClearGroup(DiagnosticGroup("combat.preview.model"));previewModel=(GameObject)evt.newValue;RebuildPreview();
-            });previewSettings.Add(model);
+            previewSettings.Add(BuildPreviewModelField("玩家预览模型",playerPreviewModel,model=>playerPreviewModel=model));
+            previewSettings.Add(BuildPreviewModelField("敌人预览模型",enemyPreviewModel,model=>enemyPreviewModel=model));
             var playPrefab=new ObjectField("试打角色 Prefab"){objectType=typeof(GameObject),allowSceneObjects=false,value=simulationPlayerPrefab};playPrefab.style.width=280;
-            playPrefab.tooltip="可选：保留角色自身的 Animator Controller、碰撞与运行脚本；未指定时使用预览模型，没有模型则使用胶囊占位。";
+            playPrefab.tooltip="可选：保留玩家自身的 Animator Controller、碰撞与运行脚本；未指定时使用玩家预览模型，没有模型则使用胶囊占位。";
             playPrefab.RegisterValueChangedCallback(evt=>simulationPlayerPrefab=evt.newValue as GameObject);previewSettings.Add(playPrefab);
             var distance=new FloatField("目标距离"){value=targetDistance};distance.style.width=160;
             distance.RegisterValueChangedCallback(evt=>{targetDistance=Mathf.Clamp(evt.newValue,.5f,8);distance.SetValueWithoutNotify(targetDistance);RebuildPreview();});previewSettings.Add(distance);
@@ -199,7 +196,7 @@ namespace CombatEditor.Authoring
             {
                 var edge=timeline?.SelectedTransition;var window=SelectedMovementExit;
                 if(edge==null&&window==null)return;
-                float start=window?.start??edge.start,end=window?.end??edge.end;
+                float start=window?.start??edge.start,end=window?.end??edge.ExecutionEnd;
                 sourceCut=CombatValidation.Finite(evt.newValue)?Mathf.Clamp(evt.newValue,start,Mathf.Min(end,Selected.duration)):start;
                 sourceCutField.SetValueWithoutNotify(sourceCut);if(transitionViewing)RefreshTransitionPreview(preview?.TransitionCursor??0);
             });transitionToolbar.Add(sourceCutField);
@@ -401,7 +398,7 @@ namespace CombatEditor.Authoring
             {RefreshSelection();RefreshList();if(transitionViewing)RefreshTransitionPreview(preview?.TransitionCursor??0);else Seek(Mathf.Min(scrub.value,Selected.duration));}
             if(bakeMotion)
             {
-                if(CombatRootMotionBaker.TryBake(previewModel,Selected,Mathf.Clamp(set.authoringFps,1,240),out var data,out var reason))
+                if(CombatRootMotionBaker.TryBake(ActionPreviewModel,Selected,Mathf.Clamp(set.authoringFps,1,240),out var data,out var reason))
                 {Undo.RecordObject(set,"烘焙动作根运动");Selected.rootMotion=data;EditorUtility.SetDirty(set);motionMessage="根运动已烘焙，可在预览中检查轨迹。";SetCombatDiagnostic("combat.motion.bake",CombatDiagnosticEntry.Info("baked","根运动烘焙",motionMessage,set));RefreshSelection();Seek(scrub.value);}
                 else {motionMessage=reason;SetCombatDiagnostic("combat.motion.bake",CombatDiagnosticEntry.Error("bake-failed","根运动烘焙",reason,set));}
             }
@@ -447,22 +444,6 @@ namespace CombatEditor.Authoring
         {foreach(string field in fields)ChineseInspector.Draw(parent.FindPropertyRelative(field),set);}
         void DrawFields(SerializedObject parent,params string[] fields)
         {foreach(string field in fields)ChineseInspector.Draw(parent.FindProperty(field),set);}
-        void DrawInputSequence(SerializedProperty sequence)
-        {
-            for(int i=0;i<sequence.arraySize;i++)
-            {
-                using(new EditorGUILayout.HorizontalScope())
-                {
-                    EditorGUILayout.LabelField("第 "+(i+1)+" 步",EditorStyles.miniBoldLabel);
-                    if(GUILayout.Button("移除",GUILayout.Width(45))){sequence.DeleteArrayElementAtIndex(i);break;}
-                }
-                using(new CombatInspectorIndentScope())ChineseInspector.DrawInputToken(sequence.GetArrayElementAtIndex(i),set);
-            }
-            if(GUILayout.Button("添加输入步骤"))
-            {
-                int index=sequence.arraySize;sequence.InsertArrayElementAtIndex(index);ChineseInspector.InitializeArrayItem(sequence,index);
-            }
-        }
         void UpdateDetails()
         {
             if(detailTitle==null)return;
@@ -520,7 +501,10 @@ namespace CombatEditor.Authoring
             bool rangeEditable=timeline.SelectedBuffBranch==null&&!timeline.SelectedTransitionIsInherited&&!timeline.SelectedBuffIsStart&&timeline.SelectionCount<=1;
             startField.SetEnabled(rangeEditable);endField.SetEnabled(rangeEditable);
             if(timeline.SelectionCount>1)rangeTitle.text="已选 "+timeline.SelectionCount+" 项；在时间轴拖动整组，单选后可编辑起止时间";
-            bool point=kind==CombatTimelineItem.SyncMarker||kind==CombatTimelineItem.ComboRecordPoint||kind==CombatTimelineItem.Audio||timeline.SelectedBuffIsPoint||cameraKey!=null;
+            bool point=kind==CombatTimelineItem.SyncMarker||kind==CombatTimelineItem.ComboRecordPoint||kind==CombatTimelineItem.Audio||
+                timeline.SelectedBuffIsPoint||timeline.SelectedTransitionIsPoint||cameraKey!=null;
+            if(timeline.SelectedTransitionIsPoint&&timeline.SelectionCount<=1)
+                rangeTitle.text=timeline.SelectedTransitionIsInherited?"共享跳转时间点（只读）":"自动跳转时间点";
             endField.style.display=point?DisplayStyle.None:DisplayStyle.Flex;
             startField.label=kind==CombatTimelineItem.SyncMarker?"标记时间（秒）":
                 kind==CombatTimelineItem.ComboRecordPoint?"记录时间（秒）":
@@ -529,6 +513,7 @@ namespace CombatEditor.Authoring
                 kind==CombatTimelineItem.ComboResumeWindow?"恢复开始（秒）":"开始（秒）";
             if(kind==CombatTimelineItem.Buff)startField.label=timeline.SelectedBuffIsStart?"启动事件标记（秒）":point?"触发时间（秒）":"触发开始（秒）";
             if(kind==CombatTimelineItem.Audio)startField.label="触发时间（秒）";
+            if(timeline.SelectedTransitionIsPoint)startField.label="跳转时间（秒）";
             if(cameraKey!=null)startField.label="关键帧时间（秒）";
             endField.label=kind==CombatTimelineItem.Sustain?"维持结束（秒）":
                 kind==CombatTimelineItem.Tracking?"追踪结束（秒）":
@@ -579,6 +564,30 @@ namespace CombatEditor.Authoring
         }
         void Select(int index){ClearEnemyDetailContext();reactionProfileViewing=false;targetSelectionViewing=false;selected=index;motionMessage=null;ClearCombatOperationDiagnostics();timeline?.ClearSelection();RefreshList();RefreshSelection();if(Selected!=null)Seek(0);}
         void RefreshSelection(){if(EnemyMode)set=enemy?enemy.actionSet:null;timeline?.Bind(set,Selected);relationships?.Bind(set,selected);RefreshEnemyTree();if(Selected!=null&&scrub!=null)scrub.highValue=Selected.duration;Validate();UpdateDetails();PublishGraphEdits();}
+        ObjectField BuildPreviewModelField(string label,GameObject value,Action<GameObject> assignModel)
+        {
+            var field=new ObjectField(label)
+            {
+                name=label, objectType=typeof(GameObject), allowSceneObjects=false, value=value,
+                tooltip="选择导入的模型资源。此选择在「战斗动作」和「敌人配置」中共用。"
+            };
+            field.style.width=250;
+            string group="combat.preview.model."+label;
+            field.RegisterValueChangedCallback(evt=>
+            {
+                if(evt.newValue&&!(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(evt.newValue)) is ModelImporter))
+                {
+                    SetCombatDiagnostic(group,CombatDiagnosticEntry.Error("invalid-model",label,"请选择导入的模型资源，例如 FBX。",evt.newValue));
+                    field.SetValueWithoutNotify(evt.previousValue);
+                    return;
+                }
+                diagnostics?.ClearGroup(DiagnosticGroup(group));
+                assignModel(evt.newValue as GameObject);
+                RebuildPreview(scrub?.value??0);
+            });
+            return field;
+        }
+
         void BuildPreviewPlacementControls(VisualElement parent)
         {
             previewGroundSize=CombatPreview.NormalizeGroundSize(previewGroundSize);
@@ -613,7 +622,7 @@ namespace CombatEditor.Authoring
             });
             parent.Add(offset);
         }
-        void RebuildPreview()
+        void RebuildPreview(float poseTime=0)
         {
             CancelTransitionScrub();
             if(PreviewSuspended){ReleaseEditPreview();UpdateStatus();Repaint();return;}
@@ -628,9 +637,9 @@ namespace CombatEditor.Authoring
             preview.SetGroundSize(previewGroundSize);
             preview.SetActorOffset(previewActorOffset);
             bool keepTransition=transitionViewing;float time=preview.TransitionCursor;
-            if(EnemyMode)preview.ConfigureEnemy(enemy,enemyTestPlayerSet,previewModel,targetDistance,targetFacingDegrees);
-            else preview.Configure(set,previewModel,targetDistance,targetFacingDegrees);
-            if(keepTransition)RefreshTransitionPreview(time);else Seek(0);
+            if(EnemyMode)preview.ConfigureEnemy(enemy,enemyTestPlayerSet,playerPreviewModel,enemyPreviewModel,targetDistance,targetFacingDegrees);
+            else preview.Configure(set,playerPreviewModel,enemyPreviewModel,targetDistance,targetFacingDegrees);
+            if(keepTransition)RefreshTransitionPreview(time);else Seek(poseTime);
         }
         void Seek(float time)
         {
@@ -666,11 +675,20 @@ namespace CombatEditor.Authoring
                 return;
             }
             string id=window!=null?"interrupt:"+window.id:edge.id;
-            float start=window?.start??edge.start,end=window?.end??edge.end;
+            float start=window?.start??edge.start,end=window?.end??edge.ExecutionEnd;
+            bool automatic=edge?.IsAutomatic==true;
             bool changed=transitionEdgeId!=id;
             if(changed){CancelTransitionScrub();transitionEdgeId=id;sourceCut=start;}
-            sourceCut=Mathf.Clamp(sourceCut,start,Mathf.Min(end,Selected.duration));sourceCutField.SetValueWithoutNotify(sourceCut);
-            if(!transitionViewing){transitionMessage.style.display=DisplayStyle.Flex;transitionMessage.text=window!=null?"选择窗口内的切换时刻，查看当前动作如何衔接到移动。":"选择派生窗口内的切点，开启衔接查看；这里只比较姿态与位移，不执行输入、条件和命中。";diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));}
+            sourceCut=automatic?start:Mathf.Clamp(sourceCut,start,Mathf.Min(end,Selected.duration));
+            sourceCutField.SetEnabled(!automatic);sourceCutField.SetValueWithoutNotify(sourceCut);
+            if(!transitionViewing)
+            {
+                transitionMessage.style.display=DisplayStyle.Flex;
+                transitionMessage.text=window!=null?"选择窗口内的切换时刻，查看当前动作如何衔接到移动。":
+                    automatic?"开启衔接查看，预览自动跳转时间点的姿态与位移。":
+                    "选择派生窗口内的切点，开启衔接查看；这里只比较姿态与位移，不执行输入、条件和命中。";
+                diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));
+            }
             else if(changed)RefreshTransitionPreview(0);
         }
         internal bool TryCreateSelectedTransition(float cut,out CombatTransitionPreview result,out string reason)
@@ -785,7 +803,8 @@ namespace CombatEditor.Authoring
             }
             diagnostics?.ClearGroup(DiagnosticGroup(group));
             preview?.Pause();preview?.PauseTransition();
-            CombatSimulationWindow.Open(player,simulationPlayerPrefab?simulationPlayerPrefab:previewModel,EnemyMode?enemy:null,null,targetDistance,previewLightIntensity);
+            CombatSimulationWindow.Open(player,simulationPlayerPrefab?simulationPlayerPrefab:playerPreviewModel,
+                EnemyMode?enemy:null,EnemyMode?enemyPreviewModel:null,targetDistance,previewLightIntensity);
         }
         CombatActionRunner ObservedPlayRunner()
         {
@@ -844,7 +863,9 @@ namespace CombatEditor.Authoring
             var errors=CombatValidation.Validate(set);validation.text=errors.Count==0?"配置有效":"发现 "+errors.Count+" 项问题";validation.tooltip=string.Join("\n",errors);
             if(!set)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("choose-set","配置校验","请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 战斗配置 → 动作集”创建。"));
             else if(errors.Count==0)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("valid-set","配置校验","当前动作集配置校验通过。",set));
-            else diagnostics?.SetGroup(DiagnosticGroup("combat.validation"),errors.Select((message,index)=>CombatDiagnosticEntry.Error("validation-"+index,"配置校验",message,set)));
+            else diagnostics?.SetGroup(DiagnosticGroup("combat.validation"), errors.Select((message, index) =>
+                CombatDiagnosticEntry.Error("validation-" + index, "配置校验", message, set,
+                    CombatConfigurationWindow.GetAbilityLibraryLocator(set, message))));
         }
         void AddAction(){if(!set)return;Undo.RecordObject(set,"新建战斗动作");set.actions??=new System.Collections.Generic.List<CombatAction>();set.actions.Add(new CombatAction{displayName=UniqueActionName(set,"新动作"),module=Selected?.module??"基础动作",motionSource=CombatMotionSource.BakedRootMotion});selected=set.actions.Count-1;EditorUtility.SetDirty(set);RefreshAll();}
         void DeleteAction(CombatActionSet owner,string actionId)

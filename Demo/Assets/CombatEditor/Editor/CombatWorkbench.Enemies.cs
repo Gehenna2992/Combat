@@ -185,14 +185,19 @@ namespace CombatEditor.Authoring
             if(!enemy){diagnostics?.SetGroup("enemy.validation",new[]{CombatDiagnosticEntry.Info("choose-enemy","敌人配置","请选择敌人配置，或从“配置与工具”新建敌人。")});return;}
             var errors=CombatEnemyValidation.Validate(enemy);
             diagnostics?.SetGroup("enemy.validation",errors.Count==0?new[]{CombatDiagnosticEntry.Info("valid-enemy","敌人配置","敌人动作集与行为树校验通过。",enemy)}:
-                errors.Select((message,index)=>CombatDiagnosticEntry.Error("enemy-"+index,"敌人配置",message,enemy,()=>ShowEnemyOverview())));
+                errors.Select((message, index) => CombatDiagnosticEntry.Error("enemy-" + index, "敌人配置", message, enemy,
+                    CombatConfigurationWindow.GetAbilityLibraryLocator(enemy.actionSet, message) ??
+                    (message == CombatEnemyValidation.EmptyTreeMessage ? () => ShowEditorTab(false) : ShowEnemyOverview))));
         }
         void BeginEnemySimulation()
         {
             Validate();if(!enemy||preview==null)return;
             var errors=CombatEnemyValidation.Validate(enemy);
-            var playerErrors=CombatValidation.Validate(enemyTestPlayerSet?enemyTestPlayerSet:enemy.actionSet);
-            diagnostics?.SetGroup("enemy.player-validation",playerErrors.Select((message,index)=>CombatDiagnosticEntry.Error("player-"+index,"试打玩家配置",message,enemyTestPlayerSet)));
+            var playerSet = enemyTestPlayerSet ? enemyTestPlayerSet : enemy.actionSet;
+            var playerErrors = CombatValidation.Validate(playerSet);
+            diagnostics?.SetGroup("enemy.player-validation", playerErrors.Select((message, index) =>
+                CombatDiagnosticEntry.Error("player-" + index, "试打玩家配置", message, playerSet,
+                    CombatConfigurationWindow.GetAbilityLibraryLocator(playerSet, message))));
             if(errors.Count>0||playerErrors.Count>0){diagnostics?.ShowSeverity(CombatDiagnosticSeverity.Error);return;}
             transitionViewing=false;transitionToggle?.SetValueWithoutNotify(false);
             try
@@ -235,7 +240,8 @@ namespace CombatEditor.Authoring
             AssetDatabase.CreateAsset(asset,path);Undo.RegisterCreatedObjectUndo(asset,"创建敌人配置");
             string stem=path.Substring(0,path.Length-6);
             var actions=copy&&source&&source.actionSet?Instantiate(source.actionSet):CreateInstance<CombatActionSet>();actions.displayName=proposed+" 动作集";
-            var tree=copy&&source&&source.behaviorTree?Instantiate(source.behaviorTree):CreateInstance<CombatBehaviorTree>();tree.displayName=proposed+" 行为树";
+            var tree = copy && source && source.behaviorTree ? Instantiate(source.behaviorTree) : CombatBehaviorTreeView.CreateTree();
+            tree.displayName = proposed + " 行为树";
             AssetDatabase.CreateAsset(actions,AssetDatabase.GenerateUniqueAssetPath(stem+"_动作集.asset"));Undo.RegisterCreatedObjectUndo(actions,"创建敌人动作集");
             AssetDatabase.CreateAsset(tree,AssetDatabase.GenerateUniqueAssetPath(stem+"_行为树.asset"));Undo.RegisterCreatedObjectUndo(tree,"创建敌人行为树");
             asset.actionSet=actions;asset.behaviorTree=tree;EditorUtility.SetDirty(asset);SetEnemyWorkspace(asset);
@@ -245,7 +251,9 @@ namespace CombatEditor.Authoring
         {
             if(!enemy)return;var owner=enemy;string proposed=source?source.displayName+" 副本":enemy.displayName+" 行为树";
             string path=AssetPath("保存行为树",proposed,owner);if(string.IsNullOrEmpty(path)||enemy!=owner)return;
-            var asset=source?Instantiate(source):CreateInstance<CombatBehaviorTree>();asset.displayName=proposed;AssetDatabase.CreateAsset(asset,path);Undo.RegisterCreatedObjectUndo(asset,"创建行为树");
+            var asset = source ? Instantiate(source) : CombatBehaviorTreeView.CreateTree();
+            asset.displayName = proposed;
+            AssetDatabase.CreateAsset(asset,path);Undo.RegisterCreatedObjectUndo(asset,"创建行为树");
             Undo.RecordObject(owner,"设置敌人行为树");owner.behaviorTree=asset;EditorUtility.SetDirty(owner);RefreshEnemyTree();Validate();
         }
         void CreateEnemyActionSetAsset(CombatActionSet source)

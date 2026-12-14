@@ -5,10 +5,12 @@ namespace CombatEditor
 {
     public static class CombatAbilityValidation
     {
+        public const string MissingLibraryMessage = "请为动作集绑定技能与状态库";
+
         public static List<string> Validate(CombatAbilityLibrary library)
         {
             var errors = new List<string>();
-            if (!library) { errors.Add("请为动作集绑定技能与状态库"); return errors; }
+            if (!library) { errors.Add(MissingLibraryMessage); return errors; }
             if (library.attributes == null || library.effects == null || library.abilities == null)
             { errors.Add("技能与状态库：属性、效果和技能列表不能为空"); return errors; }
             var attributes = new HashSet<string>(StringComparer.Ordinal);

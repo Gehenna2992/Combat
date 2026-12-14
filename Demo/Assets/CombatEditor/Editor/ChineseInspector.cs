@@ -227,7 +227,17 @@ namespace CombatEditor.Authoring
                     }
                     if (child.isExpanded)
                         using(new CombatInspectorIndentScope(hierarchyDepth > 0))
-                        {if(name=="interruptWindows")CombatInterruptGUI.DrawWindow(child,set,true);else DrawChildren(child,set);}
+                        {
+                            if(name=="interruptWindows") CombatInterruptGUI.DrawWindow(child,set,true);
+                            else if(name=="transitions" && property.propertyPath.EndsWith(".transitions",StringComparison.Ordinal))
+                            {
+                                string actionPath=property.propertyPath.Substring(0,property.propertyPath.LastIndexOf('.'));
+                                var duration=property.serializedObject.FindProperty(actionPath+".duration");
+                                if(duration!=null) DrawSharedTransition(child,set,duration.floatValue,showBuffer:true);
+                                else DrawChildren(child,set);
+                            }
+                            else DrawChildren(child,set);
+                        }
                 }
                 if (GUILayout.Button("添加" + Label(name)))
                 {
@@ -373,7 +383,7 @@ namespace CombatEditor.Authoring
                 ResetAutomaticInputFilters(token);
             if(token.FindPropertyRelative("gesture").enumValueIndex==(int)InputGesture.Automatic)
             {
-                EditorGUILayout.LabelField("进入执行窗口并满足规则条件时跳转，无需按键。",EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("到达跳转时间点时检查条件并尝试跳转。",EditorStyles.wordWrappedMiniLabel);
                 if(token.FindPropertyRelative("direction").enumValueIndex!=(int)CombatInputDirection.Any||token.FindPropertyRelative("modifiers").arraySize>0)
                     if(GUILayout.Button("清除方向与组合键"))ResetAutomaticInputFilters(token);
                 return;
@@ -407,24 +417,85 @@ namespace CombatEditor.Authoring
             if(GUILayout.Button("添加组内共享跳转")){int index=rules.arraySize++;InitializeArrayItem(rules,index);}
             }
         }
-        public static void DrawSharedTransition(SerializedProperty rule,CombatActionSet set,bool showRange=true)
+        public static bool DrawTransitionInput(SerializedProperty rule, CombatActionSet set, float timeLimit)
         {
-            foreach(string name in new[]{"displayName","targetModuleId","targetId"})Draw(rule.FindPropertyRelative(name),set);
-            if(showRange)
+            var sequence = rule.FindPropertyRelative("sequence");
+            bool wasAutomatic = IsAutomaticSequence(sequence);
+            for (int i = 0; i < sequence.arraySize; i++)
             {
-                var start=rule.FindPropertyRelative("start");var end=rule.FindPropertyRelative("end");
-                start.floatValue=EditorGUILayout.DelayedFloatField("开始进度（0～1）",start.floatValue);
-                end.floatValue=EditorGUILayout.DelayedFloatField("结束进度（0～1）",end.floatValue);
+                if (!wasAutomatic)
+                {
+                    using var row = new EditorGUILayout.HorizontalScope();
+                    EditorGUILayout.LabelField("输入第 " + (i + 1) + " 步", EditorStyles.miniBoldLabel);
+                    if (GUILayout.Button("移除", GUILayout.Width(45)))
+                    { sequence.DeleteArrayElementAtIndex(i); break; }
+                }
+
+                var token = sequence.GetArrayElementAtIndex(i);
+                var gesture = token.FindPropertyRelative("gesture");
+                int previous = gesture.enumValueIndex;
+                using (new CombatInspectorIndentScope(hierarchyDepth > 0)) DrawInputToken(token, set);
+                if (previous != gesture.enumValueIndex && gesture.enumValueIndex == (int)InputGesture.Automatic)
+                {
+                    for (int j = sequence.arraySize - 1; j >= 0; j--)
+                        if (j != i) sequence.DeleteArrayElementAtIndex(j);
+                    break;
+                }
             }
-            var sequence=rule.FindPropertyRelative("sequence");
-            for(int i=0;i<sequence.arraySize;i++)
+
+            if (IsAutomaticSequence(sequence)) return true;
+            if (GUILayout.Button("添加输入步骤"))
             {
-                using(new EditorGUILayout.HorizontalScope())
-                {EditorGUILayout.LabelField("输入第 "+(i+1)+" 步",EditorStyles.miniBoldLabel);if(GUILayout.Button("删除",GUILayout.Width(45))){sequence.DeleteArrayElementAtIndex(i);break;}}
-                using(new CombatInspectorIndentScope(hierarchyDepth>0))DrawInputToken(sequence.GetArrayElementAtIndex(i),set);
+                int index = sequence.arraySize++;
+                InitializeArrayItem(sequence, index);
             }
-            if(GUILayout.Button("添加输入步骤")){int index=sequence.arraySize++;InitializeArrayItem(sequence,index);}
-            CombatPreInputGUI.Draw(rule,showRange);
+            if (wasAutomatic && CombatValidation.Finite(timeLimit) && timeLimit > 0)
+            {
+                var start = rule.FindPropertyRelative("start");
+                var end = rule.FindPropertyRelative("end");
+                if (end.floatValue <= start.floatValue || end.floatValue > timeLimit || !CombatValidation.Finite(end.floatValue))
+                {
+                    float length = Mathf.Min(.15f, timeLimit);
+                    start.floatValue = Mathf.Clamp(start.floatValue, 0, timeLimit - length);
+                    end.floatValue = Mathf.Min(start.floatValue + length, timeLimit);
+                }
+            }
+            return false;
+        }
+
+        internal static bool IsAutomaticSequence(SerializedProperty sequence)
+            => sequence?.arraySize == 1 &&
+                sequence.GetArrayElementAtIndex(0).FindPropertyRelative("gesture").enumValueIndex == (int)InputGesture.Automatic;
+
+        internal static void DrawSetJumpAtEnd(SerializedProperty rule, float timeLimit)
+        {
+            if (GUILayout.Button("设为动作末尾")) rule.FindPropertyRelative("start").floatValue = timeLimit;
+        }
+
+        public static void DrawSharedTransition(SerializedProperty rule, CombatActionSet set, float? actionDuration = null, bool showBuffer = false)
+        {
+            foreach (string name in new[] { "displayName", "targetModuleId", "targetId" }) Draw(rule.FindPropertyRelative(name), set);
+            float timeLimit = actionDuration ?? 1;
+            bool automatic = DrawTransitionInput(rule, set, timeLimit);
+            var start = rule.FindPropertyRelative("start");
+            var end = rule.FindPropertyRelative("end");
+            string unit = actionDuration.HasValue ? "时间（秒）" : "进度（0～1）";
+            if (automatic)
+            {
+                EditorGUI.BeginChangeCheck();
+                float point = EditorGUILayout.DelayedFloatField("跳转" + unit, start.floatValue);
+                if (EditorGUI.EndChangeCheck() && CombatValidation.Finite(point))
+                    start.floatValue = Mathf.Clamp(point, 0, timeLimit);
+                DrawSetJumpAtEnd(rule, timeLimit);
+            }
+            else
+            {
+                start.floatValue = EditorGUILayout.DelayedFloatField("开始" + unit, start.floatValue);
+                end.floatValue = EditorGUILayout.DelayedFloatField("结束" + unit, end.floatValue);
+                if (showBuffer) Draw(rule.FindPropertyRelative("bufferSeconds"), set);
+            }
+            var sequence = rule.FindPropertyRelative("sequence");
+            CombatPreInputGUI.Draw(rule, !actionDuration.HasValue);
             foreach(string name in new[]{"requiresHit","priority","blendSeconds"})Draw(rule.FindPropertyRelative(name),set);
             DrawConditions(rule.FindPropertyRelative("conditions"));
             var curve=rule.FindPropertyRelative("blendCurve");curve.isExpanded=EditorGUILayout.Foldout(curve.isExpanded,"输入与姿态衔接细节",true);

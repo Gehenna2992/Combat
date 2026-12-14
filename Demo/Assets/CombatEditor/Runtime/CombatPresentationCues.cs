@@ -129,7 +129,8 @@ namespace CombatEditor
                 if (string.IsNullOrWhiteSpace(cue.id) || !ids.Add(cue.id)) errors.Add(prefix + "音效事件标识缺失或重复");
                 if (!CombatValidation.Finite(cue.start) || cue.start < 0 || cue.start >= action.duration) errors.Add(prefix + cue.name + "：音效时间应在动作范围内");
                 if (!CombatValidation.Finite(cue.volume) || cue.volume < 0 || cue.volume > 1) errors.Add(prefix + cue.name + "：音量应在 0～1 之间");
-                if (!cue.clip) errors.Add(prefix + cue.name + "：未选择音效资源");
+                if (!cue.clip && cue.buffBranches?.Exists(branch => branch?.enabled == true) != true)
+                    errors.Add(prefix + cue.name + "：请选择默认音效资源，或配置启用的 Buff 分支");
                 if (cue.buffBranches == null || cue.buffBranches.Count == 0) continue;
                 var branchIds = new HashSet<string>();
                 foreach (var branch in cue.buffBranches)
@@ -148,7 +149,8 @@ namespace CombatEditor
                 if (string.IsNullOrWhiteSpace(cue.id) || !ids.Add(cue.id)) errors.Add(prefix + "特效区间标识缺失或重复");
                 if (!CombatValidation.Finite(cue.start) || !CombatValidation.Finite(cue.end) || cue.start < 0 || cue.end <= cue.start || cue.end > action.duration)
                     errors.Add(prefix + cue.name + "：特效区间应在动作范围内且结束晚于开始");
-                if (!cue.prefab) errors.Add(prefix + cue.name + "：未选择特效资源");
+                if (!cue.prefab && cue.buffBranches?.Exists(branch => branch?.enabled == true) != true)
+                    errors.Add(prefix + cue.name + "：请选择默认特效预制体，或配置启用的 Buff 分支");
                 if (!Enum.IsDefined(typeof(CombatEffectAttachment), cue.attachment)) errors.Add(prefix + cue.name + "：特效挂点类型无效");
                 if (cue.attachment == CombatEffectAttachment.Bone && (!Enum.IsDefined(typeof(HumanBodyBones), cue.bone) || cue.bone == HumanBodyBones.LastBone))
                     errors.Add(prefix + cue.name + "：骨骼挂点无效");

@@ -63,6 +63,9 @@ namespace CombatEditor
                     ValidateFeedback(window.feedback, errors);
                     CombatDefenseValidation.ValidateWindow(window, errors, name + window.displayName + "：");
                     CombatHitGeometry.Validate(window, errors, name + window.displayName + "：");
+                    if (window.kind == CombatWindowKind.Hit && window.requireBuffBranch &&
+                        window.buffBranches?.Exists(branch => branch?.enabled == true) != true)
+                        errors.Add(name + window.displayName + "：仅匹配 Buff 分支时检测需要至少一个启用的分支");
                     if (window.buffBranches != null)
                     {
                         var branchIds = new HashSet<string>();
@@ -90,7 +93,12 @@ namespace CombatEditor
                     if (edge == null) { errors.Add(name + "存在空派生"); continue; }
                     if (string.IsNullOrEmpty(edge.id) || !edgeIds.Add(edge.id)) errors.Add(name + "派生标识缺失或重复");
                     if (!ids.Contains(edge.targetId ?? "")) errors.Add(name + edge.displayName + "目标动作不存在");
-                    if (!Range(edge.start, edge.end, action.duration)) errors.Add(name + edge.displayName + "派生窗口越界");
+                    if (edge.IsAutomatic)
+                    {
+                        if (!Finite(edge.start) || edge.start < 0 || edge.start > action.duration)
+                            errors.Add(name + edge.displayName + "自动跳转时间点越界");
+                    }
+                    else if (!Range(edge.start, edge.end, action.duration)) errors.Add(name + edge.displayName + "派生窗口越界");
                     if (!Finite(edge.sequenceGap) || edge.sequenceGap <= 0 ||
                         !Finite(edge.minimumHold) || edge.minimumHold < 0 || !Finite(edge.blendSeconds) || edge.blendSeconds < 0)
                         errors.Add(name + edge.displayName + "输入或混合参数无效");
@@ -115,15 +123,21 @@ namespace CombatEditor
             if (branch == null || string.IsNullOrWhiteSpace(branch.id) || !ids.Add(branch.id))
             { errors.Add(label + "分支标识缺失或重复"); return false; }
             if (!branch.enabled) return false;
-            var condition = branch.condition;
-            if (condition == null || condition.kind != CombatConditionKind.Effect && condition.kind != CombatConditionKind.EffectStacks)
-                errors.Add(label + "需要选择 Buff 条件");
-            else
-            {
-                CombatConfigurationValidation.ValidateConditions(new List<CombatCondition> { condition }, errors, label);
-                if (!library || library.FindEffect(condition.key) == null) errors.Add(label + "引用的 Buff 不存在");
-            }
+            Validate(branch.condition, 1);
+            if (branch.additionalConditions != null)
+                for (int i = 0; i < branch.additionalConditions.Count; i++)
+                    Validate(branch.additionalConditions[i], i + 2);
             return true;
+
+            void Validate(CombatCondition condition, int index)
+            {
+                string conditionLabel = label + "条件 " + index + "：";
+                if (!CombatConditions.IsBuffCondition(condition))
+                { errors.Add(conditionLabel + "需要选择 Buff 条件"); return; }
+                CombatConfigurationValidation.ValidateCondition(condition, errors, conditionLabel);
+                if (!string.IsNullOrWhiteSpace(condition.key) && (!library || library.FindEffect(condition.key) == null))
+                    errors.Add(conditionLabel + "引用的 Buff 不存在");
+            }
         }
 
         public static List<string> ValidateInputProfile(CombatInputProfile profile) => profile ? profile.Validate() : new List<string> { "未选择输入配置" };

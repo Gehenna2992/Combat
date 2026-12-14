@@ -163,9 +163,10 @@ namespace CombatEditor
             gameplayClockPaused = delta <= 0;
             inputAdapter?.SetNativeClockPaused(gameplayClockPaused);
             if (gameplayClockPaused) return;
+            accumulator += delta;
             if (playerInput && IsDeployed)
             {
-                if (inputAdapter != null) inputAdapter.Poll(Runner.InputTime, Time.timeScale);
+                if (inputAdapter != null) inputAdapter.CaptureNativeFrame(Runner.InputTime, Runner.InputTime + accumulator, Time.timeScale);
                 else
                 {
                     var keyboard = Keyboard.current;
@@ -180,7 +181,6 @@ namespace CombatEditor
                     Capture(keyboard?.leftShiftKey, "sprint", resumed);
                 }
             }
-            accumulator += delta;
             const float step = 1f / 60;
             while (accumulator >= step)
             {
@@ -190,6 +190,7 @@ namespace CombatEditor
                     accumulator -= step;
                     continue;
                 }
+                if (playerInput) inputAdapter?.ReplayNativeThrough(Runner.InputTime + step);
                 RefreshAutomaticTarget();
                 animationAdvancedDelta = 0;
                 bool actionAtStepStart = Runner.Current != null;
