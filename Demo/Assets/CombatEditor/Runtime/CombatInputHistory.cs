@@ -16,6 +16,8 @@ namespace CombatEditor
             public double pressTime;
             public long pressId;
             public bool consumed;
+            CombatProbabilityRolls probabilityRolls;
+            internal CombatProbabilityRolls ProbabilityRolls => probabilityRolls ??= new CombatProbabilityRolls();
             public CombatInputDirection direction;
             public List<string> modifiers = new List<string>();
         }

@@ -191,10 +191,11 @@ namespace CombatEditor.Authoring
                 if(transitionViewing)RefreshTransitionPreview(0);else Seek(scrub.value);
                 UpdateStatus();
             });
+            interruptPreviewMenu=new ToolbarMenu(){name="打断预览目标",tooltip="选择要查看的打断动作或普通移动。"};transitionToolbar.Add(interruptPreviewMenu);
             sourceCutField=new FloatField("切换时刻（秒）"){name="衔接源切点",isDelayed=true};sourceCutField.style.width=200;
             sourceCutField.RegisterValueChangedCallback(evt=>
             {
-                var edge=timeline?.SelectedTransition;var window=SelectedMovementExit;
+                var edge=timeline?.SelectedTransition;var window=SelectedInterruptForPreview;
                 if(edge==null&&window==null)return;
                 float start=window?.start??edge.start,end=window?.end??edge.ExecutionEnd;
                 sourceCut=CombatValidation.Finite(evt.newValue)?Mathf.Clamp(evt.newValue,start,Mathf.Min(end,Selected.duration)):start;
@@ -350,7 +351,9 @@ namespace CombatEditor.Authoring
                     if(markerIndex>=0)
                     {
                         var marker=property.FindPropertyRelative("syncMarkers").GetArrayElementAtIndex(markerIndex);
-                        DrawFields(marker,"displayName","aliases");
+                        DrawFields(marker,"displayName");
+                        HighlightLastControl(timeline.SelectedSyncMarker, nameof(CombatSyncMarker.displayName));
+                        DrawFields(marker,"aliases");
                         EditorGUILayout.HelpBox("在源动作和目标动作中使用相同名称或别名的标记，例如“左脚落地”。派生选择标记同步后，切入会保持相对该标记的时间偏移。",MessageType.None);
                     }
                     break;
@@ -411,6 +414,7 @@ namespace CombatEditor.Authoring
         {
             DrawFields(action,"motionSource");
             var source=(CombatMotionSource)action.FindPropertyRelative("motionSource").enumValueIndex;
+            if(source!=CombatMotionSource.BakedRootMotion)HighlightLastControl(Selected,nameof(CombatAction.rootMotion));
             bool bake=false;
             if(source==CombatMotionSource.AuthoredCurve)
             {
@@ -429,6 +433,7 @@ namespace CombatEditor.Authoring
                         EditorGUILayout.HelpBox(reason,MessageType.Warning);
                 }
                 bake=GUILayout.Button("从预览模型烘焙根运动");
+                HighlightLastControl(Selected,nameof(CombatAction.rootMotion));
                 EditorGUILayout.HelpBox("提取动画根位移与水平转向，并检查骨架中的重复位移。烘焙不会修改模型、动画或当前场景。",MessageType.None);
             }
             else EditorGUILayout.HelpBox("基础位移保持位置与朝向。",MessageType.None);
@@ -447,6 +452,7 @@ namespace CombatEditor.Authoring
         void UpdateDetails()
         {
             if(detailTitle==null)return;
+            controlHighlight.Clear();
             var cameraKey=timeline.SelectedCameraKeyframe;
             if(preview!=null)preview.PreviewedCameraShot=cameraKey!=null?timeline.SelectedCameraShot:null;
             UpdateInspectorNavigation();
@@ -651,22 +657,17 @@ namespace CombatEditor.Authoring
             var effect = effectBranch == null ? null : timeline.SelectedEffect?.ApplyBranch(effectBranch);
             preview?.Seek(Selected,time,effect);UpdateEffectEditor();UpdateHitEditor();scrub?.SetValueWithoutNotify(time);timeline?.SetCursor(time);UpdateStatus();Repaint();
         }
-        CombatInterruptWindow SelectedMovementExit
-        {
-            get
-            {
-                if(timeline?.SelectionKind!=CombatTimelineItem.InterruptWindow||timeline.SelectionCount!=1)return null;
-                var window=timeline.SelectedInterruptWindow;
-                return window?.allowMovement==true&&window.movementExit?.HasTarget==true?window:null;
-            }
-        }
         void UpdateTransitionSelection()
         {
             if(transitionTools==null)return;
             var edge=timeline?.SelectionKind==CombatTimelineItem.Transition?timeline.SelectedTransition:null;
-            var window=SelectedMovementExit;
-            transitionTools.style.display=edge!=null||window!=null?DisplayStyle.Flex:DisplayStyle.None;
-            if(edge==null&&window==null)
+            var window=SelectedInterruptForPreview;
+            string id=window!=null?"interrupt:"+window.id:edge?.id;
+            bool changed=transitionEdgeId!=id;
+            bool targetChanged=UpdateInterruptPreviewTargets(window,changed);
+            bool available=edge!=null||interruptPreviewTarget.label!=null;
+            transitionTools.style.display=available?DisplayStyle.Flex:DisplayStyle.None;
+            if(!available)
             {
                 CancelTransitionScrub();
                 transitionEdgeId=null;
@@ -674,22 +675,20 @@ namespace CombatEditor.Authoring
                 if(transitionViewing)Seek(Mathf.Min(scrub?.value??0,Selected?.duration??0));
                 return;
             }
-            string id=window!=null?"interrupt:"+window.id:edge.id;
             float start=window?.start??edge.start,end=window?.end??edge.ExecutionEnd;
             bool automatic=edge?.IsAutomatic==true;
-            bool changed=transitionEdgeId!=id;
             if(changed){CancelTransitionScrub();transitionEdgeId=id;sourceCut=start;}
             sourceCut=automatic?start:Mathf.Clamp(sourceCut,start,Mathf.Min(end,Selected.duration));
             sourceCutField.SetEnabled(!automatic);sourceCutField.SetValueWithoutNotify(sourceCut);
             if(!transitionViewing)
             {
                 transitionMessage.style.display=DisplayStyle.Flex;
-                transitionMessage.text=window!=null?"选择窗口内的切换时刻，查看当前动作如何衔接到移动。":
+                transitionMessage.text=window!=null?$"选择窗口内的切换时刻，查看当前动作如何衔接到「{interruptPreviewTarget.label}」。":
                     automatic?"开启衔接查看，预览自动跳转时间点的姿态与位移。":
                     "选择派生窗口内的切点，开启衔接查看；这里只比较姿态与位移，不执行输入、条件和命中。";
                 diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));
             }
-            else if(changed)RefreshTransitionPreview(0);
+            else if(changed||targetChanged)RefreshTransitionPreview(0);
         }
         internal bool TryCreateSelectedTransition(float cut,out CombatTransitionPreview result,out string reason)
         {
@@ -707,9 +706,10 @@ namespace CombatEditor.Authoring
         {
             CancelTransitionScrub();
             if(!transitionViewing||preview==null)return;
-            var window=SelectedMovementExit;
+            var window=SelectedInterruptForPreview;
+            bool movement=window!=null&&interruptPreviewTarget.action==null;
             string reason=null;
-            if(window!=null&&preview.SetMovementExitPreview(set.locomotionProfile,Selected,window,sourceCut,time,out reason))
+            if(movement&&preview.SetMovementExitPreview(set.locomotionProfile,Selected,window,sourceCut,time,out reason))
             {
                 diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));transitionMessage.style.display=DisplayStyle.Flex;
                 transitionMessage.text=$"{Selected.displayName} → {preview.MovementExitTargetName} · 目标素材 {preview.MovementExitTargetStart:F3} 秒起播";
@@ -717,7 +717,9 @@ namespace CombatEditor.Authoring
                     transitionMessage.tooltip="预览使用目标控制速度。运行时继承开始动作前的控制速度。";
                 else transitionMessage.tooltip="";
             }
-            else if(window==null&&TryCreateSelectedTransition(sourceCut,out var value,out reason))
+            else if(!movement&&(window!=null
+                ?CombatTransitionPreview.TryCreateInterrupt(Selected,interruptPreviewTarget.action,window,interruptPreviewTarget.entry,sourceCut,out var value,out reason)
+                :TryCreateSelectedTransition(sourceCut,out value,out reason)))
             {
                 preview.SetTransition(value,time);
                 diagnostics?.ClearGroup(DiagnosticGroup("combat.transition"));transitionMessage.style.display=DisplayStyle.Flex;
@@ -728,7 +730,8 @@ namespace CombatEditor.Authoring
             {
                 preview.Seek(Selected,Mathf.Min(sourceCut,Selected.duration));
                 transitionMessage.text="无法预览衔接："+reason;
-                transitionMessage.style.display=DisplayStyle.None;
+                transitionMessage.style.display=DisplayStyle.Flex;
+                transitionMessage.tooltip="";
                 SetCombatDiagnostic("combat.transition",CombatDiagnosticEntry.Error("preview-failed","衔接预览",reason,set));
             }
             transitionToggle.SetValueWithoutNotify(true);UpdateStatus();Repaint();
@@ -817,6 +820,11 @@ namespace CombatEditor.Authoring
         void UpdateSimulation()
         {
             double now=EditorApplication.timeSinceStartup;float delta=(float)Math.Min(.1,now-lastUpdate);lastUpdate=now;
+            if(highlightedTarget!=null)
+            {
+                if(now>=highlightUntil)highlightedTarget=null;
+                detail?.MarkDirtyRepaint();
+            }
             if(CombatSimulationHost.Active){RefreshEnemyBrainView();detail?.MarkDirtyRepaint();}
             if(PreviewSuspended)return;
             if(showLocomotion||preview==null)return;
@@ -858,14 +866,13 @@ namespace CombatEditor.Authoring
         void Validate()
         {
             if(validation==null)return;
-            ValidateEnemy();
             ValidateCameraSettings();
-            var errors=CombatValidation.Validate(set);validation.text=errors.Count==0?"配置有效":"发现 "+errors.Count+" 项问题";validation.tooltip=string.Join("\n",errors);
+            var errors=ActionValidationErrors(set,"validation-","配置校验");
+            ValidateEnemy(errors.Count==0);
+            validation.text=errors.Count==0?"配置有效":"发现 "+errors.Count+" 项问题";validation.tooltip=string.Join("\n",errors.Select(error=>error.Message));
             if(!set)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("choose-set","配置校验","请选择动作集；也可在 Project 中右键“Create → 战斗编辑器 → 战斗配置 → 动作集”创建。"));
             else if(errors.Count==0)SetCombatDiagnostic("combat.validation",CombatDiagnosticEntry.Info("valid-set","配置校验","当前动作集配置校验通过。",set));
-            else diagnostics?.SetGroup(DiagnosticGroup("combat.validation"), errors.Select((message, index) =>
-                CombatDiagnosticEntry.Error("validation-" + index, "配置校验", message, set,
-                    CombatConfigurationWindow.GetAbilityLibraryLocator(set, message))));
+            else diagnostics?.SetGroup(DiagnosticGroup("combat.validation"),errors);
         }
         void AddAction(){if(!set)return;Undo.RecordObject(set,"新建战斗动作");set.actions??=new System.Collections.Generic.List<CombatAction>();set.actions.Add(new CombatAction{displayName=UniqueActionName(set,"新动作"),module=Selected?.module??"基础动作",motionSource=CombatMotionSource.BakedRootMotion});selected=set.actions.Count-1;EditorUtility.SetDirty(set);RefreshAll();}
         void DeleteAction(CombatActionSet owner,string actionId)

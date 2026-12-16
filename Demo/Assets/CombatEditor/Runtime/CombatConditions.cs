@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace CombatEditor
 {
-    public enum CombatConditionKind { Always, Attribute, Tag, HitConfirmed, Registered, Effect, EffectStacks, InputPress }
+    public enum CombatConditionKind { Always, Attribute, Tag, HitConfirmed, Registered, Effect, EffectStacks, InputPress, Probability }
     public enum CombatConditionSubject { Self, Target }
     public enum CombatAttributeComparison { Equal, NotEqual, Greater, GreaterOrEqual, Less, LessOrEqual }
 
@@ -57,6 +57,7 @@ namespace CombatEditor
         public float Resource { get; internal set; }
         public string ActiveModuleId { get; internal set; }
         internal string PressedInputKey { get; set; }
+        internal CombatProbabilityRolls ProbabilityRolls { get; set; }
         public object UserData { get; set; }
         // Interface references retain destroyed Unity objects; resolve at read time so requests
         // and registered predicates also see a missing source before the next scene Update.
@@ -88,8 +89,36 @@ namespace CombatEditor
         public CombatCondition Copy() => (CombatCondition)MemberwiseClone();
     }
 
+    // A request may be checked again after Ended callbacks, or retried with the same buffered input.
+    // Only the random outcome is stable. Other conditions must still observe the latest state.
+    internal sealed class CombatProbabilityRolls
+    {
+        internal static readonly CombatProbabilityRolls Probe = new CombatProbabilityRolls();
+        Dictionary<CombatCondition, bool> results;
+
+        internal static bool Passes(CombatCondition condition, CombatProbabilityRolls rolls)
+        {
+            if (condition.value == 0) return !condition.expected;
+            if (condition.value == 1) return condition.expected;
+            // Availability queries only ask whether success is possible.
+            if (rolls == Probe) return true;
+            if (rolls?.results != null && rolls.results.TryGetValue(condition, out bool cached))
+                return cached == condition.expected;
+
+            bool success = UnityEngine.Random.value < condition.value;
+            if (rolls != null)
+            {
+                rolls.results ??= new Dictionary<CombatCondition, bool>();
+                rolls.results.Add(condition, success);
+            }
+            return success == condition.expected;
+        }
+    }
+
     public static class CombatConditions
     {
+        public static bool ValidProbability(float value) => value >= 0 && value <= 1;
+
         public static bool Evaluate(IReadOnlyList<CombatCondition> conditions, CombatConditionContext context,
             IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> registered, out string reason)
         {
@@ -162,6 +191,12 @@ namespace CombatEditor
                     }
                     if (matches == condition.expected) return true;
                     reason = "Buff 条件未满足：" + SubjectName(condition.subject) + "／" + condition.key;
+                    return false;
+                case CombatConditionKind.Probability:
+                    if (!ValidProbability(condition.value))
+                    { reason = "成功概率必须在 0～1 之间"; return false; }
+                    if (CombatProbabilityRolls.Passes(condition, context.ProbabilityRolls)) return true;
+                    reason = "概率判断未通过";
                     return false;
                 case CombatConditionKind.Registered:
                     if (string.IsNullOrWhiteSpace(condition.key) || registered == null ||

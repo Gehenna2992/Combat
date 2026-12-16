@@ -125,16 +125,30 @@ namespace CombatEditor
 
         void TickLocomotion(float delta, bool actionAtStepStart)
         {
-            if (locomotionController == null || Runner == null) return;
+            if (Runner == null) return;
+            var brain = !playerInput && enemyTargetDriver && !enemyTargetDriver.IsIdle ? enemyTargetDriver.Brain : null;
+            if (locomotionController == null && brain?.UsesFollowMovement != true) return;
             var characterController = GetComponent<CharacterController>();
             // Without a CharacterController, this driver assumes a flat grounded character.
             bool grounded = !characterController || !characterController.enabled || characterController.isGrounded;
-            bool controllable = playerInput && IsDeployed && !IsGameplayInputSuspended && health > 0 && Runner.ResponseLockRemaining <= 0;
-            float movementDelta = actionAtStepStart || Runner.Current != null ? 0 : delta;
-            Vector3 input = ResolveWorldMovementInput();
-            locomotionController.Tick(new Vector2(input.x, input.z), movementDelta, transform.eulerAngles.y, grounded,
-                controllable, Runner.Current != null, Runner.Context, Runner.LocomotionPredicates, out var world, out float yaw);
-            if (!controllable || actionAtStepStart || Runner.Current != null) return;
+            Vector3 world;
+            float yaw;
+            if (brain?.UsesFollowMovement == true)
+            {
+                brain.TickFollowMovement(locomotionController, transform.position, transform.eulerAngles.y,
+                    delta, grounded, actionAtStepStart, out world, out yaw);
+                if (world == Vector3.zero && yaw == 0) return;
+            }
+            else
+            {
+                bool controllable = playerInput && IsDeployed && !IsGameplayInputSuspended && health > 0 && Runner.ResponseLockRemaining <= 0;
+                float movementDelta = actionAtStepStart || Runner.Current != null ? 0 : delta;
+                Vector3 input = ResolveWorldMovementInput();
+                locomotionController.Tick(new Vector2(input.x, input.z), movementDelta, transform.eulerAngles.y, grounded,
+                    controllable, Runner.Current != null, Runner.Context, Runner.LocomotionPredicates, out world, out yaw);
+                if (!controllable) return;
+            }
+            if (actionAtStepStart || Runner.Current != null) return;
             if (characterController && characterController.enabled) characterController.Move(world);
             else transform.position += world;
             transform.Rotate(0, yaw, 0, Space.World);

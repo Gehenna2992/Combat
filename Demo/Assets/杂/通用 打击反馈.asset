@@ -43,7 +43,7 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  impactPrefab: {fileID: 0}
+  impactPrefab: {fileID: 1476188787959397077, guid: ba78ca064da08ac419c49cfeb724be26, type: 3}
   bloodPrefab: {fileID: 0}
   impactOffset: {x: 0, y: 0, z: 0}
   alignToNormal: 1

@@ -11,6 +11,7 @@ namespace CombatEditor
     {
         public string id = Guid.NewGuid().ToString("N");
         public float normalizedTime;
+        public bool useGameplayCamera;
         public Vector3 offset = CombatCameraShot.DefaultOffset;
         public Vector3 lookAtOffset = CombatCameraShot.DefaultLookAt;
         public float fieldOfView = 40;
@@ -20,7 +21,7 @@ namespace CombatEditor
 
         internal bool HasValidTime() => CombatValidation.Finite(normalizedTime) && normalizedTime >= 0 && normalizedTime <= 1;
         internal bool HasValidInterpolation() => (int)interpolation >= 0 && (int)interpolation <= (int)CombatCameraKeyInterpolation.Orbit;
-        internal bool HasValidFraming() => CombatCameraShot.IsValidFraming(offset, lookAtOffset, fieldOfView);
+        internal bool HasValidFraming() => useGameplayCamera || CombatCameraShot.IsValidFraming(offset, lookAtOffset, fieldOfView);
     }
 
     [Serializable]
@@ -38,9 +39,34 @@ namespace CombatEditor
         public float blendIn = .25f;
         public float blendOut = .3f;
         public float fieldOfView = 40;
+        public bool useGameplayCamera;
         public Vector3 offset = DefaultOffset;
         public Vector3 lookAtOffset = DefaultLookAt;
         public List<CombatCameraKeyframe> keyframes = new List<CombatCameraKeyframe>();
+
+        // Runtime supplies the follow camera before shot composition and shake. The editor
+        // can sample the same track from the profile without a running camera controller.
+        public readonly struct GameplayView
+        {
+            public readonly Vector3 Offset, LookAt;
+            public readonly float FieldOfView;
+
+            public GameplayView(Vector3 offset, Vector3 lookAt, float fieldOfView)
+            {
+                Offset = offset;
+                LookAt = lookAt;
+                FieldOfView = fieldOfView;
+            }
+
+            public static GameplayView Preview(CombatCameraProfile profile)
+            {
+                var pivot = Vector3.up * (profile ? profile.targetHeight : 1.2f)
+                    + Vector3.right * (profile ? profile.shoulderOffset : 0);
+                var forward = Quaternion.Euler(profile ? profile.initialPitch : 22, 0, 0) * Vector3.forward;
+                return new GameplayView(pivot - forward * (profile ? profile.distance : 5.5f),
+                    pivot, profile ? profile.fieldOfView : 50);
+            }
+        }
 
         public CombatCameraShot Copy()
         {
@@ -67,11 +93,15 @@ namespace CombatEditor
             => TryGetPose(anchor, startTime, out position, out rotation, out _);
 
         public bool TryGetPose(Transform anchor, float actionTime, out Vector3 position, out Quaternion rotation, out float sampledFieldOfView)
+            => TryGetPose(anchor, actionTime, out position, out rotation, out sampledFieldOfView, null);
+
+        public bool TryGetPose(Transform anchor, float actionTime, out Vector3 position, out Quaternion rotation, out float sampledFieldOfView,
+            GameplayView? gameplay, GameplayView? entry = null)
         {
             position = default;
             rotation = Quaternion.identity;
             sampledFieldOfView = fieldOfView;
-            if (!anchor || !TrySample(actionTime, out var sampledOffset, out var sampledLookAt, out sampledFieldOfView)) return false;
+            if (!anchor || !TrySample(actionTime, out var sampledOffset, out var sampledLookAt, out sampledFieldOfView, gameplay, entry)) return false;
 
             Quaternion facing = AnchorFacing(anchor);
             position = anchor.position + facing * sampledOffset;
@@ -91,12 +121,18 @@ namespace CombatEditor
 
         /// <summary>按动作秒数采样镜头。首帧默认使用区间的原构图，显式零帧可覆盖它。</summary>
         public bool TrySample(float actionTime, out Vector3 sampledOffset, out Vector3 sampledLookAt, out float sampledFieldOfView)
+            => TrySample(actionTime, out sampledOffset, out sampledLookAt, out sampledFieldOfView, null);
+
+        public bool TrySample(float actionTime, out Vector3 sampledOffset, out Vector3 sampledLookAt, out float sampledFieldOfView,
+            GameplayView? gameplay, GameplayView? entry = null)
         {
-            sampledOffset = offset;
-            sampledLookAt = lookAtOffset;
-            sampledFieldOfView = fieldOfView;
+            var start = useGameplayCamera ? entry ?? gameplay ?? GameplayView.Preview(null)
+                : new GameplayView(offset, lookAtOffset, fieldOfView);
+            sampledOffset = start.Offset;
+            sampledLookAt = start.LookAt;
+            sampledFieldOfView = start.FieldOfView;
             if (!CombatValidation.Finite(actionTime)) return false;
-            if (keyframes == null || keyframes.Count == 0) return IsValidFraming(offset, lookAtOffset, fieldOfView);
+            if (keyframes == null || keyframes.Count == 0) return IsValidFraming(sampledOffset, sampledLookAt, sampledFieldOfView);
             if (!CombatValidation.Finite(startTime) || !CombatValidation.Finite(endTime) || endTime <= startTime) return false;
 
             float time = Mathf.Clamp(actionTime, startTime, endTime);
@@ -123,26 +159,29 @@ namespace CombatEditor
 
             if (previous != null)
             {
-                sampledOffset = previous.offset;
-                sampledLookAt = previous.lookAtOffset;
-                sampledFieldOfView = previous.fieldOfView;
+                var source = ResolveFrame(previous, gameplay, entry);
+                sampledOffset = source.Offset;
+                sampledLookAt = source.LookAt;
+                sampledFieldOfView = source.FieldOfView;
             }
             if (!IsValidFraming(sampledOffset, sampledLookAt, sampledFieldOfView)) return false;
             if (next == null || time <= previousTime || next.interpolation == CombatCameraKeyInterpolation.Hold) return true;
 
+            var destination = ResolveFrame(next, gameplay, entry);
+            if (!IsValidFraming(destination.Offset, destination.LookAt, destination.FieldOfView)) return false;
             float progress = Mathf.InverseLerp(previousTime, nextTime, time);
             if (next.interpolation != CombatCameraKeyInterpolation.Linear) progress = Mathf.SmoothStep(0, 1, progress);
             Vector3 originalDirection = sampledLookAt - sampledOffset;
-            Vector3 destinationDirection = next.lookAtOffset - next.offset;
+            Vector3 destinationDirection = destination.LookAt - destination.Offset;
             bool orbit = next.interpolation == CombatCameraKeyInterpolation.Orbit;
             if (orbit)
             {
                 float? arc = null;
-                sampledOffset = InterpolateOrbit(sampledOffset, next.offset, progress, ref arc);
+                sampledOffset = InterpolateOrbit(sampledOffset, destination.Offset, progress, ref arc);
             }
-            else sampledOffset = Vector3.Lerp(sampledOffset, next.offset, progress);
-            sampledLookAt = Vector3.Lerp(sampledLookAt, next.lookAtOffset, progress);
-            sampledFieldOfView = Mathf.Lerp(sampledFieldOfView, next.fieldOfView, progress);
+            else sampledOffset = Vector3.Lerp(sampledOffset, destination.Offset, progress);
+            sampledLookAt = Vector3.Lerp(sampledLookAt, destination.LookAt, progress);
+            sampledFieldOfView = Mathf.Lerp(sampledFieldOfView, destination.FieldOfView, progress);
             // If the linear path crosses its moving focus, interpolate its direction throughout the segment.
             if ((!orbit && CrossesFocus(originalDirection, destinationDirection))
                 || (sampledLookAt - sampledOffset).sqrMagnitude < MinimumLookDistanceSquared)
@@ -152,6 +191,23 @@ namespace CombatEditor
                 sampledLookAt = sampledOffset + direction * depth;
             }
             return IsValidFraming(sampledOffset, sampledLookAt, sampledFieldOfView);
+        }
+
+        internal bool EndsAtGameplayCamera()
+        {
+            CombatCameraKeyframe last = null;
+            if (keyframes != null)
+                foreach (var key in keyframes)
+                    if (key != null && key.HasValidTime() && key.HasValidInterpolation() && key.HasValidFraming()
+                        && (last == null || key.normalizedTime > last.normalizedTime)) last = key;
+            return last != null && last.normalizedTime > 0 && last.useGameplayCamera;
+        }
+
+        static GameplayView ResolveFrame(CombatCameraKeyframe key, GameplayView? gameplay, GameplayView? entry)
+        {
+            if (!key.useGameplayCamera) return new GameplayView(key.offset, key.lookAtOffset, key.fieldOfView);
+            if (key.normalizedTime == 0 && entry.HasValue) return entry.Value;
+            return gameplay ?? GameplayView.Preview(null);
         }
 
         static bool CrossesFocus(Vector3 fromDirection, Vector3 toDirection)
@@ -182,7 +238,7 @@ namespace CombatEditor
 
         internal bool HasValidFraming()
         {
-            if (IsValidFraming(offset, lookAtOffset, fieldOfView)) return true;
+            if (useGameplayCamera || IsValidFraming(offset, lookAtOffset, fieldOfView)) return true;
             return keyframes?.Exists(key => key != null && key.normalizedTime == 0 && key.HasValidInterpolation() && key.HasValidFraming()) == true;
         }
 

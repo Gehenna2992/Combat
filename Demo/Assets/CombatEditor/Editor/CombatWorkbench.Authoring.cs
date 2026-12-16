@@ -157,36 +157,15 @@ namespace CombatEditor.Authoring
         void DrawSelectedTransition(SerializedProperty action,SerializedObject serialized)
         {
             if(timeline.SelectedTransition==null)return;
-            SerializedProperty edge;
             if(timeline.SelectedTransitionIsInherited)
             {
-                var group=timeline.SelectedTransitionGroup;if(group==null)return;
-                EditorGUILayout.LabelField("继承自连招组",group.displayName,EditorStyles.wordWrappedLabel);
-                EditorGUILayout.LabelField(new GUIContent("共享跳转：修改会影响继承此规则的动作。","单独调整本动作的派生时机，请转为独立窗口；移动、闪避和大招的取消权限在打断窗口中设置。"),EditorStyles.wordWrappedMiniLabel);
+                CombatComboGroupWindow.DrawSharedRuleSummary(set,timeline.SelectedTransitionGroup,timeline.SelectedTransition);
                 if(GUILayout.Button("转为本动作独立窗口")){serialized.ApplyModifiedProperties();timeline.OverrideSelectedSharedTransition();serialized.Update();return;}
                 if(GUILayout.Button("本动作禁用此共享窗口")){serialized.ApplyModifiedProperties();timeline.DisableSelectedSharedTransition();serialized.Update();return;}
-                int groupIndex=set.comboGroups?.FindIndex(item=>ReferenceEquals(item,group))??-1;
-                if(groupIndex<0)
-                {
-                    var source=FindComboGroupOwner(set,group);
-                    EditorGUILayout.LabelField("该共享跳转来自装配的动作集："+(source?source.displayName:"来源缺失"),EditorStyles.wordWrappedMiniLabel);
-                    if(source&&GUILayout.Button("打开来源动作集"))
-                    {
-                        string member=source.actions?.Find(item=>item!=null&&item.comboGroupId==group.id)?.id;
-                        EditorApplication.delayCall+=()=>Open(source,member);
-                    }
-                    return;
-                }
-                var groupProperty=serialized.FindProperty("comboGroups").GetArrayElementAtIndex(groupIndex);
-                int ruleIndex=group.sharedTransitions?.FindIndex(item=>item!=null&&item.id==timeline.SelectionId)??-1;if(ruleIndex<0)return;
-                edge=groupProperty.FindPropertyRelative("sharedTransitions").GetArrayElementAtIndex(ruleIndex);
-                EditorGUILayout.Space(4);EditorGUILayout.LabelField("组内共享配置（影响继承者）",EditorStyles.miniBoldLabel);
-                using(new CombatInspectorIndentScope())
-                ChineseInspector.DrawSharedTransition(edge,set);
                 return;
             }
             int index=Selected.transitions.FindIndex(item=>item!=null&&item.id==timeline.SelectionId);if(index<0)return;
-            edge=action.FindPropertyRelative("transitions").GetArrayElementAtIndex(index);
+            var edge=action.FindPropertyRelative("transitions").GetArrayElementAtIndex(index);
             if(timeline.SelectedTransitionOverridesShared)
             {
                 EditorGUILayout.LabelField(new GUIContent("本动作使用独立跳转。","可单独调整开始与结束；恢复共享窗口会移除本动作的独立调整。"),EditorStyles.wordWrappedMiniLabel);
@@ -194,6 +173,7 @@ namespace CombatEditor.Authoring
             }
             EditorGUILayout.LabelField("跳转目标",EditorStyles.boldLabel);
             using(new CombatInspectorIndentScope())DrawFields(edge,"displayName","targetModuleId","targetId");
+            HighlightLastControl(timeline.SelectedTransition, nameof(ActionTransition.targetId));
             if(string.IsNullOrEmpty(edge.FindPropertyRelative("targetId").stringValue))
                 EditorGUILayout.LabelField("请选择目标动作，再配置触发输入。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space();EditorGUILayout.LabelField("触发输入",EditorStyles.boldLabel);
@@ -283,13 +263,12 @@ namespace CombatEditor.Authoring
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 var group=CurrentComboGroup;
-                comboExpanded=EditorGUILayout.Foldout(comboExpanded,new GUIContent("连招归属与例外","选择动作所属的连招组与段数。记忆时限在组共享设置中配置；恢复窗口在时间轴编辑。"),true);
+                comboExpanded=EditorGUILayout.Foldout(comboExpanded,new GUIContent("连招归属与例外","配置本动作的段数、记录方式和恢复例外。组内共享规则在公共配置中编辑。"),true);
                 if(comboExpanded)
                     using(new CombatInspectorIndentScope())DrawComboDetails(action,serialized,false);
                 else if(group!=null)
                     EditorGUILayout.LabelField(group.displayName+" · 第 "+Selected.comboStage+" 段",EditorStyles.wordWrappedMiniLabel);
             }
-            if(!string.IsNullOrEmpty(action.FindPropertyRelative("comboGroupId").stringValue))DrawComboGroupDetails(action,serialized);
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 motionExpanded=EditorGUILayout.Foldout(motionExpanded,"位移制作",true);

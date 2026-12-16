@@ -8,6 +8,17 @@ namespace CombatEditor.Authoring
 {
     public static class CombatInterruptGUI
     {
+        static readonly string[] defenseRequirementNames = { "不限", "格挡成功", "弹反成功" };
+        static readonly string[] hitRequirementNames = { "不限", "有效命中", "挥空", "被格挡", "被弹反", "被闪避", "被完美闪避", "造成破防" };
+
+        internal static string DefenseRequirementName(CombatInterruptDefenseRequirement requirement)
+            => Enum.IsDefined(typeof(CombatInterruptDefenseRequirement), requirement)
+                ? defenseRequirementNames[(int)requirement] : "未知防守结果";
+
+        internal static string HitRequirementName(CombatInterruptHitRequirement requirement)
+            => Enum.IsDefined(typeof(CombatInterruptHitRequirement), requirement)
+                ? hitRequirementNames[(int)requirement] : "未知命中结果";
+
         public static List<CombatAction> Choices(CombatActionSet set, string filter = "")
             => ChineseInspector.CollectActionReferenceChoices(null, set)
                 .Where(action => ChineseInspector.MatchesReferenceSearch(
@@ -42,22 +53,33 @@ namespace CombatEditor.Authoring
 
         public static string InputDescription(CombatActionSet set, string actionId)
         {
-            var labels = new List<string>();
-            void Add(IEnumerable<ActionTransition> entries, string scope)
-            {
-                foreach (var entry in entries ?? Enumerable.Empty<ActionTransition>())
-                    if (entry != null && entry.targetId == actionId) labels.Add(scope + "：" + entry.displayName);
-            }
-            Add(set?.idleTransitions, "公共入口");
+            var labels = EntryBindings(set, actionId).Select(binding =>
+                (binding.module ? binding.module.displayName + "（当前模组时可用）" : "公共入口") + "：" + binding.entry.displayName).Distinct().ToList();
+            return labels.Count > 0 ? string.Join("；", labels) : "暂无输入入口，可由技能或逻辑请求打断；按键触发需先配置公共／模组输入入口。";
+        }
+
+        internal static IEnumerable<(ActionTransition entry, CombatModule module)> EntryBindings(CombatActionSet set, string actionId)
+        {
+            foreach (var entry in set?.idleTransitions ?? Enumerable.Empty<ActionTransition>())
+                if (entry != null && entry.targetId == actionId) yield return (entry, null);
             foreach (var module in set?.modules ?? Enumerable.Empty<CombatModule>())
-                if (module) Add(module.entryTransitions, module.displayName + "（当前模组时可用）");
-            return labels.Count > 0 ? string.Join("；", labels.Distinct()) : "暂无输入入口，可由技能或逻辑请求打断；按键触发需先配置公共／模组输入入口。";
+                if (module)
+                    foreach (var entry in module.entryTransitions ?? Enumerable.Empty<ActionTransition>())
+                        if (entry != null && entry.targetId == actionId) yield return (entry, module);
         }
 
         public static void DrawWindow(SerializedProperty window, CombatActionSet set, bool timing)
         {
             ChineseInspector.Draw(window.FindPropertyRelative("displayName"), set);
             if (timing) { ChineseInspector.Draw(window.FindPropertyRelative("start"), set); ChineseInspector.Draw(window.FindPropertyRelative("end"), set); }
+            var defenseRequirement = window.FindPropertyRelative("defenseRequirement");
+            defenseRequirement.enumValueIndex = EditorGUILayout.Popup(new GUIContent("本次防守结果",
+                "本次动作中出现选中的防守结果后，执行段内才允许打断。每次进入动作重新记录。"),
+                defenseRequirement.enumValueIndex, defenseRequirementNames);
+            var hitRequirement = window.FindPropertyRelative("hitRequirement");
+            hitRequirement.enumValueIndex = EditorGUILayout.Popup(new GUIContent("本次命中结果",
+                "检查本次动作打出的攻击。有效命中包含普通命中与破防。挥空在所有命中窗口结束后且没有攻击接触结果时成立。防守与命中条件同时设置时，两项都需满足。"),
+                hitRequirement.enumValueIndex, hitRequirementNames);
             EditorGUILayout.Space(4);
             EditorGUILayout.LabelField("允许的打断来源", EditorStyles.boldLabel);
             using (new CombatInspectorIndentScope())

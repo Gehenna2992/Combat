@@ -17,6 +17,24 @@ namespace CombatEditor.Authoring
         public float TargetTime(float seconds) => Mathf.Clamp(TargetStart + Mathf.Max(0, seconds - CutSeconds) * Target.playbackSpeed, TargetStart, Target.duration);
         public float TargetWeight(float seconds) => seconds < CutSeconds ? 0 : CombatBlend.Evaluate(Transition.blendCurve, Transition.blendSeconds <= 0 ? 1 : (seconds - CutSeconds) / Transition.blendSeconds);
 
+        internal static bool TryCreateInterrupt(CombatAction source, CombatAction target, CombatInterruptWindow window,
+            ActionTransition entry, float cut, out CombatTransitionPreview result, out string reason)
+        {
+            // The window supplies the cut range and blend duration. The entry supplies how the target starts.
+            var transition = new ActionTransition
+            {
+                targetId = target?.id,
+                start = window.start,
+                end = window.end,
+                blendSeconds = window.blendSeconds,
+                blendCurve = entry?.blendCurve,
+                targetStart = entry?.targetStart ?? 0,
+                syncMode = entry?.syncMode ?? CombatTransitionSyncMode.None,
+                syncMarker = entry?.syncMarker
+            };
+            return TryCreate(source, target, transition, cut, out result, out reason);
+        }
+
         public static bool TryCreate(CombatAction source, CombatAction target, ActionTransition transition, float cut,
             out CombatTransitionPreview result, out string reason)
         {

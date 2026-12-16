@@ -33,6 +33,29 @@ namespace CombatEditor
             TargetSelectionReason = "角色已退出，选敌状态已清理";
         }
         static bool ValidCombatTarget(CombatActionActor actor) => actor && actor.isActiveAndEnabled && actor.IsDeployed && actor.Runner != null && actor.health > 0;
+        internal bool IsFollowPlayer(CombatActionActor candidate) => candidate != this && ValidCombatTarget(candidate) &&
+            candidate.playerInput && candidate.gameObject.scene == gameObject.scene && CombatOpponent(candidate);
+
+        internal CombatActionActor FindFollowPlayer(CombatFollowTarget mode)
+        {
+            CombatActionActor best = null;
+            float bestHealth = float.PositiveInfinity, bestDistance = float.PositiveInfinity;
+            foreach (var candidate in activeActors)
+            {
+                if (!IsFollowPlayer(candidate)) continue;
+                var offset = candidate.transform.position - transform.position;
+                offset.y = 0;
+                float distance = offset.sqrMagnitude;
+                float ratio = mode == CombatFollowTarget.LowestHealthPlayer
+                    ? candidate.health / Mathf.Max(.001f, candidate.Runner.InitialHealth) : 0;
+                if (best && (ratio > bestHealth || ratio == bestHealth && (distance > bestDistance ||
+                    distance == bestDistance && candidate.GetInstanceID() >= best.GetInstanceID()))) continue;
+                best = candidate;
+                bestHealth = ratio;
+                bestDistance = distance;
+            }
+            return best;
+        }
         ICombatConditionSource ValidManualTarget()
         {
             // Conditions may read a living object even when it is inactive, dead or has no runner.

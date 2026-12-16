@@ -17,4 +17,34 @@ MonoBehaviour:
   initialPoise: 0
   poiseRecoveryPerSecond: 0
   superArmorTag: state.superArmor
-  rules: []
+  rules:
+  - id: 0b584241de744bc6b4cff6b4d9b9e73c
+    displayName: "\u666E\u901A\u53D7\u51FB"
+    role: 0
+    outcome: 0
+    direction: 1
+    minimumStrength: 0
+    maximumStrength: 2
+    actionId: 8cc7019e5ba94cbbaff4495337a1c046
+    priority: 10
+    blendSeconds: 0.12
+  - id: fc204b16a2f148c8ada5a73e6ffd19c2
+    displayName: "\u5F39\u53CD\u6210\u529F"
+    role: 0
+    outcome: 2
+    direction: 0
+    minimumStrength: 0
+    maximumStrength: 2
+    actionId: b19359963753400ca8a309708f0086a8
+    priority: 100
+    blendSeconds: 0.12
+  - id: 43a0aedec7a14da1908600dcb9994518
+    displayName: "\u666E\u901A\u53D7\u51FB"
+    role: 0
+    outcome: 0
+    direction: 2
+    minimumStrength: 0
+    maximumStrength: 2
+    actionId: f0b01117258a4145bdecf9d5956a5c1e
+    priority: 10
+    blendSeconds: 0.12

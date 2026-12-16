@@ -1,11 +1,75 @@
+using System.Collections.Generic;
+using System.Linq;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace CombatEditor.Authoring
 {
     public sealed partial class CombatWorkbench
     {
         bool interruptsExpanded = true;
+        ToolbarMenu interruptPreviewMenu;
+        ((string actionId, string moduleId, string entryId) key, string label, CombatAction action, ActionTransition entry) interruptPreviewTarget;
+
+        CombatInterruptWindow SelectedInterruptForPreview =>
+            timeline?.SelectionKind == CombatTimelineItem.InterruptWindow && timeline.SelectionCount == 1
+                ? timeline.SelectedInterruptWindow : null;
+
+        bool UpdateInterruptPreviewTargets(CombatInterruptWindow window, bool reset)
+        {
+            var previous = interruptPreviewTarget.key;
+            interruptPreviewTarget = default;
+            var menu = interruptPreviewMenu.menu;
+            menu.MenuItems().Clear();
+            interruptPreviewMenu.style.display = DisplayStyle.None;
+            if (window == null) return false;
+            var targets = new List<((string actionId, string moduleId, string entryId) key, string label, CombatAction action, ActionTransition entry)>();
+            if (window.allowMovement && window.movementExit?.HasTarget == true)
+                targets.Add(((null, null, null), "普通移动", null, null));
+            if (window.actionIds?.Count > 0)
+            {
+                var actions = CombatInterruptGUI.Choices(set);
+                foreach (string id in window.actionIds.Distinct())
+                {
+                    var action = actions.Find(item => item.id == id);
+                    if (action == null) continue;
+                    string actionName = string.IsNullOrWhiteSpace(action.displayName) ? id : action.displayName;
+                    var entries = CombatInterruptGUI.EntryBindings(set, id).ToList();
+                    if (entries.Count == 0) targets.Add(((id, null, null), actionName, action, null));
+                    foreach (var (entry, module) in entries)
+                    {
+                        string label = entries.Count == 1 ? actionName
+                            : $"{actionName} · {(module ? module.displayName : "公共入口")} · {entry.displayName}";
+                        targets.Add(((id, module ? module.id : null, entry.id), label, action, entry));
+                    }
+                }
+            }
+            if (targets.Count == 0) return false;
+            int index = reset ? -1 : targets.FindIndex(target => target.key == previous);
+            interruptPreviewTarget = targets[index < 0 ? 0 : index];
+            if (targets.Count == 1) return previous != interruptPreviewTarget.key;
+
+            interruptPreviewMenu.style.display = DisplayStyle.Flex;
+            interruptPreviewMenu.text = "打断目标 · " + interruptPreviewTarget.label;
+            var menuLabels = targets.Select(target => target.label.Replace('/', '／')).ToList();
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var target = targets[i];
+                string label = menuLabels[i];
+                if (menuLabels.IndexOf(label) != menuLabels.LastIndexOf(label)) label += $"（{i + 1}）";
+                menu.AppendAction(label, _ =>
+                {
+                    interruptPreviewTarget = target;
+                    interruptPreviewMenu.text = "打断目标 · " + target.label;
+                    if (transitionViewing) RefreshTransitionPreview(0);
+                    else UpdateTransitionSelection();
+                }, _ => target.key == interruptPreviewTarget.key ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
+            }
+            return previous != interruptPreviewTarget.key;
+        }
+
         void SelectInterruptFromOverview(string id) => timeline.SelectInterruptWindow(id);
         void DrawActionInterrupts(SerializedProperty action, SerializedObject serialized)
         {

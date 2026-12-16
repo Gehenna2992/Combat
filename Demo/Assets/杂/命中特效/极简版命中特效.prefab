@@ -1,0 +1,100 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &9177971924106923657
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 824470027102153368, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_Name
+      value: "\u6781\u7B80\u7248\u547D\u4E2D\u7279\u6548"
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4749393428397576814, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5969292923551588127, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: 'm_Materials.Array.data[0]'
+      value: 
+      objectReference: {fileID: 2100000, guid: 59348795291f8ab45b70ebef99a8d9e2, type: 2}
+    - target: {fileID: 8102082279042486724, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: accent
+      value: 
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: lengthInSec
+      value: 0.16
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startSize.scalar
+      value: 1.36
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startSizeY.scalar
+      value: 0.38
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startLifetime.scalar
+      value: 0.16
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.a
+      value: 0.62
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.b
+      value: 0.88
+      objectReference: {fileID: 0}
+    - target: {fileID: 8366680901111198909, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      propertyPath: InitialModule.startColor.maxColor.g
+      value: 0.97
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects:
+    - {fileID: 2008392741959472020, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+    - {fileID: 4258999762172490102, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+    - {fileID: 1523861610210166763, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+    - {fileID: 3939310658293900138, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+    - {fileID: 8397000286250564958, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: fd453ca3eb4257b408a06248d3040759, type: 3}

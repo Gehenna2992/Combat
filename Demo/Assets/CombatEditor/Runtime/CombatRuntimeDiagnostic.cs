@@ -174,7 +174,7 @@ namespace CombatEditor
             {
                 if (!window.actionIds.Contains(edge.targetId)) continue;
                 permitted = true;
-                if (InterruptActive(instance, window)) return;
+                if (InterruptTimeActive(instance, window)) return;
                 if (window.preInput?.enabled == true && waitingInputs.ContainsKey(WaitingKey(edge, window))) return;
             }
             // A regular derivative owns the same target/input and will supply its own window explanation.

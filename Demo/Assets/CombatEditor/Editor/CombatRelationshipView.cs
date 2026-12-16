@@ -704,24 +704,12 @@ namespace CombatEditor.Authoring
             string.Join("\n", link.transitions.Select(edge => DescribeEdge(link.source, edge)));
         string DescribeEdge(int source, ActionTransition edge)
         {
-            string input = string.Join(" → ", (edge.sequence ?? new List<InputToken>()).Where(token => token != null).Select(token =>
-                token.gesture == InputGesture.Automatic ? CombatText.AutomaticTransitionName : InputName(token.key) + " " +
-                ((int)token.gesture >= 0 && (int)token.gesture < CombatText.GestureNames.Length ? CombatText.GestureNames[(int)token.gesture] : "无效输入方式")));
-            if (string.IsNullOrEmpty(input)) input = "未配置输入";
+            string input = CombatRuleSummary.DescribeTransitionInput(edge, set?.inputProfile);
             string groupName = CombatComboRules.FindGroup(set, edge.inheritedComboGroupId)?.displayName;
             string scope = string.IsNullOrEmpty(edge.inheritedComboGroupId) ? "（本动作独立跳转）" : "（连招组“" + groupName + "”共享跳转）";
             string time = edge.IsAutomatic ? $"{edge.start:F3} 秒触发" : $"{edge.start:F2}～{edge.end:F2} 秒";
             return (edge.displayName ?? "未命名派生") + scope + "：" + input + " · " + time;
         }
-        string InputName(string key)
-        {
-            var binding = set?.inputProfile?.bindings?.Find(item => item != null && item.key == key);
-            if (string.IsNullOrWhiteSpace(key)) return "未设置输入";
-            string name = !string.IsNullOrWhiteSpace(binding?.displayName) ? binding.displayName :
-                key == "attack" ? "攻击" : key == "guard" ? "防御" : key == "dodge" ? "闪避" : key == "dash" ? "冲刺" : "自定义输入";
-            return name + "（" + key + "）";
-        }
-
         CombatGraphLayout.Connection HitConnection(Vector2 position)
         {
             if (graphLayout == null) return null; Vector2 point = (position - pan) / zoom;

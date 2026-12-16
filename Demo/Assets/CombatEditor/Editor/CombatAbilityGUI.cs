@@ -34,15 +34,19 @@ namespace CombatEditor.Authoring
                     EditorGUILayout.PropertyField(id, new GUIContent("稳定标识", "内部引用使用该标识；改中文名称和别名不会破坏引用"));
             }
         }
-        public static void DrawAttribute(SerializedProperty item)
+        public static void DrawAttribute(SerializedProperty item, Action<string> onField = null)
         {
             Section("初始数值与取值范围", () =>
             {
-                Field(item, "defaultValue"); Field(item, "minimum"); Field(item, "maximum");
+                foreach (string name in new[] { "defaultValue", "minimum", "maximum" })
+                {
+                    Field(item, name);
+                    onField?.Invoke(name);
+                }
             });
             EditorGUILayout.LabelField("生命与战斗资源是余额；造成伤害倍率与承受伤害倍率用于增伤、减伤和易伤。", EditorStyles.wordWrappedMiniLabel);
         }
-        public static void DrawStateRule(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null)
+        public static void DrawStateRule(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null, Action<string> onField = null)
         {
             EditorGUILayout.PropertyField(item.FindPropertyRelative("enabled"), new GUIContent("启用规则"));
             Section("何时执行", () =>
@@ -51,6 +55,7 @@ namespace CombatEditor.Authoring
                 DrawStateConditions(item.FindPropertyRelative("conditions"), library);
                 EditorGUILayout.PropertyField(item.FindPropertyRelative("fireOnInitialMatch"), new GUIContent("初始已满足时也执行", "角色状态初始化后，如果已满足条件，在首次状态更新时执行一次"));
                 Field(item, "cooldown", "再次触发间隔（秒）", "两次触发的最短间隔；间隔内重新满足的条件保持成立时，在间隔结束后执行；条件回落则取消");
+                onField?.Invoke("cooldown");
             });
             Section("执行结果", () =>
             {
@@ -375,20 +380,29 @@ namespace CombatEditor.Authoring
             if (EditorGUI.EndChangeCheck() && index < gestures.Length) gesture.intValue = (int)gestures[index];
             EditorGUILayout.LabelField("读取当前前台角色的输入；各可操作角色的输入配置应包含此输入标识。", EditorStyles.wordWrappedMiniLabel);
         }
-        public static void DrawEffect(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null)
+        public static void DrawEffect(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null, Action<string> onField = null)
         {
             var duration = item.FindPropertyRelative("durationMode");
             Section("持续与重复施加", () =>
             {
                 ChineseInspector.Draw(duration);
-                if (duration.enumValueIndex == (int)CombatEffectDurationMode.Duration)
+                var seconds = item.FindPropertyRelative("duration");
+                if (duration.enumValueIndex == (int)CombatEffectDurationMode.Duration || seconds.floatValue < 0 || !CombatValidation.Finite(seconds.floatValue))
+                {
                     Field(item, "duration", "默认持续时间（秒）", "时间点或动作启动时施加 Buff，以及命中结果规则，均可覆盖该值。卡肉期间仍正常计时。");
+                    onField?.Invoke("duration");
+                }
                 if (duration.enumValueIndex != (int)CombatEffectDurationMode.Instant)
                 {
                     Field(item, "clearOnConfirmedHit", "受击时清除", "承受普通命中或破防时清除该 Buff 的全部层数，成功格挡与弹反会保留。");
                     Field(item, "stackPolicy");
-                    if (item.FindPropertyRelative("stackPolicy").enumValueIndex == (int)CombatEffectStackPolicy.Stack)
-                        Field(item, "maxStacks");
+                }
+                if (item.FindPropertyRelative("maxStacks").intValue < 1 ||
+                    duration.enumValueIndex != (int)CombatEffectDurationMode.Instant &&
+                    item.FindPropertyRelative("stackPolicy").enumValueIndex == (int)CombatEffectStackPolicy.Stack)
+                {
+                    Field(item, "maxStacks");
+                    onField?.Invoke("maxStacks");
                 }
                 DrawBuffForm(item.FindPropertyRelative("formChange"), set);
             });
@@ -398,8 +412,11 @@ namespace CombatEditor.Authoring
                 DrawModifiers(item.FindPropertyRelative("modifiers"), library);
                 EditorGUILayout.LabelField(instant ? "加减数值直接改变余额；例如生命 -20、资源 +10。" : "退出 Buff 后撤回修饰；生命与战斗资源余额请用立即或周期变化修改。", EditorStyles.wordWrappedMiniLabel);
             });
+            float period = item.FindPropertyRelative("period").floatValue;
+            bool invalidPeriod = period <= 0 || !CombatValidation.Finite(period);
             if (instant)
             {
+                if (invalidPeriod) { Field(item, "period", "周期间隔（秒）"); onField?.Invoke("period"); }
                 var periodic=item.FindPropertyRelative("periodicModifiers");var tags=item.FindPropertyRelative("grantedTags");var removal=item.FindPropertyRelative("removalConditions");
                 if(periodic.arraySize>0||tags.arraySize>0||removal.arraySize>0)
                     Section("需要清理的持续配置",()=>
@@ -413,7 +430,11 @@ namespace CombatEditor.Authoring
             Section("周期属性变化", () =>
             {
                 var periodic = item.FindPropertyRelative("periodicModifiers");
-                if (periodic.arraySize > 0) Field(item, "period", "周期间隔（秒）", "按试打时钟执行，例如每秒生命 -5；卡肉不会暂停 Buff 时间");
+                if (periodic.arraySize > 0 || invalidPeriod)
+                {
+                    Field(item, "period", "周期间隔（秒）", "按试打时钟执行，例如每秒生命 -5；卡肉不会暂停 Buff 时间");
+                    onField?.Invoke("period");
+                }
                 DrawModifiers(periodic, library);
             });
             Section("提前移除条件", () => DrawConditions(item.FindPropertyRelative("removalConditions"), library, true));
@@ -452,13 +473,14 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField("留空的移动配置和武器挂点沿用当前值。可用另一个 Buff 切回原形态。", EditorStyles.wordWrappedMiniLabel);
             }
         }
-        public static void DrawAbility(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set)
+        public static void DrawAbility(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set, Action<string> onField = null)
         {
             Section("入口动作", () =>
             {
                 var action = item.FindPropertyRelative("actionId");
                 if (set) DrawActionReference(action, set);
                 else Field(item, "actionId", "入口动作标识", "选择动作集后可按中文名称或英文别名搜索入口动作");
+                onField?.Invoke("actionId");
                 EditorGUILayout.LabelField("一个入口动作绑定一个技能。连招后续段沿用本次技能；单独绑定技能的动作按自己的启动规则结算。", EditorStyles.wordWrappedMiniLabel);
                 EditorGUILayout.LabelField("更换入口只改变技能身份：原动作的消耗、条件与冷却保留为独立启动配置，新入口在自己的时间轴配置玩法。",EditorStyles.wordWrappedMiniLabel);
             });
@@ -610,11 +632,11 @@ namespace CombatEditor.Authoring
         static readonly CombatConditionKind[] ActivationConditionKinds =
         {
             CombatConditionKind.Always, CombatConditionKind.Attribute, CombatConditionKind.Tag,
-            CombatConditionKind.HitConfirmed, CombatConditionKind.Registered, CombatConditionKind.Effect
+            CombatConditionKind.HitConfirmed, CombatConditionKind.Registered, CombatConditionKind.Effect, CombatConditionKind.Probability
         };
         static readonly string[] ActivationConditionLabels =
         {
-            "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断"
+            "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断", "概率判断"
         };
         static readonly string[] BuffStackCheckLabels = { "任意层数", "比较层数" };
 
@@ -658,7 +680,6 @@ namespace CombatEditor.Authoring
 
         public static void DrawConditions(SerializedProperty array, CombatAbilityLibrary library, bool removal, bool strengthening=false, bool buffTrigger=false, bool hitResult=false, bool noTarget=false, bool opportunity=false, CombatAbilityLibrary opportunityTargetLibrary=null, CombatActionSet inputSet=null)
         {
-            int inputIndex = FindInputCondition(array);
             bool activation = !removal && !strengthening && !buffTrigger && !hitResult && !opportunity && !inputSet;
             bool timelineBuff = buffTrigger && !hitResult;
             if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":timelineBuff?"没有额外触发条件。":buffTrigger?"没有额外施加条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
@@ -681,11 +702,11 @@ namespace CombatEditor.Authoring
                     }
                     else
                     {
+                        var previousKind = (CombatConditionKind)kind.intValue;
                         if (activation) DrawActivationConditionKind(kind);
-                        else if (inputSet && (inputIndex < 0 || inputIndex == i))
-                            kind.enumValueIndex = EditorGUILayout.Popup("条件类型", kind.enumValueIndex,
-                                new[] { "固定条件", "属性比较", "标签判断", "命中确认", "自定义判断", "Buff 持有判断", "Buff 层数比较", "按键输入" });
                         else ChineseInspector.Draw(kind);
+                        if (kind.intValue == (int)CombatConditionKind.Probability)
+                            ChineseInspector.DrawProbability(item, previousKind);
                         if (kind.enumValueIndex == (int)CombatConditionKind.Attribute || kind.enumValueIndex == (int)CombatConditionKind.Tag || kind.enumValueIndex == (int)CombatConditionKind.Effect || kind.enumValueIndex == (int)CombatConditionKind.EffectStacks)
                         {
                             var subject=item.FindPropertyRelative("subject");

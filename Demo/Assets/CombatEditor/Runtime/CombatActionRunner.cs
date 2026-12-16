@@ -34,6 +34,11 @@ namespace CombatEditor
         public double StartedAt { get; internal set; }
         internal long preInputBaseline;
         public bool ConfirmedHit { get; internal set; }
+        uint attackOutcomes;
+        internal bool HitWindowsSettled { get; set; }
+        internal bool HasAttackContact => attackOutcomes != 0 || ConfirmedHit;
+        internal bool BlockSucceeded { get; private set; }
+        internal bool ParrySucceeded { get; private set; }
         public long RequestId { get; internal set; }
         public CombatActionRequestSource Source { get; internal set; }
         public int Priority { get; internal set; }
@@ -58,6 +63,18 @@ namespace CombatEditor
         readonly Dictionary<string, Dictionary<int, float>> repeatedHitTimes = new Dictionary<string, Dictionary<int, float>>();
         readonly Dictionary<string, Dictionary<int, int>> hitIndices = new Dictionary<string, Dictionary<int, int>>();
         public void ConfirmHit() => ConfirmedHit = true;
+        internal void RecordAttackOutcome(HitOutcome outcome)
+        {
+            attackOutcomes |= 1u << (int)outcome;
+            if (CombatHitResolver.IsConfirmedHit(outcome)) ConfirmHit();
+        }
+        internal bool HasAttackOutcome(HitOutcome outcome) => (attackOutcomes & (1u << (int)outcome)) != 0;
+        internal void RecordDefenseOutcome(HitOutcome outcome)
+        {
+            if (outcome == HitOutcome.Blocked) BlockSucceeded = true;
+            else if (outcome == HitOutcome.Parried) ParrySucceeded = true;
+        }
+
         public bool RegisterHit(string windowId, int target)
         {
             if (!hitTargets.TryGetValue(windowId, out var targets)) hitTargets.Add(windowId, targets = new HashSet<int>());
@@ -92,6 +109,7 @@ namespace CombatEditor
     {
         readonly Dictionary<string, CombatAction> definitions;
         readonly ActionTransition[] baseEntries;
+        Dictionary<(ActionTransition, CombatInterruptWindow), CombatProbabilityRolls> automaticEntryRolls;
         readonly Queue<string> logs = new Queue<string>();
         readonly Queue<CombatExecutionTrace> trace = new Queue<CombatExecutionTrace>();
         readonly Dictionary<string, CombatModuleSnapshot> modules = new Dictionary<string, CombatModuleSnapshot>();
@@ -191,17 +209,33 @@ namespace CombatEditor
         public CombatActionRequestResult Request(CombatActionRequest request)
             => RequestInternal(request, null);
 
+        internal CombatActionRequestResult Request(CombatActionRequest request, CombatInputHistory.Record inputRecord)
+            => RequestInternal(request, null, inputRecord: inputRecord);
+
+        CombatProbabilityRolls RequestRolls(CombatInputHistory.Record input, ActionTransition edge, CombatInterruptWindow interrupt)
+        {
+            if (input != null) return input.ProbabilityRolls;
+            // Automatic idle entries are polled throughout idle or an interrupt window.
+            // A point transition on the current action is already attempted only once.
+            if (edge?.IsAutomatic != true || Current != null && interrupt == null) return new CombatProbabilityRolls();
+            automaticEntryRolls ??= new Dictionary<(ActionTransition, CombatInterruptWindow), CombatProbabilityRolls>();
+            var key = (edge, interrupt);
+            if (!automaticEntryRolls.TryGetValue(key, out var rolls))
+                automaticEntryRolls.Add(key, rolls = new CombatProbabilityRolls());
+            return rolls;
+        }
+
         CombatActionRequestResult RequestInternal(CombatActionRequest source, ActionTransition edge,
             CombatInterruptWindow interrupt = null, bool forcedReaction = false,
-            CombatInputHistory.Record diagnosticInput = null, bool traversedInputWindow = false)
+            CombatInputHistory.Record inputRecord = null, bool traversedInputWindow = false)
         {
             var request = source?.Copy() ?? new CombatActionRequest();
             long requestId = ++nextRequest;
             int inputGeneration = Inputs.Generation;
             bool ValidWindowInput(bool allowConsumed = false) => !traversedInputWindow ||
-                inputGeneration == Inputs.Generation && Inputs.BufferedInputValid(diagnosticInput, edge.minimumHold, InputTime, allowConsumed);
+                inputGeneration == Inputs.Generation && Inputs.BufferedInputValid(inputRecord, edge.minimumHold, InputTime, allowConsumed);
             if (request.source == CombatActionRequestSource.Input && edge != null)
-                RememberDiagnosticRequest(requestId, edge, diagnosticInput, interrupt);
+                RememberDiagnosticRequest(requestId, edge, inputRecord, interrupt);
             if (evaluatingConditions > 0 || backgroundTicking)
             {
                 if (evaluatingConditions > 0) conditionMutationAttempted = true;
@@ -234,7 +268,8 @@ namespace CombatEditor
                     out request.targetStart, out var timingReason)) return Reject(request, requestId, edge, timingReason, interrupt);
             }
             string targetModule = string.IsNullOrEmpty(request.targetModuleId) ? ActiveModuleId : request.targetModuleId;
-            if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out var action, out var reason, forcedReaction, traversedInputWindow))
+            var rolls = RequestRolls(inputRecord, edge, interrupt);
+            if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, rolls, out var action, out var reason, forcedReaction, traversedInputWindow))
                 return Reject(request, requestId, edge, reason, interrupt);
             if (mutationVersion != expected) return Reject(request, requestId, edge, "条件回调已改变执行状态", interrupt);
             if (!ValidWindowInput()) return Reject(request, requestId, edge, "预输入已清空、消费或松开", interrupt);
@@ -252,7 +287,7 @@ namespace CombatEditor
                 if (mutationVersion != expected || Current != null)
                     return Reject(request, requestId, edge, "结束回调已提交其他动作或改变执行状态", interrupt);
                 // End notifications are extension points: recheck affordability and conditions before committing.
-                if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, out action, out reason, forcedReaction, traversedInputWindow))
+                if (!ValidateRequest(request, edge, interrupt, targetModule, conditionAction, requestId, rolls, out action, out reason, forcedReaction, traversedInputWindow))
                     return Reject(request, requestId, edge, reason, interrupt);
                 if (mutationVersion != expected) return Reject(request, requestId, edge, "条件回调已改变执行状态", interrupt);
                 // Finish consumed the owned input; only clearing it or releasing a required hold cancels admission now.
@@ -276,6 +311,7 @@ namespace CombatEditor
                 mutationVersion++;
                 completedActionId = null;
                 Current = instance;
+                automaticEntryRolls?.Clear();
                 InitializeSustain(instance, conditionAction);
                 SynchronizeWindows(instance, request.targetStart);
                 OnComboActionStarted(instance, oldModule);
@@ -296,7 +332,9 @@ namespace CombatEditor
             return result;
         }
 
-        bool ValidateRequest(CombatActionRequest request, ActionTransition edge, CombatInterruptWindow interrupt, string targetModule, CombatActionInstance conditionAction, long requestId, out CombatAction action, out string reason, bool forcedReaction = false, bool traversedInputWindow = false)
+        bool ValidateRequest(CombatActionRequest request, ActionTransition edge, CombatInterruptWindow interrupt,
+            string targetModule, CombatActionInstance conditionAction, long requestId, CombatProbabilityRolls rolls,
+            out CombatAction action, out string reason, bool forcedReaction = false, bool traversedInputWindow = false)
         {
             action = null;
             reason = "";
@@ -318,9 +356,9 @@ namespace CombatEditor
                 (interrupt == null || !InterruptAllows(conditionAction, interrupt, request.actionId, traversedInputWindow)))
             { reason = "当前动作未在允许打断区间内开放该动作"; return false; }
             string ruleId = interrupt?.id ?? edge?.id;
-            if (!ValidateModuleSwitch(targetModule, conditionAction, out reason, request.actionId, ruleId, requestId)) return false;
+            if (!ValidateModuleSwitch(targetModule, conditionAction, out reason, request.actionId, ruleId, requestId, rolls)) return false;
             if (!IsActionAvailable(action.id, targetModule)) { reason = "目标动作不属于当前战斗模组"; return false; }
-            if (!ValidateAbility(action, conditionAction, edge, requestId, out reason)) return false;
+            if (!ValidateAbility(action, conditionAction, edge, requestId, rolls, out reason)) return false;
             if (edge != null)
             {
                 if (edge.requiresHit && (conditionAction == null || !conditionAction.ConfirmedHit))
@@ -329,7 +367,7 @@ namespace CombatEditor
                     AddTrace(CombatTraceKind.ConditionFailed, action.id, ruleId, requestId, conditionAction?.Serial ?? 0, reason);
                     return false;
                 }
-                if (!Evaluate(edge.conditions, conditionAction, out reason, action.id, ruleId, requestId)) return false;
+                if (!Evaluate(edge.conditions, conditionAction, out reason, action.id, ruleId, requestId, rolls)) return false;
             }
             return true;
         }
@@ -337,7 +375,8 @@ namespace CombatEditor
         bool IsActionAvailable(string actionId, string moduleId)
             => !assignedActions.Contains(actionId) || (!string.IsNullOrEmpty(moduleId) && moduleMembers.TryGetValue(moduleId, out var members) && members.Contains(actionId));
 
-        bool ValidateModuleSwitch(string targetModule, CombatActionInstance conditionAction, out string reason, string actionId = null, string edgeId = null, long requestId = 0, bool allowBase = false)
+        bool ValidateModuleSwitch(string targetModule, CombatActionInstance conditionAction, out string reason,
+            string actionId = null, string edgeId = null, long requestId = 0, CombatProbabilityRolls rolls = null, bool allowBase = false)
         {
             reason = "";
             if (targetModule == ActiveModuleId) return true;
@@ -348,9 +387,9 @@ namespace CombatEditor
             {
                 if (!string.IsNullOrEmpty(old.exitActionId) && conditionAction?.Definition.id != old.exitActionId && completedActionId != old.exitActionId)
                 { reason = "需要先执行模组退出动作：" + old.exitActionId; return false; }
-                if (!Evaluate(old.exitConditions, conditionAction, out reason, actionId, edgeId, requestId)) return false;
+                if (!Evaluate(old.exitConditions, conditionAction, out reason, actionId, edgeId, requestId, rolls)) return false;
             }
-            return target == null || Evaluate(target.entryConditions, conditionAction, out reason, actionId, edgeId, requestId);
+            return target == null || Evaluate(target.entryConditions, conditionAction, out reason, actionId, edgeId, requestId, rolls);
         }
 
         public bool TrySwitchModule(string id, out string reason, bool startEntry = true)
@@ -373,18 +412,20 @@ namespace CombatEditor
             }
             long expected = mutationVersion;
             var conditionAction = Current;
-            if (!ValidateModuleSwitch(id, conditionAction, out reason)) return false;
+            var rolls = new CombatProbabilityRolls();
+            if (!ValidateModuleSwitch(id, conditionAction, out reason, rolls: rolls)) return false;
             if (mutationVersion != expected) { reason = "条件回调已改变执行状态"; return false; }
             if (Current != null)
             {
                 expected++;
                 Stop("战斗模组切换");
                 if (mutationVersion != expected) { reason = "结束回调已改变执行状态"; return false; }
-                if (!ValidateModuleSwitch(id, conditionAction, out reason)) return false;
+                if (!ValidateModuleSwitch(id, conditionAction, out reason, rolls: rolls)) return false;
                 if (mutationVersion != expected) { reason = "条件回调已改变执行状态"; return false; }
             }
             string oldModuleId = ActiveModuleId;
             ActiveModuleId = id;
+            automaticEntryRolls?.Clear();
             OnComboModuleChanged(oldModuleId);
             completedActionId = null;
             mutationVersion++;
@@ -422,6 +463,7 @@ namespace CombatEditor
             if (target == ActiveModuleId) { Log(originName + "已切换形态"); return; }
             string oldModule = ActiveModuleId;
             ActiveModuleId = target;
+            automaticEntryRolls?.Clear();
             OnComboModuleChanged(oldModule);
             ClearPreInputs(instance, "战斗模组已切换");
             completedActionId = null;
@@ -431,12 +473,13 @@ namespace CombatEditor
                 instance?.Serial ?? 0, "切换模组：" + ModuleName(target));
         }
 
-        bool Evaluate(List<CombatCondition> conditions, CombatActionInstance conditionAction, out string reason, string actionId = null, string edgeId = null, long requestId = 0)
+        bool Evaluate(List<CombatCondition> conditions, CombatActionInstance conditionAction, out string reason,
+            string actionId, string edgeId, long requestId, CombatProbabilityRolls rolls)
         {
             RefreshContext();
             var evaluation = new CombatConditionContext
             {
-                Self = Context.Self, Target = Context.Target, UserData = Context.UserData,
+                Self = Context.Self, Target = Context.Target, UserData = Context.UserData, ProbabilityRolls = rolls,
                 CurrentAction = conditionAction, InputTime = InputTime, Resource = Resource, ActiveModuleId = ActiveModuleId
             };
             bool allowed;
@@ -505,6 +548,7 @@ namespace CombatEditor
             if (old == null) return;
             ClearPreInputs(old, reason);
             Current = null;
+            automaticEntryRolls?.Clear();
             mutationVersion++;
             completedActionId = completed ? old.Definition.id : null;
             foreach (var window in old.Definition.windows) States.Release(window.kind, WindowToken(old, window));
@@ -618,6 +662,7 @@ namespace CombatEditor
                 var instance = Current;
                 BeginPreInputFrame(instance, previousInputTime, Mathf.Min(realDelta, actionFreeze));
                 if (!AdvanceAction(instance, LastActionDelta, fullyFrozen)) return;
+                UpdateHitWindowSettlement(instance);
                 if (ResponseLockRemaining > 0)
                 {
                     RecordResponseLock(Current);
@@ -666,7 +711,7 @@ namespace CombatEditor
                 {
                     actionId = binding.targetId, targetModuleId = binding.targetModuleId, source = CombatActionRequestSource.Input,
                     priority = binding.priority, blendSeconds = binding.blendSeconds, blendCurve = binding.blendCurve, targetStart = binding.targetStart
-                }, binding, diagnosticInput: idleRecord);
+                }, binding, inputRecord: idleRecord);
                 if (result.Accepted) { Inputs.Consume(idleRecord); return; }
                 if (Current != null) return;
             }

@@ -224,7 +224,7 @@ namespace CombatEditor.Authoring
             var existing = CameraKeyframeAtTime(shot, normalizedTime);
             if (existing != null) { SelectCameraKeyframe(shot, existing); return true; }
 
-            var key = new CombatCameraKeyframe { normalizedTime = normalizedTime };
+            var key = new CombatCameraKeyframe { normalizedTime = normalizedTime, useGameplayCamera = normalizedTime == 0 && shot.useGameplayCamera };
             float nextTime = float.PositiveInfinity;
             if (shot.keyframes != null)
                 foreach (var next in shot.keyframes)
@@ -233,7 +233,7 @@ namespace CombatEditor.Authoring
                     nextTime = next.normalizedTime;
                     key.interpolation = next.interpolation;
                 }
-            if (shot.TrySample(time, out var position, out var lookAt, out float fieldOfView))
+            if (shot.TrySample(time, out var position, out var lookAt, out float fieldOfView, CombatCameraShot.GameplayView.Preview(set.cameraProfile)))
             {
                 key.offset = position;
                 key.lookAtOffset = lookAt;

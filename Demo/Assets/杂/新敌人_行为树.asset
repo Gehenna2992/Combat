@@ -14,6 +14,315 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\u65B0\u654C\u4EBA \u884C\u4E3A\u6811"
   aliases: behavior tree ai
-  rootId: 
-  nodes: []
-  blackboard: []
+  rootId: 16d6797540694252b19f08cba7fb66eb
+  nodes:
+  - id: 16d6797540694252b19f08cba7fb66eb
+    displayName: Root
+    aliases: behavior node
+    position: {x: -76.30881, y: -718.73834}
+    kind: 1
+    children:
+    - 71c5a269c6c348feab51c4a43b8c94c1
+    - 0c0804f52e0e42cf8b6dc294194f10ee
+    - 401a25e80584498cba17212c4f3d3afb
+    conditions: []
+    actionId: 
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 1
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: 71c5a269c6c348feab51c4a43b8c94c1
+    displayName: "\u63A5\u8FD1\u73A9\u5BB6"
+    aliases: behavior node
+    position: {x: -670, y: -487.5329}
+    kind: 7
+    children: []
+    conditions: []
+    actionId: 
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: 0c0804f52e0e42cf8b6dc294194f10ee
+    displayName: "\u671D\u5411\u73A9\u5BB6"
+    aliases: behavior node
+    position: {x: -480, y: -487.5329}
+    kind: 16
+    children: []
+    conditions: []
+    actionId: 
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: 401a25e80584498cba17212c4f3d3afb
+    displayName: Selector
+    aliases: behavior node
+    position: {x: -294.9712, y: -487.5329}
+    kind: 0
+    children:
+    - f12fd3cde95a4160aee7d9867d9b5b0c
+    - 619f37f1f39b48b394b4349b15c83d32
+    - f84517449e9549118c1d3445e9de8390
+    - 123167d52b6541d18fc08c07b743019a
+    conditions: []
+    actionId: 
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: f12fd3cde95a4160aee7d9867d9b5b0c
+    displayName: Action
+    aliases: behavior node
+    position: {x: -576.5953, y: -229.26257}
+    kind: 3
+    children: []
+    conditions: []
+    actionId: 67e42c9b23b84c87bb2eddd3e5e8fe18
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: 619f37f1f39b48b394b4349b15c83d32
+    displayName: Action
+    aliases: behavior node
+    position: {x: -299.86362, y: -229.2429}
+    kind: 3
+    children: []
+    conditions: []
+    actionId: 1995890d8f354511aba22237637b4164
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: f84517449e9549118c1d3445e9de8390
+    displayName: Action
+    aliases: behavior node
+    position: {x: -37.8562, y: -229.2429}
+    kind: 3
+    children: []
+    conditions: []
+    actionId: b19cf7a6c82a471a95c96dd436ba9a80
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  - id: 123167d52b6541d18fc08c07b743019a
+    displayName: Action
+    aliases: behavior node
+    position: {x: 237.20819, y: -220.21594}
+    kind: 3
+    children: []
+    conditions: []
+    actionId: 7a2315c6916d42f09f7b1c88d1b98e1c
+    targetModuleId: 
+    blendSeconds: 0.12
+    waitForCompletion: 1
+    waitSeconds: 0.5
+    blackboardKey: 
+    blackboardValue: 0
+    effectId: 
+    buffStacks: 1
+    buffDuration: 0
+    followTarget: 0
+    stopDistance: 1.5
+    fallbackSpeed: 3.5
+    followTimeout: 0
+    disabled: 0
+    lockOrder: 0
+    waitForBackground: 0
+    retryOther: 1
+    weight: 1
+    chance: 0.5
+    maximumWait: 1.5
+    maxDistance: 3
+    avoidRecent: 0
+    successCount: 1
+    failureCount: 1
+    successPolicy: 0
+    failurePolicy: 1
+    operation: 0
+    strafeLeft: 0
+    subtree: {fileID: 0}
+  comments: []
+  blackboard:
+  - key: "\u53D8\u91CF_855fd8"
+    displayName: "\u53D8\u91CF1"
+    aliases: 
+    kind: 0
+    initialValue: 0

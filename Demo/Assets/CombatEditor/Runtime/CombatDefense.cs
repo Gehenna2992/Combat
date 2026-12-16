@@ -16,6 +16,7 @@ namespace CombatEditor
         public float guardDamage;
         public bool forceGuardBreak;
         public bool bypassSuperArmor;
+        public bool skipHitReaction;
         public float knockbackDistance;
         public CombatAttackParameters Copy() => (CombatAttackParameters)MemberwiseClone();
     }

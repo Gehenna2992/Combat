@@ -59,16 +59,38 @@ namespace CombatEditor
             }
         }
 
+        CombatCameraShot.GameplayView ActorView(CameraPose pose, Vector3 anchor)
+        {
+            var inverse = Quaternion.Inverse(CombatCameraShot.AnchorFacing(target.transform));
+            var offset = inverse * (pose.Position - anchor);
+            var forward = inverse * (pose.Rotation * Vector3.forward);
+            float depth = Mathf.Max(.1f, Vector3.Dot(Vector3.up * Settings.targetHeight - offset, forward));
+            return new CombatCameraShot.GameplayView(offset, offset + forward * depth, pose.FieldOfView);
+        }
+
         CameraPose EvaluateShot(CameraPose gameplay, CombatActionInstance action, CombatCameraShot shot, float delta)
         {
             if (shot == null && currentShot == null && !shownShotPose.HasValue) return gameplay;
+            // A live final key already performed the return. Do not freeze it for a second
+            // blend-out, which would delay camera input after the shot has finished.
+            if (shot == null && currentShot != null && shotAction?.Time >= currentShot.endTime && currentShot.EndsAtGameplayCamera())
+            {
+                ClearShot();
+                return gameplay;
+            }
             Vector3 anchor = target.transform.position;
             Vector3 focus = anchor + Vector3.up * Settings.targetHeight;
-            if (shot != null && shot.TryGetPose(target.transform, action.Time, out var position, out var rotation, out var fieldOfView))
+            var live = ActorView(gameplay, anchor);
+            bool entering = currentShot != shot || (shot != null && shotAction != action);
+            var sourcePose = entering ? ResolveExitSource(anchor, live) : shotSourcePose;
+            // A chained shot starts from the previous shot's view. Later live keys always
+            // target the current follow camera, never last frame's interpolated output.
+            var entry = sourcePose.HasValue ? ActorView(sourcePose.Value.OffsetBy(anchor), anchor) : live;
+            if (shot != null && shot.TryGetPose(target.transform, action.Time, out var position, out var rotation, out var fieldOfView, live, entry))
             {
-                if (currentShot != shot || shotAction != action)
+                if (entering)
                 {
-                    shotSourcePose = ResolveExitSource(anchor);
+                    shotSourcePose = sourcePose;
                     currentShot = shot;
                     shotAction = action;
                     shotEntryProgress = 0;
@@ -86,7 +108,7 @@ namespace CombatEditor
 
             if (currentShot != null)
             {
-                shotSourcePose = ResolveExitSource(anchor);
+                shotSourcePose = entering ? sourcePose : ResolveExitSource(anchor, live);
                 shotReturnDuration = currentShot.blendOut;
                 shotReturnElapsed = 0;
                 currentShot = null;
@@ -104,12 +126,13 @@ namespace CombatEditor
             return gameplay;
         }
 
-        CameraPose? ResolveExitSource(Vector3 anchor)
+        CameraPose? ResolveExitSource(Vector3 anchor, CombatCameraShot.GameplayView live)
         {
             // The half-open range releases the shot at its end. Sample its terminal key for the return
             // source only on natural passage through that boundary, not when interrupted or retargeted.
             if (shownShotPose.HasValue && currentShot?.keyframes?.Count > 0 && shotAction?.Time >= currentShot.endTime
-                && currentShot.TryGetPose(target.transform, currentShot.endTime, out var position, out var rotation, out var fieldOfView))
+                && currentShot.TryGetPose(target.transform, currentShot.endTime, out var position, out var rotation, out var fieldOfView,
+                    live, shotSourcePose.HasValue ? ActorView(shotSourcePose.Value.OffsetBy(anchor), anchor) : live))
                 return new CameraPose(position, rotation, fieldOfView).OffsetBy(-anchor);
             return shownShotPose;
         }

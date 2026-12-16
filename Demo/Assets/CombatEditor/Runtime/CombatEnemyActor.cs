@@ -17,6 +17,8 @@ namespace CombatEditor
         public CombatEnemyBrain Brain { get; private set; }
         public bool IsIdle => idle;
         CombatActionActor boundActor, effectiveTarget;
+        CombatActionActor selectedPlayer, configuredTarget;
+        CombatFollowTarget fallbackTarget;
         CombatActionRunner boundSelf;
         CombatActionRunner inputRunner;
         bool previousActionInput;
@@ -32,6 +34,14 @@ namespace CombatEditor
             {
                 ReleaseBrain(); rejected = false;
                 boundSelf = actor.Runner; boundDefinition = definition;
+                if (definition && definition.behaviorTree)
+                {
+                    fallbackTarget = definition.autoFollowPlayer ? CombatFollowTarget.NearestPlayer :
+                        definition.behaviorTree.nodes?.Find(node => node?.kind == CombatBehaviorNodeKind.Follow &&
+                            node.followTarget != CombatFollowTarget.Current)?.followTarget ?? CombatFollowTarget.Current;
+                }
+                // SyncActor bound the condition source before this definition's target policy was known.
+                boundSelf.Context.Target = actor.ConditionTarget;
             }
             effectiveTarget = ResolveTarget();
             var targetRunner = effectiveTarget ? effectiveTarget.Runner : null;
@@ -44,6 +54,7 @@ namespace CombatEditor
                         () => effectiveTarget ? effectiveTarget.transform.position : Vector3.zero,
                         () => actor ? actor.transform.rotation : Quaternion.identity,
                         () => effectiveTarget ? effectiveTarget.transform.rotation : Quaternion.identity);
+                    Brain.SelectFollowTarget = SelectFollowTarget;
                 }
                 catch (ArgumentException exception)
                 {
@@ -55,24 +66,54 @@ namespace CombatEditor
             float delta = Mathf.Min(Time.deltaTime, .25f);
             if (delta > 0 && !idle && actor.IsDeployed)
             {
-                if (faceTargetWhenIdle && effectiveTarget && effectiveTarget.health > 0 && actor.Runner.Current == null && actor.health > 0)
-                {
-                    Vector3 direction = effectiveTarget.transform.position - actor.transform.position; direction.y = 0;
-                    if (direction.sqrMagnitude > .00001f)
-                        actor.transform.rotation = Quaternion.RotateTowards(actor.transform.rotation, Quaternion.LookRotation(direction),
-                            Mathf.Max(0, turnSpeed) * delta);
-                }
+                // Chase movement owns the turn. Face the target here only when standing still.
+                bool canFollow = Brain?.UsesFollowMovement == true;
+                if (!canFollow) FaceTarget(delta);
                 Brain?.Tick(delta);
+                if (canFollow && Brain is { IsFollowing: false, ControlsFacing: false, Paused: false }) FaceTarget(delta);
             }
+        }
+
+        void FaceTarget(float delta)
+        {
+            if (!faceTargetWhenIdle || !effectiveTarget || effectiveTarget.health <= 0 || !actor || actor.Runner == null ||
+                actor.Runner.Current != null || actor.health <= 0) return;
+            Vector3 direction = effectiveTarget.transform.position - actor.transform.position;
+            direction.y = 0;
+            if (direction.sqrMagnitude > .00001f)
+                actor.transform.rotation = Quaternion.RotateTowards(actor.transform.rotation, Quaternion.LookRotation(direction),
+                    Mathf.Max(0, turnSpeed) * delta);
+        }
+
+        CombatActionRunner SelectFollowTarget(CombatFollowTarget mode)
+        {
+            if (mode != CombatFollowTarget.Current)
+            {
+                var player = actor.FindFollowPlayer(mode);
+                if (!player) return null;
+                selectedPlayer = player;
+            }
+            effectiveTarget = ResolveTarget();
+            boundSelf.Context.Target = actor.ConditionTarget;
+            return effectiveTarget ? effectiveTarget.Runner : null;
         }
 
         internal CombatActionActor ResolveTarget()
         {
-            if (!target) return null;
-            var team = target.Team;
+            if (target != configuredTarget)
+            {
+                configuredTarget = target;
+                selectedPlayer = null;
+            }
+            if (actor && selectedPlayer && actor.IsFollowPlayer(selectedPlayer)) return selectedPlayer;
+            selectedPlayer = null;
+            var team = target ? target.Team : null;
             var candidate = team ? team.ActiveActor : target;
-            return candidate && candidate != actor && candidate.isActiveAndEnabled && candidate.IsDeployed && candidate.Runner != null
-                ? candidate : null;
+            if (!candidate || candidate == actor || !candidate.isActiveAndEnabled || !candidate.IsDeployed || candidate.Runner == null)
+                candidate = null;
+            if ((!candidate || candidate.health <= 0) && actor && fallbackTarget != CombatFollowTarget.Current)
+                return actor.FindFollowPlayer(fallbackTarget);
+            return candidate;
         }
 
         /// <summary>待机只禁止主动决策；角色仍会受击、产生防御响应并正常计算 Buff。</summary>
@@ -86,7 +127,9 @@ namespace CombatEditor
             {
                 actor?.Runner?.Stop("调试切换为待机");
                 actor?.Runner?.Inputs.Clear();
+                if (actor && Brain?.UsesFollowMovement == true) actor.LocomotionController?.StopFollowing();
             }
+            selectedPlayer = null;
             Brain?.Reset();
             CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Information, value ? "敌人已切换为待机。" : "敌人已恢复 AI 决策。");
         }
@@ -124,6 +167,7 @@ namespace CombatEditor
         void ReleaseBrain()
         {
             Brain?.Dispose(); Brain = null;
+            selectedPlayer = configuredTarget = null; fallbackTarget = CombatFollowTarget.Current;
             boundSelf = null; boundDefinition = null;
         }
     }

@@ -10,10 +10,11 @@ namespace CombatEditor.Authoring
     public sealed partial class CombatWorkbench
     {
         readonly Dictionary<CombatActionSet, CombatGraphDocument> temporaryActionLayouts = new Dictionary<CombatActionSet, CombatGraphDocument>();
-        readonly List<(string id, string category, VisualElement view)> actionListRows = new List<(string, string, VisualElement)>();
+        readonly List<(CombatAction action, string category, VisualElement view)> actionListRows = new List<(CombatAction, string, VisualElement)>();
         readonly Dictionary<string, Foldout> actionCategoryViews = new Dictionary<string, Foldout>(StringComparer.Ordinal);
         CombatActionSet actionListSelectionOwner, actionDragOwner;
-        string actionListSelectionId, actionDragId, actionDragCategory, actionDropId;
+        CombatAction actionListSelection;
+        string actionDragId, actionDragCategory, actionDropId;
         VisualElement actionDragView, actionDropView;
         int actionDragPointer = -1;
         bool actionDragging, actionDropAfter;
@@ -73,10 +74,9 @@ namespace CombatEditor.Authoring
             if (!set) return;
             var owner = set;
             var layout = ActionListLayout(owner);
-            string selectedId = Selected?.id;
-            if (actionListSelectionOwner != owner || actionListSelectionId != selectedId)
+            if (actionListSelectionOwner != owner || actionListSelection != Selected)
             {
-                actionListSelectionOwner = owner; actionListSelectionId = selectedId;
+                actionListSelectionOwner = owner; actionListSelection = Selected;
                 if (Selected != null && layout?.collapsedActionCategories?.Contains(ActionCategory(Selected)) == true)
                     SetActionCategoryCollapsed(owner, ActionCategory(Selected), false);
             }
@@ -116,8 +116,8 @@ namespace CombatEditor.Authoring
             var grip = new Label("≡") { name = "动作排序手柄-" + id, pickingMode = PickingMode.Ignore };
             grip.style.width = 14; grip.style.unityTextAlign = TextAnchor.MiddleCenter; grip.style.opacity = .5f;
             row.Add(grip);
-            var button = new Button(() => SelectListAction(owner, id)) { name = "动作列表项-" + id, text = action.displayName,
-                tooltip = action.displayName + "\n动作分类：" + CategoryName(category) + "\n英文别名：" + action.aliases + "\n左键选择；在分类内拖动排序；右键删除动作" };
+            var button = new Button(() => SelectListAction(owner, action)) { name = "动作列表项-" + id, text = action.displayName,
+                tooltip = action.displayName + "\n动作分类：" + CategoryName(category) + "\n英文别名：" + action.aliases + "\n左键选择；在分类内拖动排序；右键复制或删除动作" };
             button.style.flexGrow = 1; button.style.flexShrink = 1; button.style.minWidth = 0;
             button.style.minHeight = 28; button.style.height = StyleKeyword.Auto;
             button.style.whiteSpace = WhiteSpace.Normal; button.style.overflow = Overflow.Hidden;
@@ -125,12 +125,19 @@ namespace CombatEditor.Authoring
             if (index == selected) button.style.backgroundColor = new Color(.22f, .4f, .55f);
             button.AddManipulator(new ContextualMenuManipulator(evt =>
             {
+                evt.menu.AppendAction("复制动作", _ =>
+                {
+                    if (!owner || owner != set || owner.actions?.Contains(action) != true) return;
+                    SelectListAction(owner, action);
+                    Duplicate();
+                }, _ => owner && set == owner && owner.actions?.Contains(action) == true
+                    ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
                 evt.menu.AppendAction("删除动作", _ => RequestDeleteAction(owner, id),
                     _ => set == owner && owner && owner.actions?.Any(item => item != null && item.id == id) == true
                         ? DropdownMenuAction.Status.Normal : DropdownMenuAction.Status.Disabled);
                 evt.StopPropagation();
             }));
-            row.Add(button); group.Add(row); actionListRows.Add((id, category, row));
+            row.Add(button); group.Add(row); actionListRows.Add((action, category, row));
             row.RegisterCallback<PointerDownEvent>(evt =>
             {
                 if (evt.button != 0 || set != owner) return;
@@ -157,7 +164,7 @@ namespace CombatEditor.Authoring
                 bool dragged = actionDragging; string targetId = actionDropId; bool after = actionDropAfter;
                 EndActionListDrag(); evt.StopImmediatePropagation();
                 if (dragged) ReorderActionList(owner, id, targetId, after);
-                else SelectListAction(owner, id);
+                else SelectListAction(owner, action);
             }, TrickleDown.TrickleDown);
             row.RegisterCallback<PointerCaptureOutEvent>(_ => { if (actionDragView == row) EndActionListDrag(); });
             row.RegisterCallback<PointerCancelEvent>(_ => EndActionListDrag());
@@ -169,10 +176,10 @@ namespace CombatEditor.Authoring
             }, TrickleDown.TrickleDown);
         }
 
-        void SelectListAction(CombatActionSet owner, string id)
+        void SelectListAction(CombatActionSet owner, CombatAction action)
         {
             if (!owner || set != owner) return;
-            int index = owner.actions?.FindIndex(a => a != null && a.id == id) ?? -1;
+            int index = owner.actions?.IndexOf(action) ?? -1;
             if (index >= 0) Select(index);
         }
 
@@ -188,9 +195,9 @@ namespace CombatEditor.Authoring
             if (!actionDragging || actionDragOwner != set || assets == null || !assets.contentViewport.worldBound.Contains(actionDragPosition)) return;
             foreach (var item in actionListRows)
             {
-                if (item.id == actionDragId || item.category != actionDragCategory || !actionCategoryViews[item.category].value ||
+                if (item.action.id == actionDragId || item.category != actionDragCategory || !actionCategoryViews[item.category].value ||
                     !item.view.worldBound.Contains(actionDragPosition)) continue;
-                actionDropId = item.id; actionDropView = item.view;
+                actionDropId = item.action.id; actionDropView = item.view;
                 actionDropAfter = actionDragPosition.y >= item.view.worldBound.center.y;
                 item.view.style.borderTopColor = item.view.style.borderBottomColor = new Color(.35f, .65f, 1);
                 if (actionDropAfter) item.view.style.borderBottomWidth = 2; else item.view.style.borderTopWidth = 2;

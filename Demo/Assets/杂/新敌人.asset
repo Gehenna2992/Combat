@@ -12,9 +12,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: d0d79140612f48e58c0736bf83b6b253, type: 3}
   m_Name: "\u65B0\u654C\u4EBA"
   m_EditorClassIdentifier: 
-  displayName: "\u654C\u4EBA\u653B\u51FB1"
+  displayName: "\u88AB\u5F39\u53CD"
   aliases: enemy opponent
   actionSet: {fileID: 11400000, guid: 42c8f3618d104504081330253e5b7940, type: 2}
   behaviorTree: {fileID: 11400000, guid: 6f5f2c319bb87564f81692064544ee78, type: 2}
-  initialHealth: 100
+  autoFollowPlayer: 1
+  autoFollowStopDistance: 2.2
+  autoFollowFallbackSpeed: 3
+  initialHealth: 300
   initialResource: 100

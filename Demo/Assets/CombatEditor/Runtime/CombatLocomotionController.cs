@@ -169,11 +169,26 @@ namespace CombatEditor
             LastDecision = null;
         }
 
+        // A paused enemy no longer ticks stop transitions. Release the running pose as well as the velocity.
+        internal void StopFollowing()
+        {
+            Suspend();
+            if (!profile || driver == null) return;
+            var idle = profile.states?.Find(binding => binding?.role == CombatLocomotionStateRole.Idle);
+            if (idle == null || FindState(false, out _) == idle && FindState(true, out _) == null) return;
+            driver.TryPlayLocomotionState(profile, idle.id, 0, out _);
+        }
+
         /// <param name="input">世界 X/Z 方向；与动作输入的八方向定义一致。</param>
         /// <param name="delta">动作和卡肉消耗后，允许基础移动推进的秒数。</param>
         public void Tick(Vector2 input, float delta, float yaw, bool grounded, bool controlEnabled, bool actionActive,
             CombatConditionContext conditions, IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates,
             out Vector3 displacement, out float rotation)
+            => Tick(input, delta, yaw, grounded, controlEnabled, actionActive, conditions, predicates, out displacement, out rotation, true);
+
+        internal void Tick(Vector2 input, float delta, float yaw, bool grounded, bool controlEnabled, bool actionActive,
+            CombatConditionContext conditions, IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates,
+            out Vector3 displacement, out float rotation, bool allowActionRequests)
         {
             displacement = Vector3.zero; rotation = 0;
             if (!profile || profile.control == null || !profile.control.enabled || driver == null) return;
@@ -207,7 +222,7 @@ namespace CombatEditor
             var visible = transitioning ? FindState(true, out _) ?? source : source;
             TrackStateDuration(visible, delta);
             if (source == null) { Notify("当前 Controller 状态没有移动绑定，请检查状态路径和默认 Idle。", true); velocity = Vector3.zero; return; }
-            if (!transitioning && !directInterrupt && Select(source, state, input, moving, yaw, grounded, conditions, predicates, delta)) return;
+            if (!transitioning && !directInterrupt && Select(source, state, input, moving, yaw, grounded, conditions, predicates, delta, allowActionRequests)) return;
 
             // A newly admitted rule can expose its target immediately, before the first blend tick.
             var target = FindState(true, out _) ?? FindState(false, out _);
@@ -374,7 +389,8 @@ namespace CombatEditor
         Vector2 currentInput;
 
         bool Select(CombatLocomotionStateBinding source, AnimatorStateInfo state, Vector2 input, bool moving, float yaw,
-            bool grounded, CombatConditionContext conditions, IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates, float delta)
+            bool grounded, CombatConditionContext conditions, IReadOnlyDictionary<string, Func<CombatConditionContext, CombatConditionResult>> predicates,
+            float delta, bool allowActionRequests)
         {
             currentInput = input; eligible.Clear();
             Pending selected = null; CombatLocomotionTransitionRule selectedRule = null; CombatLocomotionDecision selectedDecision = null;
@@ -382,7 +398,7 @@ namespace CombatEditor
             foreach (var rule in profile.transitions ?? new List<CombatLocomotionTransitionRule>())
             {
                 if (rule == null || !rule.enabled || rule.sourceId != source.id) continue;
-                if (rule.requestAction && (requestAction == null || delta <= 0 || moving ||
+                if (rule.requestAction && (!allowActionRequests || requestAction == null || delta <= 0 || moving ||
                     stationaryInputSeconds + .000001f < rule.minimumSourceStateSeconds)) continue;
                 requests.TryGetValue(rule.id, out var pending);
                 if (!Triggered(rule, source, state, moving, grounded, pending)) continue;

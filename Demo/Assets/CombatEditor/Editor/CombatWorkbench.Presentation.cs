@@ -115,6 +115,8 @@ namespace CombatEditor.Authoring
         void AddCommonConfigurationTools(ToolbarMenu menu)
         {
             menu.menu.AppendAction("公共配置/输入与战斗模组",_=>CombatConfigurationWindow.Open(set));
+            menu.menu.AppendAction("公共配置/连招组",_=>CombatComboGroupWindow.Open(set),
+                _=>set?DropdownMenuAction.Status.Normal:DropdownMenuAction.Status.Disabled);
             menu.menu.AppendAction("公共配置/属性、Buff 与状态规则",_=>CombatAbilityEditor.Open(set));
             menu.menu.AppendAction("公共配置/队伍配置",_=>CombatTeamEditor.OpenForActionSet(set),
                 _=>set?DropdownMenuAction.Status.Normal:DropdownMenuAction.Status.Disabled);

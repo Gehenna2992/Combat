@@ -123,13 +123,7 @@ namespace CombatEditor.Authoring
             if (previewMessage != null) previewMessage.text = message;
             // A diagnostic belongs to the rule and cut that produced it, even after the user opens asset settings.
             var diagnosticProfile = profile;
-            var rule = SelectedTransition;
-            if (rule == null && profile && !FootstepMode)
-            {
-                // Free preview may have a matching saved rule; never guess between parallel branches.
-                var matches = profile.transitions?.Where(item => item != null && item.sourceId == sourceId && item.targetId == targetId).Take(2).ToArray();
-                if (matches?.Length == 1) rule = matches[0];
-            }
+            var rule = SelectedTransition ?? UniquePairRule();
             string ruleId = rule?.id;
             float diagnosticCut = sourceCut;
             bool showPreviewSettings = message != null && message.Contains("模型");
@@ -194,7 +188,12 @@ namespace CombatEditor.Authoring
                 profile.transitions.Count(item => item?.id == rule.id) == 1)
             {
                 bool inherited = rule.strategy && !rule.overrideStrategy;
-                string field = ConfigurationFieldName(fieldName);
+                string field = fieldName switch
+                {
+                    nameof(rule.minimumSourceStateSeconds) when rule.requestAction => "连续静止时长（秒）",
+                    nameof(rule.windowStart) when rule.trigger == CombatLocomotionTrigger.StateEnding => "移动规则来源播放进度",
+                    _ => ConfigurationFieldName(fieldName)
+                };
                 if (inherited && (field == "移动规则速度协调" || field == "移动规则起播方式" ||
                     field == "移动规则混合时长" || field == "移动规则目标起点" || field == "移动规则锚点时间"))
                 {
@@ -258,7 +257,8 @@ namespace CombatEditor.Authoring
             nameof(CombatLocomotionTransitionRule.departureMode) => "移动规则离开时机",
             nameof(CombatLocomotionTransitionRule.departureEvent) => "移动规则离开事件",
             nameof(CombatLocomotionTransitionRule.maxWaitSeconds) => "移动规则最长等待",
-            nameof(CombatLocomotionTransitionRule.windowStart) => "移动规则时间窗口结束",
+            nameof(CombatLocomotionTransitionRule.windowStart) => "移动规则时间窗口开始",
+            nameof(CombatLocomotionTransitionRule.windowEnd) => "移动规则时间窗口结束",
             nameof(CombatLocomotionTransitionRule.conditions) => "移动规则通用条件",
             nameof(CombatLocomotionTransitionSettings.mode) => "移动规则起播方式",
             nameof(CombatLocomotionTransitionSettings.blendSeconds) => "移动规则混合时长",

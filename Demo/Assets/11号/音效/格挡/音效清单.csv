@@ -1,0 +1,13 @@
+﻿相对路径,分类,时长（秒）,声道数,匹配的事件名,事件 ID,媒体 ID,备注
+11号专属\11号_ParryGP_格挡.wav,格挡,4.403,2,play_sfx_char_skill_longinus_attack_parrygp,1229592809,922398522,优先试听。用于格挡成功时的反馈
+格挡动作拟音\11号_ParryAid_H_End_收尾.wav,动作拟音,1.66,2,play_sfx_char_foley_longinus_attack_parryaid_h_end,460111819,763716085,动作伴随声，可按对应动画选用
+格挡动作拟音\11号_ParryAid_H_动作.wav,动作拟音,1.046,2,play_sfx_char_foley_longinus_attack_parryaid_h,2428992041,279908134,动作伴随声，可按对应动画选用
+格挡动作拟音\11号_ParryAid_L_End_收尾.wav,动作拟音,1.425,2,play_sfx_char_foley_longinus_attack_parryaid_l_end,1003812975,350800428,动作伴随声，可按对应动画选用
+格挡动作拟音\11号_ParryAid_L_Start_起手.wav,动作拟音,1.209,2,play_sfx_char_foley_longinus_attack_parryaid_l_start,887922124,983705148,动作伴随声，可按对应动画选用
+格挡反击\11号_ParryAttack_1_反击.wav,反击,2.008,2,play_sfx_char_skill_longinus_attack_parryattack_1,2486075564,713506014,格挡后反击时可选
+格挡反击\11号_ParryAttack_2_反击.wav,反击,4.432,2,play_sfx_char_skill_longinus_attack_parryattack_2,2486075567,133299855,格挡后反击时可选
+通用格挡撞击\通用_ParryAid_轻格挡.wav,通用格挡撞击,3.397,2,play_sfx_char_skill_parryaid_light_sword_hit,2129258614,47231871,通用 Sword Hit 事件，未确认 11 号每次格挡都会调用
+通用格挡撞击\通用_ParryAid_重格挡_1.wav,通用格挡撞击,3.605,2,play_sfx_char_skill_parryaid_heavy_sword_hit_1,290677151,652640247,通用 Sword Hit 事件，未确认 11 号每次格挡都会调用
+通用格挡撞击\通用_ParryAid_重格挡_2_变体A.wav,通用格挡撞击,3.605,2,play_sfx_char_skill_parryaid_heavy_sword_hit_2,290677148,451114794,通用 Sword Hit 事件，未确认 11 号每次格挡都会调用
+通用格挡撞击\通用_ParryAid_重格挡_2_变体B.wav,通用格挡撞击,6.181,2,play_sfx_char_skill_parryaid_heavy_sword_hit_2,290677148,848345958,通用 Sword Hit 事件，未确认 11 号每次格挡都会调用
+通用格挡撞击\通用_ParryAid_重格挡_2_变体C.wav,通用格挡撞击,6.181,2,play_sfx_char_skill_parryaid_heavy_sword_hit_2,290677148,699461982,通用 Sword Hit 事件，未确认 11 号每次格挡都会调用

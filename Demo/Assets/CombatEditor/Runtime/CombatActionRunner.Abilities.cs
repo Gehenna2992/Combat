@@ -76,7 +76,8 @@ namespace CombatEditor
         CombatAbilityDefinition EnteringAbility(CombatAction action, CombatActionInstance previous, ActionTransition edge)
             => abilitiesByAction.TryGetValue(action.id, out var bound) ? bound :
                 edge != null || ReferenceEquals(previous, sustainExitSource) ? previous?.Ability : null;
-        bool ValidateAbility(CombatAction action, CombatActionInstance previous, ActionTransition edge, long requestId, out string reason)
+        bool ValidateAbility(CombatAction action, CombatActionInstance previous, ActionTransition edge,
+            long requestId, CombatProbabilityRolls rolls, out string reason)
         {
             reason = "";
             abilitiesByAction.TryGetValue(action.id, out var ability);
@@ -85,7 +86,7 @@ namespace CombatEditor
             if ((ability != null || configured) && CooldownRemaining(cooldownKey) > 0)
                 reason = (ability?.displayName ?? action.displayName) + "冷却中，剩余 " + CooldownRemaining(cooldownKey).ToString("F2") + " 秒";
             if (reason.Length == 0 && configured && Effects.CanSpend(action.skill.costs, out reason))
-                Evaluate(action.skill.conditions, previous, out reason, action.id, cooldownKey, requestId);
+                Evaluate(action.skill.conditions, previous, out reason, action.id, cooldownKey, requestId, rolls);
             if (reason.Length == 0 && ResolveEffects(Context.Target) == null)
             {
                 var enteringAbility = EnteringAbility(action, previous, edge);
@@ -272,7 +273,8 @@ namespace CombatEditor
             var source = Current;
             bool automaticPoints = ActionInputEnabled && source != null && source.ModuleId == ActiveModuleId &&
                 source.Definition.transitions.Exists(edge => edge.IsAutomatic);
-            if (realDelta == 0 || !splitEffects && !automaticPoints)
+            bool hitResultInterrupts = source?.Definition.interruptWindows.Exists(window => window.hitRequirement != CombatInterruptHitRequirement.None) == true;
+            if (realDelta == 0 || !splitEffects && !automaticPoints && !hitResultInterrupts)
             { TickStep(realDelta); return; }
             advancingEffectClock = true;
             float totalActionDelta = 0;
@@ -303,6 +305,13 @@ namespace CombatEditor
                             foreach (var cue in instance.Definition.audioCues) Boundary(cue.start);
                             foreach (var cue in instance.Definition.effectCues) { Boundary(cue.start); Boundary(cue.end); }
                             foreach(var window in instance.Definition.windows) { Boundary(window.start); Boundary(window.end); }
+                            // A result settled later in the same external tick must not reopen an expired window.
+                            foreach (var window in instance.Definition.interruptWindows)
+                            {
+                                if (window.hitRequirement == CombatInterruptHitRequirement.None) continue;
+                                Boundary(window.start);
+                                Boundary(window.end);
+                            }
                             if(sustain?.enabled==true){Boundary(sustain.start);Boundary(sustain.end);}
                             if (ActionInputEnabled && instance.ModuleId == ActiveModuleId)
                                 foreach (var edge in instance.Definition.transitions)

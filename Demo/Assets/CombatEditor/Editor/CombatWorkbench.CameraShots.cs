@@ -21,6 +21,7 @@ namespace CombatEditor.Authoring
 
             var selectedKey = timeline.SelectedCameraKeyframe;
             var key = selectedKey ?? shot.keyframes?.Find(item => item != null && item.normalizedTime == 0);
+            if (key?.useGameplayCamera ?? shot.useGameplayCamera) return null;
             float time = key == null ? shot.startTime : Mathf.Lerp(shot.startTime, shot.endTime, key.normalizedTime);
             if (preview.Cursor != time) PreviewCameraShot(shot, key);
             if (!preview.BeginCameraShotPlacement(shot)) return null;
@@ -85,8 +86,15 @@ namespace CombatEditor.Authoring
                     timeline.AddCameraKeyframeAtCursor();
                     return;
                 }
-            if (selectedShot.keyframes?.Exists(item => item != null && item.normalizedTime == 0) != true)
+            var firstKey = selectedShot.keyframes?.Find(item => item != null && item.normalizedTime == 0);
+            if (firstKey == null)
                 InspectorSection("起始构图", () => DrawCameraFraming(shot, selectedShot, null));
+            else if (GUILayout.Button("编辑起始构图（第 0 帧）"))
+            {
+                action.serializedObject.ApplyModifiedProperties();
+                timeline.SelectCameraKeyframe(firstKey.id);
+                return;
+            }
             InspectorSection("镜头切换", () =>
             {
                 DrawCameraBlend(shot.FindPropertyRelative("blendIn"), "切入时长（秒）",
@@ -98,22 +106,34 @@ namespace CombatEditor.Authoring
 
         void DrawCameraFraming(SerializedProperty framing, CombatCameraShot shot, CombatCameraKeyframe key)
         {
+            var useGameplay = framing.FindPropertyRelative("useGameplayCamera");
+            var liveLabel = new GUIContent("实际镜头位置", "用实时跟随镜头的位置、朝向和视野参与运镜。可用作起点或回到跟随视角的关键帧。");
+            const string hint = "预览按镜头配置展示初始视角。Play 模拟和正式运行时使用实时视角，包含转向、缩放和避障。";
             var fieldOfView = new GUIContent("垂直视野（°）", "减小角度会收紧画面，适合特写。");
             if (preview?.PlacingCameraShot == true && !preview.DraggingCameraShot)
             {
-                EditorGUILayout.LabelField(new GUIContent("在预览视口摆放镜头", "右键转向，右键加 WASDQE 移动，滚轮缩放。"));
                 using (var edit = new EditorGUI.ChangeCheckScope())
                 {
-                    preview.ShotPlacementFov = EditorGUILayout.Slider(fieldOfView, preview.ShotPlacementFov, 1, 179);
+                    preview.PlacementUsesGameplayCamera = EditorGUILayout.ToggleLeft(liveLabel, preview.PlacementUsesGameplayCamera);
+                    if (preview.PlacementUsesGameplayCamera) EditorGUILayout.HelpBox(hint, MessageType.Info);
+                    else
+                    {
+                        EditorGUILayout.LabelField(new GUIContent("在预览视口摆放镜头", "右键转向，右键加 WASDQE 移动，滚轮缩放。"));
+                        preview.ShotPlacementFov = EditorGUILayout.Slider(fieldOfView, preview.ShotPlacementFov, 1, 179);
+                    }
                     if (edit.changed) Repaint();
                 }
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     if (GUILayout.Button("保存构图") && preview.TryGetCameraShotPlacement(out var offset, out var lookAt, out var fov))
                     {
-                        framing.FindPropertyRelative("offset").vector3Value = offset;
-                        framing.FindPropertyRelative("lookAtOffset").vector3Value = lookAt;
-                        framing.FindPropertyRelative("fieldOfView").floatValue = fov;
+                        useGameplay.boolValue = preview.PlacementUsesGameplayCamera;
+                        if (!useGameplay.boolValue)
+                        {
+                            framing.FindPropertyRelative("offset").vector3Value = offset;
+                            framing.FindPropertyRelative("lookAtOffset").vector3Value = lookAt;
+                            framing.FindPropertyRelative("fieldOfView").floatValue = fov;
+                        }
                         framing.serializedObject.ApplyModifiedProperties();
                         EndCameraShotPlacement();
                         RefreshSelection();
@@ -130,9 +150,15 @@ namespace CombatEditor.Authoring
                 if (GUILayout.Button(new GUIContent("摆放镜头", "在姿态视口用和 Scene 一样的鼠标操作取景，再保存构图。")))
                 {
                     PreviewCameraShot(shot, key);
-                    preview?.BeginCameraShotPlacement(shot);
+                    if (preview.BeginCameraShotPlacement(shot)) preview.PlacementUsesGameplayCamera = useGameplay.boolValue;
                     UpdateStatus();
                 }
+            }
+            useGameplay.boolValue = EditorGUILayout.ToggleLeft(liveLabel, useGameplay.boolValue);
+            if (useGameplay.boolValue)
+            {
+                EditorGUILayout.HelpBox(hint, MessageType.Info);
+                return;
             }
             DrawCameraShotOffset(framing.FindPropertyRelative("offset"), "镜头位置（米）",
                 "以角色为原点，X 向右，Y 向上，Z 向前。Z 为正时，镜头位于角色前方。");

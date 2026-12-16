@@ -26,6 +26,32 @@ namespace CombatEditor.Authoring
         CombatLocomotionTransitionRule SelectedTransition => profile && !FootstepMode ? profile.FindTransition(selectedTransitionId) : null;
         public string SelectedTransitionId => SelectedTransition?.id;
 
+        CombatLocomotionTransitionRule UniquePairRule()
+        {
+            if (!profile || FootstepMode || profile.transitions == null) return null;
+            CombatLocomotionTransitionRule match = null;
+            foreach (var rule in profile.transitions)
+            {
+                if (rule == null || rule.requestAction || rule.sourceId != sourceId || rule.targetId != targetId) continue;
+                if (match != null) return null;
+                match = rule;
+            }
+            return match;
+        }
+
+        // An unmarked Idle / Walk pair has no foot phases for the free preview to match.
+        // Use a single saved fixed-start transition for playback only, without selecting it.
+        CombatLocomotionTransitionRule PreviewRule()
+        {
+            var selected = SelectedTransition;
+            if (selected != null || FootstepMode) return selected;
+            if (Source?.footstepProfile?.markers?.Count != 0 && Target?.footstepProfile?.markers?.Count != 0) return null;
+            var rule = UniquePairRule();
+            return rule != null && rule.enabled && !rule.HasSourceWindow &&
+                rule.departureMode == CombatLocomotionDepartureMode.Immediate &&
+                rule.EffectiveSettings?.mode == CombatLocomotionTransitionMode.FixedStart ? rule : null;
+        }
+
         void BuildNetworkViews(VisualElement centerPane, VisualElement timelinePane)
         {
             relationshipView?.Dispose();
@@ -69,7 +95,7 @@ namespace CombatEditor.Authoring
             simulator.style.display = !FootstepMode && simulationToggle.value ? DisplayStyle.Flex : DisplayStyle.None;
             simulationToggle.SetEnabled(!FootstepMode);
             relationshipView.Bind(profile, selectedBindingId, selectedTransitionId);
-            timelineTab.tooltip = FootstepMode ? "标记保存在各自的脚步素材中，可被多个状态重复使用。" : SelectedTransition != null
+            timelineTab.tooltip = FootstepMode ? "标记保存在各自的脚步素材中，可被多个状态重复使用。" : PreviewRule() != null
                 ? "预览从来源第一帧开始，切换后播放目标。预览切换／请求时间只用于查看姿态；实际 WASD、松键等待与自动跳转请在 Play 模拟中验证。"
                 : "当前为自由衔接预览，参数尚未保存为规则。选中连线后可以保存参数，并检查该规则的来源窗口与条件。";
         }
@@ -126,10 +152,13 @@ namespace CombatEditor.Authoring
         void RefreshRulePreviewControls()
         {
             if (blendTools == null) return;
-            var rule = SelectedTransition;
-            bool editable = rule == null || !rule.requestAction && (!rule.strategy || rule.overrideStrategy);
+            var rule = PreviewRule();
+            bool automatic = rule != null && SelectedTransition == null;
+            bool editable = rule == null || !automatic && !rule.requestAction && (!rule.strategy || rule.overrideStrategy);
             blendTools.SetEnabled(editable); anchorTools.SetEnabled(editable);
-            sourcePicker.SetEnabled(rule == null); targetPicker.SetEnabled(rule == null);
+            blendTools.tooltip = automatic ? "正在预览已保存的规则。选中连线可修改混合时长。" : "";
+            ViewRoot.Q<FloatField>("移动混合时长").SetValueWithoutNotify(automatic ? rule.EffectiveSettings.blendSeconds : blendSeconds);
+            sourcePicker.SetEnabled(SelectedTransition == null); targetPicker.SetEnabled(SelectedTransition == null);
             bool sameState = rule?.trigger == CombatLocomotionTrigger.ActionMovementInterrupted && rule.sourceId == rule.targetId;
             bool fixedStart = rule != null && rule.EffectiveSettings?.mode != CombatLocomotionTransitionMode.FootstepSync;
             bool waitFoot = rule?.departureMode == CombatLocomotionDepartureMode.NextFootstep;
@@ -142,7 +171,7 @@ namespace CombatEditor.Authoring
             if (sameState) blendTools.style.display = DisplayStyle.None;
             ViewRoot.Q("移动速度协调").style.display = fixedStart ? DisplayStyle.None : DisplayStyle.Flex;
             var simulationCheck = ViewRoot.Q<Button>("检查模拟移动规则");
-            if (simulationCheck != null) simulationCheck.SetEnabled(rule != null);
+            if (simulationCheck != null) simulationCheck.SetEnabled(SelectedTransition != null);
         }
 
         void UpdatePreviewSetting(string title, Action<CombatLocomotionTransitionSettings> ruleChange, Action freeChange)

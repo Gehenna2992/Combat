@@ -78,7 +78,7 @@ namespace CombatEditor
         internal void ApplyResponse(CombatReactionRole role, CombatHitResult hit)
         {
             if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { Stop("生命耗尽"); return; }
-            if (role == CombatReactionRole.Defender && hit.reactionSuppressed) return;
+            if (role == CombatReactionRole.Defender && (hit.reactionSuppressed || hit.skipHitReaction)) return;
             var rule = Responses.Select(role, hit);
             if (!string.IsNullOrEmpty(rule?.actionId))
             {

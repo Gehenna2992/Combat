@@ -205,16 +205,11 @@ namespace CombatEditor.Authoring
                 if (location.Asset is CombatActionSet) CombatConfigurationWindow.Open(location.Owner);
                 Selection.activeObject = location.Asset; EditorGUIUtility.PingObject(location.Asset);
             }
-            else if (location.Owner != set)
+            else
             {
-                var window = CreateInstance<CombatWorkbench>();
-                window.titleContent = new GUIContent("战斗动作 · " + location.Owner.displayName);
-                window.set = location.Owner; window.selected = location.Owner.actions.IndexOf(location.Action);
-                window.Show(); if (window.assets == null) window.CreateGUI();
-                window.NavigateLocalExecution(location);
-                location.Note = "已在独立工作台打开模组动作，原试打现场与执行记录已保留。";
+                var window = NavigateActionConfiguration(location);
+                if (window != this) location.Note = "已在独立工作台打开模组动作，原试打现场与执行记录已保留。";
             }
-            else NavigateLocalExecution(location);
             SetCombatDiagnostic(DiagnosticGroup("combat.execution-navigation"), CombatDiagnosticEntry.Info("located", "执行记录定位",
                 (location.Note ?? "已定位配置。") + " " + runtimeNote, location.Asset ? location.Asset : location.Owner));
             UpdateStatus(); Repaint(); return true;
@@ -236,8 +231,146 @@ namespace CombatEditor.Authoring
                 "修改并保存配置后，在 Play 模拟窗口点击“重置”或重新启动验证。";
         }
 
+        List<CombatDiagnosticEntry> ActionValidationErrors(CombatActionSet root, string prefix, string source)
+        {
+            var locations = new CombatValidationLocations();
+            var errors = CombatValidation.Validate(root, null, locations);
+            return errors.Select((message, index) => CombatDiagnosticEntry.Error(prefix + index, source, message, root,
+                locations.TryGet(index, out var target) ? ValidationLocator(root, target, this) :
+                CombatConfigurationWindow.GetAbilityLibraryLocator(root, message))).ToList();
+        }
+
+        internal static Action ValidationLocator(CombatActionSet root, CombatValidationTarget target, CombatWorkbench host = null)
+        {
+            if (target.Action == null)
+                return () => CombatAbilityEditor.OpenDiagnostic(root, target);
+            if (target.Item is ActionTransition shared && !string.IsNullOrEmpty(shared.inheritedComboGroupId))
+                return () =>
+                {
+                    var group = CombatComboRules.FindGroup(root, shared.inheritedComboGroupId);
+                    if (group?.sharedTransitions?.Any(rule => rule != null && rule.id == shared.id) == true)
+                        CombatComboGroupWindow.Open(root, group.id, shared.id, target.Field);
+                    else if (focusedWindow)
+                        focusedWindow.ShowNotification(new GUIContent("该共享跳转已移除，请重新校验。"));
+                };
+            return () =>
+            {
+                var action = target.Action;
+                var owner = !root ? null : root.actions?.Contains(action) == true ? root :
+                    root.modules?.FirstOrDefault(module => module && module.actionSet && module.actionSet.actions?.Contains(action) == true)?.actionSet;
+                if (!owner)
+                {
+                    if (focusedWindow) focusedWindow.ShowNotification(new GUIContent("该动作已移除，请重新校验。"));
+                    return;
+                }
+                var location = new ExecutionLocation { Owner = owner, Action = action };
+                switch (target.Item)
+                {
+                    case CombatWindow window: location.Item = CombatTimelineItem.Window; location.SelectionId = window.id; break;
+                    case ActionTransition edge: location.Item = CombatTimelineItem.Transition; location.SelectionId = edge.id; break;
+                    case CombatInterruptWindow interrupt: location.Item = CombatTimelineItem.InterruptWindow; location.SelectionId = interrupt.id; break;
+                    case CombatSyncMarker marker: location.Item = CombatTimelineItem.SyncMarker; location.SelectionId = marker.id; break;
+                    case CombatBuffCue cue: location.Item = CombatTimelineItem.Buff; location.SelectionId = cue.id; break;
+                    case CombatAction _ when target.Field == nameof(action.rootMotion): location.Item = CombatTimelineItem.Animation; break;
+                    default:
+                        if (target.Item != null && ReferenceEquals(target.Item, action.skill)) location.Item = CombatTimelineItem.Activation;
+                        break;
+                }
+                if (!host)
+                {
+                    host = GetWindow<CombatWorkbench>();
+                    host.titleContent = new GUIContent("战斗工作台");
+                    host.Show();
+                    if (host.assets == null) host.CreateGUI();
+                    if (!host.set) host.ApplyActionSet(owner, action.id);
+                }
+                if (host.showLocomotion && host.set == owner) host.SetWorkbenchPage(false);
+                var destination = host.NavigateActionConfiguration(location);
+                destination.HighlightValidationTarget(location, target);
+                if (!destination.PreviewSuspended && destination.preview?.World == null) destination.Seek(0);
+                else destination.preview?.Pause();
+                destination.Focus();
+            };
+        }
+
+        readonly CombatFieldHighlight controlHighlight = new CombatFieldHighlight();
+
+        void ClearValidationHighlight()
+        {
+            controlHighlight.Clear();
+            highlightedTarget = null;
+            highlightedField = null;
+            scrollToHighlight = false;
+        }
+
+        void HighlightValidationTarget(ExecutionLocation location, CombatValidationTarget target)
+        {
+            motionMessage = null;
+            if (timeline.SelectionKind != location.Item)
+            {
+                ShowNotification(new GUIContent("该时间轴条目已变化，请重新校验。"));
+                return;
+            }
+            switch (target.Field)
+            {
+                case nameof(CombatAction.rootMotion):
+                    motionExpanded = true;
+                    HighlightConfiguration(location.Action, target.Field);
+                    break;
+                case "start":
+                case "time":
+                case "end":
+                    controlHighlight.Flash(target.Field == "end" ? endField : startField);
+                    break;
+                case nameof(ActionTransition.targetId):
+                    HighlightConfiguration(timeline.SelectedTransitionSource, target.Field);
+                    break;
+                case null:
+                    controlHighlight.Flash(detailTitle);
+                    break;
+                default:
+                    HighlightConfiguration(target.Item, target.Field);
+                    break;
+            }
+        }
+
+        object highlightedTarget;
+        string highlightedField;
+        bool scrollToHighlight;
+        double highlightUntil;
+
+        void HighlightConfiguration(object target, string field)
+        {
+            highlightedTarget = target;
+            highlightedField = field;
+            scrollToHighlight = true;
+            highlightUntil = EditorApplication.timeSinceStartup + 3;
+            detail.MarkDirtyRepaint();
+        }
+
+        void HighlightLastControl(object target, string field)
+        {
+            if (Event.current.type != EventType.Repaint || !ReferenceEquals(highlightedTarget, target) || highlightedField != field) return;
+            CombatFieldHighlight.DrawLast(detail, highlightUntil, ref scrollToHighlight, ref inspectorScroll);
+        }
+
+        CombatWorkbench NavigateActionConfiguration(ExecutionLocation location)
+        {
+            var window = this;
+            if (location.Owner != set)
+            {
+                window = CreateInstance<CombatWorkbench>();
+                window.titleContent = new GUIContent("战斗动作 · " + location.Owner.displayName);
+                window.set = location.Owner; window.selected = location.Owner.actions.IndexOf(location.Action);
+                window.Show(); if (window.assets == null) window.CreateGUI();
+            }
+            window.NavigateLocalExecution(location);
+            return window;
+        }
+
         void NavigateLocalExecution(ExecutionLocation location)
         {
+            ClearValidationHighlight();
             // Select()/Seek() intentionally rebuild preview state. Evidence navigation only changes authoring selection.
             executionNavigationActive = true;
             try
@@ -247,6 +380,7 @@ namespace CombatEditor.Authoring
                 selected = set.actions.IndexOf(location.Action); inspectorScroll = Vector2.zero;
                 if (!MatchingActionIndices(set, filter).Contains(selected)) { filter = ""; search?.SetValueWithoutNotify(""); }
                 timeline?.ClearSelection(); RefreshList(); RefreshSelection(); ShowEditorTab(true);
+                if (actionCategoryViews.TryGetValue(ActionCategory(location.Action), out var category)) category.value = true;
                 switch (location.Item)
                 {
                     case CombatTimelineItem.Window: timeline.SelectWindow(location.SelectionId); if (location.HitPage >= 0) SetHitInspectorPage(location.HitPage); break;
@@ -265,8 +399,9 @@ namespace CombatEditor.Authoring
                 UpdateDetails(); timeline.RevealSelection();
                 assets?.schedule.Execute(() =>
                 {
-                    var button = assets.Q<Button>("动作列表项-" + location.Action.id);
-                    if (button != null) assets.ScrollTo(button);
+                    if (Selected != location.Action) return;
+                    var row = actionListRows.Find(item => ReferenceEquals(item.action, location.Action)).view;
+                    if (row != null) assets.ScrollTo(row);
                 });
             }
             finally { executionNavigationActive = false; }

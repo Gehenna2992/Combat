@@ -12,21 +12,151 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e89a09eb8e2345ed85a17f6ad0fb1537, type: 3}
   m_Name: "\u654C\u4EBA\u79FB\u52A8"
   m_EditorClassIdentifier: 
-  displayName: "\u79FB\u52A8\u72B6\u6001\u7ED1\u5B9A"
+  displayName: "\u654C\u4EBA\u79FB\u52A8"
   aliases: locomotion controller
-  controller: {fileID: 0}
+  controller: {fileID: 9100000, guid: 06993f452c8688e4e9df0621ad039924, type: 2}
   actionSet: {fileID: 11400000, guid: 42c8f3618d104504081330253e5b7940, type: 2}
-  footstepSet: {fileID: 0}
+  footstepSet: {fileID: 11400000, guid: 2a2c6c33212afcd42976949011548f49, type: 2}
   control:
-    enabled: 0
-    speedSource: 1
-    targetSpeed: 2
+    enabled: 1
+    speedSource: 2
+    targetSpeed: 3
     acceleration: 8
     turnSpeed: 540
     deceleration: 12
     quickTurnSeconds: 0.2
     quickTurnMinAngle: 150
-  states: []
-  transitions: []
+  states:
+  - id: 274bc1140286492cb58ae9f66517ed80
+    displayName: DubiousHero_Ani_Idle
+    aliases: DubiousHero_Ani_Idle
+    stateFullPath: Base Layer.DubiousHero_Ani_Idle
+    layer: 0
+    footstepProfile: {fileID: 8140775913890946389, guid: 2a2c6c33212afcd42976949011548f49, type: 2}
+    role: 1
+    motionSource: 1
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 06993f452c8688e4e9df0621ad039924, type: 2}
+      stateFullPath: Base Layer.DubiousHero_Ani_Idle
+      layer: 0
+      clip: {fileID: -3498966386753661956, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  - id: 6c149dd7bd204940a51b982747865eb5
+    displayName: DubiousHero_Ani_Walk_F
+    aliases: DubiousHero_Ani_Walk_F
+    stateFullPath: Base Layer.DubiousHero_Ani_Walk_F
+    layer: 0
+    footstepProfile: {fileID: -8495114137167394509, guid: 2a2c6c33212afcd42976949011548f49, type: 2}
+    role: 3
+    motionSource: 0
+    overrideMovementSpeed: 0
+    movementSpeed: 2
+    adaptAnimationRate: 0
+    animationReferenceSpeed: 2
+    minimumAnimationRate: 0.5
+    maximumAnimationRate: 2
+    baselineSpeed: 1
+    speedParameter: 
+    validation:
+      controller: {fileID: 9100000, guid: 06993f452c8688e4e9df0621ad039924, type: 2}
+      stateFullPath: Base Layer.DubiousHero_Ani_Walk_F
+      layer: 0
+      clip: {fileID: -7469424741757230528, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+      speedParameter: 
+      baselineSpeed: 1
+      dedicatedSpeedParameter: 0
+  transitions:
+  - id: 3b496f5c40a94ff4b5e5efa2449bbac7
+    displayName: "DubiousHero_Ani_Idle \u2192 DubiousHero_Ani_Walk_F"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 274bc1140286492cb58ae9f66517ed80
+    targetId: 6c149dd7bd204940a51b982747865eb5
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 1
+    inputRequirement: 1
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
+  - id: 7697573f8e3740078d61d5e845781ceb
+    displayName: "DubiousHero_Ani_Walk_F \u2192 DubiousHero_Ani_Idle"
+    aliases: locomotion transition
+    enabled: 1
+    sourceId: 6c149dd7bd204940a51b982747865eb5
+    targetId: 274bc1140286492cb58ae9f66517ed80
+    requestAction: 0
+    requestedActionId: 
+    actionBlendSeconds: 0.12
+    trigger: 2
+    inputRequirement: 2
+    completedActionIds: []
+    departureMode: 0
+    departureEvent: 2
+    priority: 0
+    conditions: []
+    useSpeedRange: 0
+    minSpeed: 0
+    maxSpeed: 10
+    useMovingInputDuration: 0
+    minimumMovingInputSeconds: 2
+    minimumSourceStateSeconds: 2
+    useTurnAngleRange: 0
+    minTurnAngle: 0
+    maxTurnAngle: 180
+    groundedRequirement: 0
+    useSourceWindow: 0
+    windowStart: 0
+    windowEnd: 1
+    unavailableMode: 0
+    maxWaitSeconds: 0.35
+    strategy: {fileID: 0}
+    overrideStrategy: 0
+    settings:
+      mode: 1
+      blendSeconds: 0.12
+      synchronizeRate: 0
+      useTargetAnchor: 0
+      anchorFoot: 0
+      targetAnchorTime: 0
+      targetStartTime: 0
   minimumRateScale: 0.5
   maximumRateScale: 2

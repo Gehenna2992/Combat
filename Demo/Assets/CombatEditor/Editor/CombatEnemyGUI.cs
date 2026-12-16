@@ -6,24 +6,40 @@ using UnityEngine;
 
 namespace CombatEditor.Authoring
 {
-    internal static class CombatEnemyGUI
+    internal static partial class CombatEnemyGUI
     {
-        static readonly string[] Conditions={"始终成立","距离","相对朝向角度","生命比例","动作资源","动作可用","持有标签","Blackboard 数值","最近命中结果"};
         static readonly string[] NodeKinds=System.Enum.GetValues(typeof(CombatBehaviorNodeKind)).Cast<CombatBehaviorNodeKind>().Select(CombatBehaviorTreeView.KindName).ToArray();
         static readonly string[] Comparisons={"等于","不等于","大于","大于等于","小于","小于等于"};
+        internal static readonly string[] FollowTargets = { "当前目标", "距离最近的玩家", "生命比例最低的玩家" };
         static void Field(SerializedProperty parent,string name,string label)
         {var field=parent.FindPropertyRelative(name);if(field!=null)EditorGUILayout.PropertyField(field,new GUIContent(label),false);}
         static void Field(SerializedObject parent,string name,string label)
         {var field=parent.FindProperty(name);if(field!=null)EditorGUILayout.PropertyField(field,new GUIContent(label),false);}
         static void Enum(SerializedProperty field,string label,string[] names)
-        {if(field==null)return;int current=field.enumValueIndex;field.enumValueIndex=EditorGUILayout.Popup(label,current,names);}
+        {if(field==null)return;int current=field.enumValueIndex;EditorGUI.BeginChangeCheck();int next=EditorGUILayout.Popup(label,current,names);if(EditorGUI.EndChangeCheck())field.enumValueIndex=next;}
         public static void DrawDefinition(SerializedObject serialized)
         {
             Field(serialized,"displayName","中文名称");Field(serialized,"aliases","英文标识／搜索别名");
             Section("战斗内容",()=>
             {
                 Field(serialized,"actionSet","敌人动作集");Field(serialized,"behaviorTree","行为树");
-                EditorGUILayout.LabelField("动作的攻击、Buff、防御和反馈均在动作时间轴配置；行为树只决定何时执行哪个动作。动作集为共享资产，需单独调整时创建独立副本。",EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("行为树决定动作和自身 Buff。动作集为共享资产，需单独调整时创建独立副本。",EditorStyles.wordWrappedMiniLabel);
+            });
+            Section("战斗移动", () =>
+            {
+                Field(serialized, "autoFollowPlayer", "自动追踪玩家");
+                if (!serialized.FindProperty("autoFollowPlayer").boolValue)
+                {
+                    EditorGUILayout.LabelField("只在执行 Follow 节点时追踪。", EditorStyles.wordWrappedMiniLabel);
+                    return;
+                }
+                Field(serialized, "autoFollowStopDistance", "停止距离（米）");
+                Field(serialized, "autoFollowFallbackSpeed", "备用速度（米/秒）");
+                EditorGUILayout.LabelField("启动 AI 后自动接近当前目标，未指定时选择最近的玩家。Wait 期间仍会追踪，执行动作时暂停。Follow 节点可临时接管。", EditorStyles.wordWrappedMiniLabel);
+                var actions = serialized.FindProperty("actionSet").objectReferenceValue as CombatActionSet;
+                bool configured = actions && actions.locomotionProfile && actions.locomotionProfile.control?.enabled == true;
+                EditorGUILayout.LabelField(configured ? "动画和速度由移动衔接控制，仅在控制器不可用时使用备用速度。" :
+                    "未启用移动衔接，敌人会按备用速度直线移动。要播放行走动画，请在移动衔接中配置 Idle 和 Walk。", EditorStyles.wordWrappedMiniLabel);
             });
             Section("角色初始数值",()=>{Field(serialized,"initialHealth","初始生命值");Field(serialized,"initialResource","初始动作资源");});
         }
@@ -46,7 +62,7 @@ namespace CombatEditor.Authoring
                         using(new EditorGUILayout.HorizontalScope())
                         {EditorGUILayout.LabelField("变量 "+(i+1),EditorStyles.miniBoldLabel);if(GUILayout.Button("移除",GUILayout.Width(45))){entries.DeleteArrayElementAtIndex(i);break;}}
                         Field(item,"displayName","中文名称");Field(item,"aliases","搜索别名");Field(item,"key","变量标识");
-                        Enum(item.FindPropertyRelative("kind"),"变量类型",new[]{"数值","开关"});
+                        Enum(item.FindPropertyRelative("kind"),"变量类型",new[]{"数值","开关","整数"});
                         var value=item.FindPropertyRelative("initialValue");
                         if(item.FindPropertyRelative("kind").enumValueIndex==1)value.floatValue=EditorGUILayout.Toggle("初始状态",value.floatValue!=0)?1:0;
                         else EditorGUILayout.PropertyField(value,new GUIContent("初始值"));
@@ -61,27 +77,84 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField("这里是资产默认值；试打时修改的 Blackboard 数值只作用于当前模拟。",EditorStyles.wordWrappedMiniLabel);
             });
         }
-        public static void DrawNode(SerializedProperty node,CombatActionSet actions,CombatBehaviorTree tree,CombatBehaviorTreeView graph)
+        public static void DrawNode(SerializedProperty node,CombatActionSet actions,CombatBehaviorTree tree,CombatBehaviorTreeView graph,
+            Action<string> onField = null)
         {
+            void NodeField(string name, string label)
+            {
+                Field(node, name, label);
+                onField?.Invoke(name);
+            }
             Field(node,"displayName","中文名称");Field(node,"aliases","英文标识／搜索别名");
-            Enum(node.FindPropertyRelative("kind"),"节点类型",NodeKinds);
+            var type = node.FindPropertyRelative("kind");
+            var choices = Enumerable.Range(0, NodeKinds.Length).Where(i => i != (int)CombatBehaviorNodeKind.Condition || i == type.intValue).ToArray();
+            EditorGUI.BeginChangeCheck();
+            int nextType = EditorGUILayout.IntPopup("节点类型", type.intValue, choices.Select(i => NodeKinds[i]).ToArray(), choices);
+            if (EditorGUI.EndChangeCheck()) type.intValue = nextType;
+            onField?.Invoke(nameof(CombatBehaviorNode.kind));
             var kind=(CombatBehaviorNodeKind)node.FindPropertyRelative("kind").enumValueIndex;
+            DrawExtra(node, tree, actions, kind, NodeField, onField);
             if(kind==CombatBehaviorNodeKind.Action)
                 Section("动作执行",()=>
                 {
                     DrawAction(node.FindPropertyRelative("actionId"),"执行动作",actions);
+                    onField?.Invoke(nameof(CombatBehaviorNode.actionId));
                     ChineseInspector.Draw(node.FindPropertyRelative("targetModuleId"),actions);
-                    Field(node,"blendSeconds","姿态混合（秒）");Field(node,"waitForCompletion","等待动作完成");
-                    EditorGUILayout.LabelField("动作请求遵守启动条件、冷却、资源和打断窗口；失败原因显示在节点和执行记录中。",EditorStyles.wordWrappedMiniLabel);
+                    onField?.Invoke(nameof(CombatBehaviorNode.targetModuleId));
+                    NodeField("blendSeconds","姿态混合（秒）");NodeField("waitForCompletion","等待动作完成");
+                    EditorGUILayout.LabelField("动作请求遵守启动条件、冷却、资源和打断窗口。若希望靠近后才出招，请添加距离修饰节点。",EditorStyles.wordWrappedMiniLabel);
                 });
-            else if(kind==CombatBehaviorNodeKind.Wait)Section("等待时间",()=>Field(node,"waitSeconds","等待（秒）"));
+            else if(kind==CombatBehaviorNodeKind.Wait)Section("等待时间",()=>NodeField("waitSeconds","等待（秒）"));
+            else if (kind == CombatBehaviorNodeKind.Buff)
+                Section("给予敌人自身 Buff", () =>
+                {
+                    var library = actions ? actions.abilityLibrary : null;
+                    var id = node.FindPropertyRelative("effectId");
+                    CombatAbilityGUI.DrawEffectReference(id, library);
+                    onField?.Invoke(nameof(CombatBehaviorNode.effectId));
+                    var effect = library ? library.FindEffect(id.stringValue) : null;
+                    var stacks = node.FindPropertyRelative("buffStacks");
+                    var duration = node.FindPropertyRelative("buffDuration");
+                    if (!library) EditorGUILayout.HelpBox("请先为敌人动作集绑定技能与 Buff 库。", MessageType.Warning);
+                    bool instant = effect?.durationMode == CombatEffectDurationMode.Instant;
+                    int maximum = instant ? 1 : effect?.maxStacks ?? int.MaxValue;
+                    // Invalid values stay visible until the author explicitly edits them.
+                    if (effect == null || stacks.intValue < 1 || stacks.intValue > maximum)
+                        NodeField("buffStacks", "给予层数");
+                    else if (maximum == 1)
+                        EditorGUILayout.LabelField("给予层数", "1（单层 Buff）");
+                    else
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        int next = EditorGUILayout.IntSlider("给予层数", stacks.intValue, 1, maximum);
+                        if (EditorGUI.EndChangeCheck()) stacks.intValue = next;
+                        onField?.Invoke(nameof(CombatBehaviorNode.buffStacks));
+                    }
+                    if (!instant || duration.floatValue != 0) NodeField("buffDuration", "持续时间（秒）");
+                    EditorGUILayout.LabelField(instant ? "瞬时 Buff 仅允许 1 层，持续时间应为 0。" :
+                        "填 0 沿用 Buff 的持续时间。重复施加遵循 Buff 的叠层规则。", EditorStyles.wordWrappedMiniLabel);
+                });
+            else if (kind == CombatBehaviorNodeKind.Follow)
+                Section("追踪目标", () =>
+                {
+                    Enum(node.FindPropertyRelative("followTarget"), "目标选择", FollowTargets);onField?.Invoke(nameof(CombatBehaviorNode.followTarget));
+                    NodeField("stopDistance", "停止距离（米）");
+                    NodeField("followTimeout", "追踪超时（秒）");
+                    NodeField("fallbackSpeed", "备用速度（米/秒）");
+                    bool configured = actions && actions.locomotionProfile && actions.locomotionProfile.control?.enabled == true;
+                    EditorGUILayout.LabelField(configured ? "Follow 提供移动输入，速度和动画由敌人的移动衔接控制。到达后停止输入，移动控制器不可用时采用备用速度。" :
+                        "未启用移动衔接，将按备用速度直线移动。要播放行走动画，在“移动衔接”关联敌人动作集，展开“快速建立移动流程”选择待机和走路循环即可。", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField("执行期间优先于自动追踪。到达水平停止距离后成功，超时后失败，填 0 不限时。选中的玩家会成为后续动作的当前目标。", EditorStyles.wordWrappedMiniLabel);
+                });
             else if(kind==CombatBehaviorNodeKind.SetBlackboard)
                 Section("修改 Blackboard",()=>
-                {DrawBlackboardReference(node.FindPropertyRelative("blackboardKey"),"Blackboard 变量",tree);Field(node,"blackboardValue","设为数值（开关为 0／1）");});
+                {DrawBlackboardReference(node.FindPropertyRelative("blackboardKey"),"Blackboard 变量",tree);onField?.Invoke(nameof(CombatBehaviorNode.blackboardKey));NodeField("blackboardValue","设为数值（开关为 0／1）");});
             if(CombatBehaviorTreeView.Composite(kind)||node.FindPropertyRelative("children").arraySize>0)
                 Section("子节点顺序",()=>
                 {
-                    EditorGUILayout.LabelField(!CombatBehaviorTreeView.Composite(kind)?"此节点类型不支持子节点，请断开遗留连接。":kind==CombatBehaviorNodeKind.Selector?"每次决策按顺序尝试，首个成功或正在运行的分支优先。":"按顺序执行，记住正在执行的步骤；全部成功才成功，遇到失败立即停止。",EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField(CompositeHint(kind), EditorStyles.wordWrappedMiniLabel);
+                    NodeField("lockOrder", "锁定顺序（拖动不排序）");
+                    onField?.Invoke(nameof(CombatBehaviorNode.children));
                     var children=node.FindPropertyRelative("children");
                     for(int i=0;i<children.arraySize;i++)
                     {
@@ -94,63 +167,16 @@ namespace CombatEditor.Authoring
                             if(GUILayout.Button("断开",GUILayout.Width(43))){children.DeleteArrayElementAtIndex(i);break;}
                         }
                     }
-                    if(children.arraySize==0)EditorGUILayout.LabelField("从节点下方端口拖到子节点，或右键添加子节点。",EditorStyles.wordWrappedMiniLabel);
+                    if(children.arraySize==0)
+                    {
+                        if (kind == CombatBehaviorNodeKind.Selector && tree.nodes.Count == 1 && tree.rootId == node.FindPropertyRelative("id").stringValue)
+                            EditorGUILayout.LabelField("只保留根节点即可测试“敌人概要 → 战斗移动”中的自动追踪。", EditorStyles.wordWrappedMiniLabel);
+                        EditorGUILayout.LabelField("从下方端口拖到空白处新建子节点，或拖到已有节点直接连接。",EditorStyles.wordWrappedMiniLabel);
+                    }
                 });
-            Section(kind==CombatBehaviorNodeKind.Condition?"判断条件（全部满足）":"节点前置条件（全部满足）",()=>DrawConditions(node.FindPropertyRelative("conditions"),actions,tree));
-            if(kind==CombatBehaviorNodeKind.Sequence||kind==CombatBehaviorNodeKind.Action)
-                EditorGUILayout.LabelField("前置条件在本轮开始时判断；执行过程不会因费用、冷却变化反复重启。",EditorStyles.wordWrappedMiniLabel);
+            DrawAttachments(node, actions, tree, graph, onField);
         }
         static void Move(SerializedProperty children,int index,int direction)=>children.MoveArrayElement(index,index+direction);
-        static void DrawConditions(SerializedProperty conditions,CombatActionSet actions,CombatBehaviorTree tree)
-        {
-            for(int i=0;i<conditions.arraySize;i++)
-            {
-                var item=conditions.GetArrayElementAtIndex(i);
-                using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                {
-                    using(new EditorGUILayout.HorizontalScope())
-                    {EditorGUILayout.LabelField("条件 "+(i+1),EditorStyles.miniBoldLabel);if(GUILayout.Button("移除",GUILayout.Width(45))){conditions.DeleteArrayElementAtIndex(i);break;}}
-                    Enum(item.FindPropertyRelative("kind"),"判断内容",Conditions);
-                    int kind=item.FindPropertyRelative("kind").enumValueIndex;
-                    if(kind==0)continue;
-                    if(kind==2||kind==3||kind==4||kind==6)Enum(item.FindPropertyRelative("subject"),"判断对象",new[]{"敌人自身","当前目标"});
-                    if(kind==2)EditorGUILayout.LabelField("判断对象的正前方为 0°，背后为 180°。",EditorStyles.wordWrappedMiniLabel);
-                    if(kind==5)DrawAction(item.FindPropertyRelative("actionId"),"检查动作",actions);
-                    else if(kind==6)DrawTag(item.FindPropertyRelative("key"),actions);
-                    else if(kind==7)DrawBlackboardReference(item.FindPropertyRelative("key"),"Blackboard 变量",tree);
-                    else if(kind==8)
-                    {Enum(item.FindPropertyRelative("outcome"),"命中结果",new[]{"普通命中","格挡","弹反","闪避","完美闪避","破防"});Field(item,"maxAge","结果有效期（秒）");}
-                    if(kind==5)ChineseInspector.Draw(item.FindPropertyRelative("targetModuleId"),actions);
-                    if(kind==1||kind==2||kind==3||kind==4||kind==7)
-                    {
-                        Enum(item.FindPropertyRelative("comparison"),"比较方式",Comparisons);
-                        Field(item,"value",kind==1?"比较距离（米）":kind==2?"比较角度（度）":kind==3?"比较比例（0～1）":"比较数值");
-                    }
-                    Field(item,"expected","期望满足（关闭则取反）");
-                }
-            }
-            if(GUILayout.Button("添加条件 ▾"))
-            {
-                conditions.serializedObject.ApplyModifiedProperties();var owner=conditions.serializedObject.targetObject;string path=conditions.propertyPath;
-                string nodePath=path.Substring(0,path.LastIndexOf('.'));string nodeId=conditions.serializedObject.FindProperty(nodePath)?.FindPropertyRelative("id")?.stringValue;
-                var menu=new GenericMenu();for(int i=0;i<Conditions.Length;i++)
-                {
-                    int kind=i;menu.AddItem(new GUIContent(Conditions[i]),false,()=>
-                    {
-                        if(!owner)return;var serialized=new SerializedObject(owner);serialized.Update();
-                        if(serialized.FindProperty(nodePath)?.FindPropertyRelative("id")?.stringValue!=nodeId)return;
-                        var list=serialized.FindProperty(path);int index=list.arraySize;list.InsertArrayElementAtIndex(index);var condition=list.GetArrayElementAtIndex(index);
-                        condition.FindPropertyRelative("kind").enumValueIndex=kind;condition.FindPropertyRelative("subject").enumValueIndex=0;
-                        condition.FindPropertyRelative("comparison").enumValueIndex=3;condition.FindPropertyRelative("value").floatValue=kind==1?2:0;
-                        condition.FindPropertyRelative("expected").boolValue=true;condition.FindPropertyRelative("key").stringValue="";
-                        condition.FindPropertyRelative("actionId").stringValue="";condition.FindPropertyRelative("targetModuleId").stringValue="";
-                        condition.FindPropertyRelative("outcome").enumValueIndex=0;condition.FindPropertyRelative("maxAge").floatValue=1;
-                        serialized.ApplyModifiedProperties();EditorUtility.SetDirty(owner);ChineseInspector.NotifyReferenceChanged(owner);
-                    });
-                }
-                menu.ShowAsContext();
-            }
-        }
         static void DrawAction(SerializedProperty property,string label,CombatActionSet actions)
         {
             var labels=new List<string>{"未指定"};var ids=new List<string>{""};var search=new List<string>{"none"};

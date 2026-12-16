@@ -8,6 +8,7 @@ namespace CombatEditor.Authoring
     {
         CombatEnemyDefinition enemyDefinition;
         CombatActionSet enemyPlayerSet;
+        CombatLocomotionController enemyLocomotion;
         public CombatEnemyBrain EnemyBrain { get; private set; }
         public CombatEnemyDefinition EnemyDefinition => enemyDefinition;
 
@@ -41,20 +42,33 @@ namespace CombatEditor.Authoring
             EnableExecutionDiagnostics();
             World.target.rotation = Quaternion.Euler(0, targetFacing, 0);
             World.target.runner.SetResource(enemyDefinition.initialResource);
-            transition = null; TransitionPlaying = false;
-            sourcePath.SetActive(false); targetPath.SetActive(false);
-            playerAnimation.Dispose(); targetAnimation.Dispose();
-            playerAnimation = new CombatAnimationDriver(player.GetComponentInChildren<Animator>());
-            targetAnimation = new CombatAnimationDriver(target.GetComponentInChildren<Animator>());
-            BindPreviewAnimations();
-            BindHitSamplers();
-            World.RefreshTargets();
-            BindPresentation();
             var world = World;
             EnemyBrain = new CombatEnemyBrain(enemyDefinition, world.target.runner, world.player.runner,
                 () => world.target.position, () => world.player.position,
                 () => world.target.rotation, () => world.player.rotation);
             EnemyBrain.RuntimeDiagnostics.Enabled = true;
+            transition = null; TransitionPlaying = false;
+            sourcePath.SetActive(false); targetPath.SetActive(false);
+            playerAnimation.Dispose(); targetAnimation.Dispose();
+            playerAnimation = new CombatAnimationDriver(player.GetComponentInChildren<Animator>());
+            var animator = target.GetComponentInChildren<Animator>();
+            var profile = enemyDefinition.actionSet.locomotionProfile;
+            var idle = animator && profile && profile.controller && profile.control?.enabled == true && EnemyBrain.UsesFollowMovement
+                ? profile.states?.Find(state => state?.role == CombatLocomotionStateRole.Idle && state.IsValidated(profile)) : null;
+            if (idle != null) animator.runtimeAnimatorController = profile.controller;
+            targetAnimation = new CombatAnimationDriver(animator);
+            if (idle != null && targetAnimation.TryPlayLocomotionState(profile, idle.id, 0, out _))
+            {
+                var runner = World.target.runner;
+                enemyLocomotion = new CombatLocomotionController(profile, targetAnimation);
+                var controller = enemyLocomotion;
+                runner.Started += _ => controller.ActionStarted();
+                runner.Ended += (instance, reason) => controller.ActionEnded(instance.Definition.id, reason);
+            }
+            BindPreviewAnimations();
+            BindHitSamplers();
+            World.RefreshTargets();
+            BindPresentation();
             World.ResolvedContact += OnEnemyContact;
             if (playerAction != null)
                 World.player.runner.Request(new CombatActionRequest { actionId = playerAction.id,
@@ -217,6 +231,7 @@ namespace CombatEditor.Authoring
 
         void StopEnemyBrain()
         {
+            enemyLocomotion = null;
             if (World != null) World.ResolvedContact -= OnEnemyContact;
             EnemyBrain?.Dispose(); EnemyBrain = null;
         }

@@ -117,5 +117,25 @@ namespace CombatEditor
                     ApplyWindowEffectRules(instance, window, null, CombatHitEffectTrigger.Miss);
             }
         }
+
+        void UpdateHitWindowSettlement(CombatActionInstance instance)
+        {
+            if (instance.HitWindowsSettled || instance.HasAttackContact ||
+                !instance.Definition.interruptWindows.Exists(window => window.hitRequirement == CombatInterruptHitRequirement.Whiff)) return;
+
+            var sustain = instance.Definition.sustain;
+            float settledThrough = instance.Time;
+            // A looping or held pose can still sample windows in its sustain phase until release.
+            if (sustain?.enabled == true && instance.Phase != CombatActionPhase.Exit)
+                settledThrough = Mathf.Min(settledThrough, sustain.start);
+            bool hasHitWindow = false;
+            foreach (var window in instance.Definition.windows)
+            {
+                if (window.kind != CombatWindowKind.Hit) continue;
+                if (window.end > settledThrough) return;
+                hasHitWindow = true;
+            }
+            instance.HitWindowsSettled = hasHitWindow;
+        }
     }
 }

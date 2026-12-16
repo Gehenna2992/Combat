@@ -23,6 +23,7 @@ namespace CombatEditor.Authoring
         TwoPaneSplitView split;
         VisualElement config;
         CombatDiagnosticsPanel diagnostics;
+        readonly CombatFieldHighlight highlight = new CombatFieldHighlight();
         Vector2 scroll;
 
         internal static CombatGraphWindow OpenRelationships(CombatActionSet set, string actionId = null, string transitionId = null)
@@ -90,7 +91,8 @@ namespace CombatEditor.Authoring
             {
                 tree = new CombatBehaviorTreeView(); canvas.Add(tree);
                 tree.Q("行为树新窗口").style.display = DisplayStyle.None;
-                tree.Selected += id => { nodeId = id; tree.SetSelectionWithoutNotify(id); scroll = Vector2.zero; UpdateHeader(); };
+                tree.schedule.Execute(tree.ObservePlay).Every(70);
+                tree.Selected += id => { ShowInspector(); nodeId = id; tree.SetSelectionWithoutNotify(id); scroll = Vector2.zero; UpdateHeader(); };
                 tree.Changed += () => { nodeId = tree.SelectedId; Refresh(); };
             }
             else
@@ -181,7 +183,8 @@ namespace CombatEditor.Authoring
             int index = behaviorTree.nodes?.FindIndex(item => item != null && item.id == nodeId) ?? -1;
             if (index >= 0)
             {
-                CombatEnemyGUI.DrawNode(serialized.FindProperty("nodes").GetArrayElementAtIndex(index), actionSet, behaviorTree, tree);
+                CombatEnemyGUI.DrawNode(serialized.FindProperty("nodes").GetArrayElementAtIndex(index), actionSet, behaviorTree, tree,
+                    field => highlight.Draw(inspector, behaviorTree.nodes[index], field, ref scroll));
                 if (GUILayout.Button("行为树概要")) { nodeId = null; tree.SetSelectionWithoutNotify(null); UpdateHeader(); }
             }
             else CombatEnemyGUI.DrawTree(serialized, actionSet);
@@ -217,44 +220,21 @@ namespace CombatEditor.Authoring
 
         void DrawTransition(SerializedProperty action, SerializedObject serialized)
         {
-            SerializedProperty edge;
             if (selection.SelectedTransitionIsInherited)
             {
-                var group = selection.SelectedTransitionGroup;
-                EditorGUILayout.LabelField("继承自连招组", group?.displayName, EditorStyles.wordWrappedLabel);
-                EditorGUILayout.LabelField("共享配置影响仍继承此规则的动作；可转为独立窗口单独调整。", EditorStyles.wordWrappedMiniLabel);
+                var transition = selection.SelectedTransition;
+                CombatComboGroupWindow.DrawSharedRuleSummary(actionSet, selection.SelectedTransitionGroup, transition);
+                if (transition.IsAutomatic)
+                    EditorGUILayout.LabelField("跳转时间", $"{transition.start:0.###} 秒");
+                else
+                    EditorGUILayout.LabelField("生效区间", $"{transition.start:0.###}～{transition.end:0.###} 秒");
                 if (GUILayout.Button("转为本动作独立窗口")) { selection.OverrideSelectedSharedTransition(); serialized.Update(); return; }
                 if (GUILayout.Button("本动作禁用此共享窗口")) { selection.DisableSelectedSharedTransition(); serialized.Update(); return; }
-                var owner = CombatWorkbench.FindComboGroupOwner(actionSet, group);
-                if (owner != actionSet)
-                {
-                    EditorGUILayout.LabelField("共享规则来自：" + (owner ? owner.displayName : "来源缺失"), EditorStyles.wordWrappedMiniLabel);
-                    var source = owner ? owner.actions?.Find(item => item != null && item.comboGroupId == group.id &&
-                        CombatComboRules.EffectiveTransitions(item, group).Any(rule => rule != null && rule.id == transitionId && rule.inheritedComboGroupId == group.id)) : null;
-                    if (source != null)
-                    {
-                        if (GUILayout.Button("在新窗口编辑来源")) OpenRelationships(owner, source.id, transitionId);
-                    }
-                    else if (owner)
-                    {
-                        EditorGUILayout.LabelField("来源组成员已独立配置或禁用此规则，请在来源连招组中编辑共享配置。", EditorStyles.wordWrappedMiniLabel);
-                        if (GUILayout.Button("在工作台编辑来源连招组"))
-                        {
-                            string member = owner.actions?.Find(item => item != null && item.comboGroupId == group.id)?.id;
-                            EditorApplication.delayCall += () => { if (owner) CombatWorkbench.Open(owner, member); };
-                        }
-                    }
-                    return;
-                }
-                int groupIndex = actionSet.comboGroups?.IndexOf(group) ?? -1;
-                int ruleIndex = group?.sharedTransitions?.FindIndex(item => item != null && item.id == transitionId) ?? -1;
-                if (groupIndex < 0 || ruleIndex < 0) return;
-                edge = serialized.FindProperty("comboGroups").GetArrayElementAtIndex(groupIndex).FindPropertyRelative("sharedTransitions").GetArrayElementAtIndex(ruleIndex);
-                ChineseInspector.DrawSharedTransition(edge, actionSet); return;
+                return;
             }
             int index = Action.transitions?.FindIndex(item => item != null && item.id == transitionId) ?? -1;
             if (index < 0) return;
-            edge = action.FindPropertyRelative("transitions").GetArrayElementAtIndex(index);
+            var edge = action.FindPropertyRelative("transitions").GetArrayElementAtIndex(index);
             if (selection.SelectedTransitionOverridesShared && GUILayout.Button("恢复组内共享窗口")) { selection.RestoreSelectedSharedTransition(); serialized.Update(); return; }
             ChineseInspector.DrawSharedTransition(edge, actionSet, Action.duration);
             EditorGUILayout.LabelField("移动、闪避和大招取消使用动作时间轴中的打断窗口。", EditorStyles.wordWrappedMiniLabel);
@@ -275,10 +255,50 @@ namespace CombatEditor.Authoring
         void Validate()
         {
             if (diagnostics == null) return;
-            var errors = treeMode ? CombatEnemyValidation.Validate(behaviorTree, actionSet) : CombatValidation.Validate(actionSet);
+            var nodes = new System.Collections.Generic.Dictionary<int, System.Action>();
+            var locations = new CombatValidationLocations();
+            var errors = treeMode ? CombatEnemyValidation.Validate(behaviorTree, actionSet, (index, node, field) =>
+                nodes[index] = () => LocateNode(node, field)) : CombatValidation.Validate(actionSet, null, locations);
             UnityEngine.Object asset = treeMode ? (UnityEngine.Object)behaviorTree : actionSet;
+            System.Action Locator(int index, string message)
+            {
+                if (treeMode) return nodes.TryGetValue(index, out var node) ? node : ShowTreeSettings;
+                if (locations.TryGet(index, out var target))
+                    return CombatWorkbench.ValidationLocator(actionSet, target);
+                return CombatConfigurationWindow.GetAbilityLibraryLocator(actionSet, message);
+            }
             diagnostics.SetGroup("graph.validation", errors.Count == 0 ? new[] { CombatDiagnosticEntry.Info("valid", "图配置校验", "当前配置校验通过。", asset) } :
-                errors.Select((message, index) => CombatDiagnosticEntry.Error("error-" + index, "图配置校验", message, asset)));
+                errors.Select((message, index) => CombatDiagnosticEntry.Error("error-" + index, "图配置校验", message, asset, Locator(index, message))));
+        }
+
+        void ShowInspector()
+        {
+            showInspector = true;
+            rootVisualElement.Q<ToolbarToggle>("显示图配置")?.SetValueWithoutNotify(true);
+            UpdateInspectorVisibility();
+            scroll = Vector2.zero;
+            highlight.Clear();
+        }
+
+        void ShowTreeSettings()
+        {
+            ShowInspector();
+            nodeId = null;
+            tree.SetSelectionWithoutNotify(null);
+            UpdateHeader();
+        }
+
+        void LocateNode(CombatBehaviorNode node, string field)
+        {
+            if (!behaviorTree || behaviorTree.nodes?.Find(item => item?.id == node.id) != node)
+            {
+                ShowNotification(new GUIContent("节点已变化，请重新校验。"));
+                return;
+            }
+            ShowInspector();
+            tree.FocusNode(node.id);
+            tree.RevealField(node.id,field);
+            highlight.Begin(inspector, node, field);
         }
 
         bool UsesAsset(UnityEngine.Object asset) => asset && (asset == actionSet || asset == behaviorTree ||

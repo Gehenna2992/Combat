@@ -103,13 +103,13 @@ namespace CombatEditor.Authoring
             rootVisualElement.Q<ObjectField>("敌人配置资产").SetValueWithoutNotify(enemy);
             rootVisualElement.Q<ObjectField>("战斗动作集").SetValueWithoutNotify(set);
             rootVisualElement.Q<Label>("动作列表标题").text=active?"敌人动作":"战斗动作";
-            graphTab.text=active?"行为树":"动作关系图";graphTab.tooltip=active?"敌人行为树决定动作选择；攻击与 Buff 参数仍在动作时间轴编辑":"查看动作跳转和连招关系";
+            graphTab.text=active?"行为树":"动作关系图";graphTab.tooltip=active?"编辑敌人的动作选择、追踪目标和自身 Buff，按 C 添加注释框":"查看动作跳转和连招关系";
             ShowEditorTab(timelineTab.value);RefreshEnemyTree();
         }
         void ClearEnemyDetailContext(){cameraProfileViewing=false;targetSelectionViewing=false;enemyOverviewViewing=false;enemyNodeId=null;behaviorTreeView?.SetSelectionWithoutNotify(null);}
         void ShowEnemyOverview(){if(!EnemyMode)return;ClearEnemyDetailContext();reactionProfileViewing=false;timeline.ClearSelection();enemyOverviewViewing=true;enemyNodeId=null;inspectorScroll=Vector2.zero;UpdateDetails();}
         void RefreshEnemyTree(){behaviorTreeView?.Bind(EnemyMode&&enemy?enemy.behaviorTree:null,set,enemyNodeId);RefreshEnemyBrainView();PublishGraphEdits();}
-        void RefreshEnemyBrainView(){if(EnemyMode)behaviorTreeView?.SetRuntime(ObservedPlayRunner()?.EnemyBrain?.NodeStates??preview?.EnemyBrain?.NodeStates);}
+        void RefreshEnemyBrainView(){if(EnemyMode)behaviorTreeView?.Observe(CombatSimulationHost.Active,enemy,preview?.EnemyBrain);}
         bool UpdateEnemyDetailHeader()
         {
             if(!EnemyMode||!enemyOverviewViewing&&string.IsNullOrEmpty(enemyNodeId))return false;
@@ -133,9 +133,10 @@ namespace CombatEditor.Authoring
                 else
                 {
                     var serialized=new SerializedObject(tree);serialized.Update();
-                    CombatEnemyGUI.DrawNode(serialized.FindProperty("nodes").GetArrayElementAtIndex(index),set,tree,behaviorTreeView);
+                    CombatEnemyGUI.DrawNode(serialized.FindProperty("nodes").GetArrayElementAtIndex(index),set,tree,behaviorTreeView,
+                        field => HighlightLastControl(tree.nodes[index], field));
                     if(serialized.ApplyModifiedProperties()){EditorUtility.SetDirty(tree);RefreshEnemyTree();Validate();UpdateDetails();}
-                    if(preview?.EnemyBrain?.NodeStates.TryGetValue(enemyNodeId,out var state)==true)
+                    if(behaviorTreeView?.ObservedBrain?.NodeStates.TryGetValue(enemyNodeId,out var state)==true)
                     {EditorGUILayout.Space(8);EditorGUILayout.LabelField("当前执行状态",CombatBehaviorTreeView.StateName(state.Status));EditorGUILayout.LabelField(state.Reason,EditorStyles.wordWrappedMiniLabel);}
                 }
             }
@@ -179,25 +180,48 @@ namespace CombatEditor.Authoring
                 if(playerSet!=enemyTestPlayerSet)enemyTestPlayerSet=playerSet;
             }
         }
-        void ValidateEnemy()
+        void LocateNodeError(CombatBehaviorTree tree, CombatBehaviorNode node, string field)
+        {
+            if (!EnemyMode || !enemy || !tree || enemy.behaviorTree != tree) return;
+            if (tree.nodes?.Find(item => item != null && item.id == node.id) != node) { ShowNotification(new GUIContent("该节点已移除，请重新校验。")); return; }
+            transitionViewing = false;
+            transitionToggle?.SetValueWithoutNotify(false);
+            ShowEditorTab(false);
+            ClearValidationHighlight();
+            behaviorTreeView.FocusNode(node.id);
+            behaviorTreeView.RevealField(node.id,field);
+            if (field != null) HighlightConfiguration(node, field);
+        }
+
+        void ValidateEnemy(bool actionsValid)
         {
             if(!EnemyMode)return;
             if(!enemy){diagnostics?.SetGroup("enemy.validation",new[]{CombatDiagnosticEntry.Info("choose-enemy","敌人配置","请选择敌人配置，或从“配置与工具”新建敌人。")});return;}
-            var errors=CombatEnemyValidation.Validate(enemy);
-            diagnostics?.SetGroup("enemy.validation",errors.Count==0?new[]{CombatDiagnosticEntry.Info("valid-enemy","敌人配置","敌人动作集与行为树校验通过。",enemy)}:
-                errors.Select((message, index) => CombatDiagnosticEntry.Error("enemy-" + index, "敌人配置", message, enemy,
-                    CombatConfigurationWindow.GetAbilityLibraryLocator(enemy.actionSet, message) ??
-                    (message == CombatEnemyValidation.EmptyTreeMessage ? () => ShowEditorTab(false) : ShowEnemyOverview))));
+            // The workbench already reports the action set in enemy.action.validation.
+            var entries = CombatEnemyValidation.ValidateSettings(enemy).Select((message, index) =>
+                CombatDiagnosticEntry.Error("enemy-" + index, "敌人配置", message, enemy, ShowEnemyOverview)).ToList();
+            if (!enemy.actionSet) entries.Add(CombatDiagnosticEntry.Error("no-actions", "敌人配置", "未选择动作集", enemy, ShowEnemyOverview));
+            var tree = enemy.behaviorTree;
+            var locations = new Dictionary<int, Action>();
+            var errors = CombatEnemyValidation.Validate(tree, enemy.actionSet, (index, node, field) =>
+            {
+                locations[index] = () => LocateNodeError(tree, node, field);
+            });
+            entries.AddRange(errors.Select((message, index) => CombatDiagnosticEntry.Error("tree-" + index, "敌人配置", message, enemy,
+                locations.TryGetValue(index, out var locate) ? locate :
+                message == CombatEnemyValidation.EmptyTreeMessage ? () => ShowEditorTab(false) : ShowEnemyOverview)));
+            if (entries.Count == 0 && actionsValid)
+                entries.Add(CombatDiagnosticEntry.Info("valid-enemy", "敌人配置", "敌人动作集与行为树校验通过。", enemy));
+            diagnostics?.SetGroup("enemy.validation", entries);
         }
         void BeginEnemySimulation()
         {
             Validate();if(!enemy||preview==null)return;
             var errors=CombatEnemyValidation.Validate(enemy);
             var playerSet = enemyTestPlayerSet ? enemyTestPlayerSet : enemy.actionSet;
-            var playerErrors = CombatValidation.Validate(playerSet);
-            diagnostics?.SetGroup("enemy.player-validation", playerErrors.Select((message, index) =>
-                CombatDiagnosticEntry.Error("player-" + index, "试打玩家配置", message, playerSet,
-                    CombatConfigurationWindow.GetAbilityLibraryLocator(playerSet, message))));
+            var playerErrors = playerSet == enemy.actionSet ? new List<CombatDiagnosticEntry>() :
+                ActionValidationErrors(playerSet, "player-", "试打玩家配置");
+            diagnostics?.SetGroup("enemy.player-validation", playerErrors);
             if(errors.Count>0||playerErrors.Count>0){diagnostics?.ShowSeverity(CombatDiagnosticSeverity.Error);return;}
             transitionViewing=false;transitionToggle?.SetValueWithoutNotify(false);
             try
@@ -218,6 +242,7 @@ namespace CombatEditor.Authoring
             else
             {
                 EditorGUILayout.LabelField(brain.LastReason,EditorStyles.wordWrappedMiniLabel);
+                if (brain.IsAutoFollowing) EditorGUILayout.LabelField("移动中 · 自动追踪玩家", EditorStyles.wordWrappedMiniLabel);
                 foreach(var item in brain.RuntimeDiagnostics.Records.Reverse())DrawEnemyDecisionRecord(item);
             }
             if(runner!=null)

@@ -31,7 +31,7 @@ namespace CombatEditor.Authoring
                 }
             }
             EditorGUILayout.Space(6);EditorGUILayout.LabelField("响应规则",EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("先匹配结果、方向与强度，再选最高优先级；同优先级优先匹配明确方向。普通受击无匹配时沿用动作集的后备受击动作。",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("先匹配结果、方向与强度，再选最高优先级。同优先级优先匹配明确方向。普通受击无匹配时只结算命中效果。",EditorStyles.wordWrappedMiniLabel);
             var rules=asset.FindProperty("rules");
             if(rules.arraySize==0)EditorGUILayout.LabelField("尚无响应规则。添加普通受击、破防或攻击被弹反等规则。",EditorStyles.wordWrappedMiniLabel);
             for(int i=0;i<rules.arraySize;i++)

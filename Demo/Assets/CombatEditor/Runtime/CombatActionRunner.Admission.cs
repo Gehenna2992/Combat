@@ -25,7 +25,7 @@ namespace CombatEditor
                     ? null : FindInterruptWindow(current, request.actionId);
                 if (interrupt != null) request.blendSeconds = interrupt.blendSeconds;
                 string module = string.IsNullOrEmpty(request.targetModuleId) ? ActiveModuleId : request.targetModuleId;
-                return ValidateRequest(request, null, interrupt, module, current, 0, out _, out reason);
+                return ValidateRequest(request, null, interrupt, module, current, 0, CombatProbabilityRolls.Probe, out _, out reason);
             }
             finally { admissionProbe--; LastAbilityFailure = previousFailure; }
         }

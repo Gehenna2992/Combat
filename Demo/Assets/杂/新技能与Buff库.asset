@@ -79,5 +79,46 @@ MonoBehaviour:
       moduleId: 
       locomotion: {fileID: 0}
       weaponMountPath: 
+  - id: 3e579f872feb4785a358d90ed2d4d97e
+    displayName: "\u81EA\u6740"
+    aliases: buff effect
+    durationMode: 0
+    duration: 1
+    maxStacks: 1
+    clearOnConfirmedHit: 0
+    stackPolicy: 1
+    modifiers:
+    - attributeId: health
+      operation: 1
+      magnitude: 0
+    periodicModifiers: []
+    period: 1
+    grantedTags: []
+    removalConditions: []
+    formChange:
+      enabled: 0
+      switchModule: 0
+      moduleId: 
+      locomotion: {fileID: 0}
+      weaponMountPath: 
+  - id: 3fcb20685dfc4cd0aab0d25421169228
+    displayName: "\u9738\u4F53"
+    aliases: buff effect
+    durationMode: 2
+    duration: 1
+    maxStacks: 1
+    clearOnConfirmedHit: 0
+    stackPolicy: 3
+    modifiers: []
+    periodicModifiers: []
+    period: 1
+    grantedTags: []
+    removalConditions: []
+    formChange:
+      enabled: 0
+      switchModule: 0
+      moduleId: 
+      locomotion: {fileID: 0}
+      weaponMountPath: 
   abilities: []
   stateRules: []

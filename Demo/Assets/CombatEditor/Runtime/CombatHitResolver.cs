@@ -13,25 +13,27 @@ namespace CombatEditor
         public readonly string windowId;
         public readonly double contactTime;
         public readonly HitFeedbackSnapshot feedback;
+        public readonly float? impactAngle;
         public readonly CombatAttackStrength strength;
         public readonly CombatHitDirection direction, attackerDirection;
         public readonly float resourceDamage, poiseDamage, parryAttackerStun, knockbackDistance;
-        public readonly bool poiseBroken, reactionSuppressed, threatOnly;
+        public readonly bool poiseBroken, reactionSuppressed, threatOnly, skipHitReaction;
         public readonly string reason;
         public CombatHitResult(HitOutcome outcome, float damage, Vector3 point, Vector3 normal,
             long attackSerial, string windowId, double contactTime, HitFeedbackSnapshot feedback,
             CombatAttackStrength strength = CombatAttackStrength.Light, CombatHitDirection direction = CombatHitDirection.Front,
             CombatHitDirection attackerDirection = CombatHitDirection.Front, float resourceDamage = 0, float poiseDamage = 0,
             bool poiseBroken = false, bool reactionSuppressed = false, float parryAttackerStun = 0,
-            float knockbackDistance = 0, bool threatOnly = false, string reason = "", int contactIndex = 0)
+            float knockbackDistance = 0, bool threatOnly = false, string reason = "", int contactIndex = 0, bool skipHitReaction = false, float? impactAngle = null)
         {
             this.outcome = outcome; this.damage = damage; this.point = point; this.normal = normal;
             this.attackSerial = attackSerial; this.windowId = windowId; this.contactTime = contactTime; this.feedback = feedback;
-            this.contactIndex = contactIndex;
+            this.contactIndex = contactIndex; this.impactAngle = impactAngle;
             this.strength = strength; this.direction = direction; this.attackerDirection = attackerDirection;
             this.resourceDamage = resourceDamage; this.poiseDamage = poiseDamage; this.poiseBroken = poiseBroken;
             this.reactionSuppressed = reactionSuppressed; this.parryAttackerStun = parryAttackerStun;
             this.knockbackDistance = knockbackDistance; this.threatOnly = threatOnly; this.reason = reason;
+            this.skipHitReaction = skipHitReaction;
         }
     }
     public static class CombatHitResolver
@@ -82,16 +84,16 @@ namespace CombatEditor
 
         public static CombatHitResult Resolve(CombatWindow attack, CombatActionRunner attacker, CombatActionRunner defender,
             float incomingAngle, Vector3 point, Vector3 normal, long serial, double contactTime,
-            float abilityMultiplier = 1, bool threatOnly = false, float attackerAngle = 0, int contactIndex = 0)
+            float abilityMultiplier = 1, bool threatOnly = false, float attackerAngle = 0, int contactIndex = 0, Vector3 impactTravel = default)
         {
             if (defender == null) throw new ArgumentNullException(nameof(defender));
             if (threatOnly && !CanPerfectDodgeThreat(defender)) throw new ArgumentException("近身威胁判定需要无敌状态与完美闪避窗口", nameof(threatOnly));
             return ResolveCore(attack, defender.States, incomingAngle, point, normal, serial, contactTime,
-                attacker?.Effects, defender.Effects, defender.Responses, defender.Resource, defender.Poise, abilityMultiplier, threatOnly, attackerAngle, contactIndex);
+                attacker?.Effects, defender.Effects, defender.Responses, defender.Resource, defender.Poise, abilityMultiplier, threatOnly, attackerAngle, contactIndex, impactTravel);
         }
         static CombatHitResult ResolveCore(CombatWindow attack, CombatStateLeases defense, float angle,
             Vector3 point, Vector3 normal, long serial, double contactTime, CombatEffectSystem attacker, CombatEffectSystem victim,
-            CombatReactionSnapshot responses, float resource, float poise, float abilityMultiplier, bool threatOnly, float attackerAngle, int contactIndex = 0)
+            CombatReactionSnapshot responses, float resource, float poise, float abilityMultiplier, bool threatOnly, float attackerAngle, int contactIndex = 0, Vector3 impactTravel = default)
         {
             if (attack == null) throw new ArgumentNullException(nameof(attack));
             if (defense == null) throw new ArgumentNullException(nameof(defense));
@@ -128,13 +130,19 @@ namespace CombatEditor
             bool enabledPoise = responses?.initialPoise > 0;
             float poiseDamage = IsConfirmedHit(outcome) && enabledPoise ? Mathf.Min(poise, parameters.poiseDamage) : 0;
             bool broken = IsConfirmedHit(outcome) && enabledPoise && parameters.poiseDamage > 0 && parameters.poiseDamage >= poise;
-            bool armor = !string.IsNullOrEmpty(responses?.superArmorTag) && victim?.HasTag(responses.superArmorTag) == true;
-            bool suppressed = outcome == HitOutcome.Hit && !parameters.bypassSuperArmor && !broken && (armor || enabledPoise && poise > 0);
-            if (suppressed) reason += armor ? "；霸体保持当前动作" : "；韧性未被击破，保持当前动作";
-            else if (broken) reason += "；韧性被击破";
+            bool armorWindow = defense.Has(CombatWindowKind.SuperArmor);
+            bool armorTag = !string.IsNullOrEmpty(responses?.superArmorTag) && victim?.HasTag(responses.superArmorTag) == true;
+            bool suppressed = outcome == HitOutcome.Hit && !parameters.bypassSuperArmor &&
+                (armorWindow || !broken && (armorTag || enabledPoise && poise > 0));
+            bool skipHitReaction = outcome == HitOutcome.Hit && parameters.skipHitReaction;
+            if (broken) reason += "；韧性被击破";
+            if (suppressed)
+                reason += armorWindow ? "；霸体窗口保持当前动作" : armorTag ? "；霸体标签保持当前动作" : "；韧性未被击破，保持当前动作";
+            if (skipHitReaction) reason += "；命中窗口设置为跳过普通受击动作";
             return new CombatHitResult(outcome, damage, point, normal, serial, attack.id, contactTime, Feedback(attack, outcome),
                 parameters.strength, Direction(angle), Direction(attackerAngle), resourceDamage, poiseDamage, broken, suppressed,
-                parryStun, IsConfirmedHit(outcome) && !suppressed ? parameters.knockbackDistance : 0, threatOnly, reason, contactIndex);
+                parryStun, IsConfirmedHit(outcome) && !suppressed ? parameters.knockbackDistance : 0, threatOnly, reason, contactIndex, skipHitReaction,
+                CombatImpactMotion.Angle(attack, impactTravel));
         }
         static float Attribute(CombatEffectSystem effects, string key) => effects != null && effects.TryGetAttribute(key, out float value) ? value : 1;
         static float Saturate(double value) => double.IsNaN(value) || value <= 0 ? 0 : (float)Math.Min(float.MaxValue, value);
@@ -168,9 +176,10 @@ namespace CombatEditor
             defender.CommitHitResources(hit);
             // Observe only contacts that passed deduplication. Capture original actions before
             // authored effects and response callbacks can replace either participant.
+            if (sourceAction != null && sourceAction.Serial == hit.attackSerial) sourceAction.RecordAttackOutcome(hit.outcome);
             attacker?.RecordCommittedContact(hit, sourceAction, CombatReactionRole.Attacker);
+            victimAction?.RecordDefenseOutcome(hit.outcome);
             defender.RecordCommittedContact(hit, victimAction, CombatReactionRole.Defender);
-            if (IsConfirmedHit(hit.outcome) && sourceAction != null && sourceAction.Serial == hit.attackSerial) sourceAction.ConfirmedHit = true;
             applyEffects?.Invoke();
             if (IsConfirmedHit(hit.outcome)) defender.Effects.ClearEffectsOnConfirmedHit();
             if (defender.Effects.GetBase(CombatAttributeKeys.Health) <= 0) defender.Stop("生命耗尽");

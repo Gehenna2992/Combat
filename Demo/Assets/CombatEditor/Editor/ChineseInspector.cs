@@ -87,13 +87,14 @@ namespace CombatEditor.Authoring
             ["forceReleaseControl"]="允许机会打断当前动作", ["actor"]="场景角色", ["definition"]="队伍配置",
             ["recipient"]="机会归属", ["recipientActionSet"]="来源动作集",
             ["attack"]="攻击参数", ["defense"]="防御参数", ["strength"]="攻击强度", ["poiseDamage"]="韧性削减",
-            ["guardDamage"]="格挡资源冲击", ["forceGuardBreak"]="命中格挡时强制破防", ["bypassSuperArmor"]="无视霸体与韧性保护",
+            ["guardDamage"]="格挡资源冲击", ["forceGuardBreak"]="命中格挡时强制破防", ["bypassSuperArmor"]="无视霸体与韧性保护", ["skipHitReaction"]="跳过普通受击动作",
             ["knockbackDistance"]="击退距离（米）", ["angle"]="防御覆盖角度（度）", ["blockedDamageMultiplier"]="格挡后承受伤害比例",
             ["resourceMultiplier"]="格挡资源消耗倍率", ["maximumStrength"]="最高攻击强度", ["minimumStrength"]="最低攻击强度",
             ["parryAttackerStun"]="弹反后攻击方硬直（秒）", ["perfectDodgeThreatRadius"]="完美闪避额外威胁范围（米）",
+            ["impactDirection"]="方向模式", ["impactAngle"]="画面角度（°）",
             ["outcomeFeedbacks"]="按命中结果覆盖反馈", ["outcome"]="命中结果", ["role"]="响应角色",
             ["audioCues"]="时间轴音效", ["effectCues"]="时间轴特效", ["name"]="配置名称", ["prefab"]="特效预制体",
-            ["cameraShots"]="演出镜头", ["startTime"]="开始（秒）", ["endTime"]="结束（秒）",
+            ["cameraShots"]="演出镜头", ["useGameplayCamera"]="实际镜头位置", ["startTime"]="开始（秒）", ["endTime"]="结束（秒）",
             ["blendIn"]="切入时长（秒）", ["blendOut"]="回切时长（秒）", ["fieldOfView"]="视野角（度）",
             ["offset"]="镜头位置（米）", ["lookAtOffset"]="注视点（米）",
             ["repeatOnLoop"]="维持段每圈重播", ["attachment"]="特效挂点类型", ["bone"]="人形骨骼", ["transformPath"]="模型节点路径",
@@ -395,9 +396,11 @@ namespace CombatEditor.Authoring
             token.FindPropertyRelative("direction").enumValueIndex=(int)CombatInputDirection.Any;
             token.FindPropertyRelative("modifiers").ClearArray();
         }
-        public static void DrawSharedTransitions(SerializedProperty rules,CombatActionSet set)
+        public static void DrawSharedTransitions(SerializedProperty rules, CombatActionSet set, string revealRuleId = null,
+            Action<string, string> onField = null)
         {
             using var hierarchy=BeginHierarchy();
+            if (!string.IsNullOrEmpty(revealRuleId)) rules.isExpanded = true;
             rules.isExpanded=EditorGUILayout.Foldout(rules.isExpanded,"组内共享动作跳转（"+rules.arraySize+"）",true);
             if(!rules.isExpanded)return;
             using(new CombatInspectorIndentScope())
@@ -406,13 +409,17 @@ namespace CombatEditor.Authoring
             for(int i=0;i<rules.arraySize;i++)
             {
                 var rule=rules.GetArrayElementAtIndex(i);
+                string id = rule.FindPropertyRelative("id").stringValue;
+                if (id == revealRuleId) rule.isExpanded = true;
                 using(new EditorGUILayout.HorizontalScope())
                 {
                     rule.isExpanded=EditorGUILayout.Foldout(rule.isExpanded,rule.FindPropertyRelative("displayName").stringValue,true);
+                    onField?.Invoke(id, nameof(ActionTransition.id));
                     if(GUILayout.Button("删除",GUILayout.Width(45))){rules.DeleteArrayElementAtIndex(i);break;}
                 }
                 if(rule.isExpanded)
-                    using(new CombatInspectorIndentScope()) DrawSharedTransition(rule,set);
+                    using(new CombatInspectorIndentScope())
+                        DrawSharedTransition(rule, set, onField: onField == null ? null : field => onField(id, field));
             }
             if(GUILayout.Button("添加组内共享跳转")){int index=rules.arraySize++;InitializeArrayItem(rules,index);}
             }
@@ -472,9 +479,11 @@ namespace CombatEditor.Authoring
             if (GUILayout.Button("设为动作末尾")) rule.FindPropertyRelative("start").floatValue = timeLimit;
         }
 
-        public static void DrawSharedTransition(SerializedProperty rule, CombatActionSet set, float? actionDuration = null, bool showBuffer = false)
+        public static void DrawSharedTransition(SerializedProperty rule, CombatActionSet set, float? actionDuration = null,
+            bool showBuffer = false, Action<string> onField = null)
         {
             foreach (string name in new[] { "displayName", "targetModuleId", "targetId" }) Draw(rule.FindPropertyRelative(name), set);
+            onField?.Invoke(nameof(ActionTransition.targetId));
             float timeLimit = actionDuration ?? 1;
             bool automatic = DrawTransitionInput(rule, set, timeLimit);
             var start = rule.FindPropertyRelative("start");
@@ -486,12 +495,15 @@ namespace CombatEditor.Authoring
                 float point = EditorGUILayout.DelayedFloatField("跳转" + unit, start.floatValue);
                 if (EditorGUI.EndChangeCheck() && CombatValidation.Finite(point))
                     start.floatValue = Mathf.Clamp(point, 0, timeLimit);
+                onField?.Invoke(nameof(ActionTransition.start));
                 DrawSetJumpAtEnd(rule, timeLimit);
             }
             else
             {
                 start.floatValue = EditorGUILayout.DelayedFloatField("开始" + unit, start.floatValue);
+                onField?.Invoke(nameof(ActionTransition.start));
                 end.floatValue = EditorGUILayout.DelayedFloatField("结束" + unit, end.floatValue);
+                onField?.Invoke(nameof(ActionTransition.end));
                 if (showBuffer) Draw(rule.FindPropertyRelative("bufferSeconds"), set);
             }
             var sequence = rule.FindPropertyRelative("sequence");
@@ -568,11 +580,12 @@ namespace CombatEditor.Authoring
                 case "comboResumePolicy":return new[]{"跟随已记忆连招组","禁止攻击恢复","自定义恢复窗口"};
                 case "mode":return new[]{"按住维持","连点续时"};
                 case "playback":return new[]{"循环维持段","保持开始姿态"};
-                case "kind":return property.enumNames.Length>0&&property.enumNames[0]=="Always"?new[]{"固定条件","属性比较","标签判断","命中确认","自定义判断","Buff 持有判断","Buff 层数比较","按键输入"}:CombatText.WindowNames;
+                case "kind":return property.enumNames.Length>0&&property.enumNames[0]=="Always"?new[]{"固定条件","属性比较","标签判断","命中确认","自定义判断","Buff 持有判断","Buff 层数比较","按键输入","概率判断"}:CombatText.WindowNames;
                 case "trigger":return CombatWorkbench.HitTriggerNames;
                 case "frequency":return new[]{"本动作一次","每个敌人一次","每次符合结果"};
                 case "recipient":return new[]{"自身","本次行为来源"};
                 case "inputGesture":return CombatText.GestureNames;
+                case "impactDirection":return new[]{"自动跟随命中框","横向","竖向","自定义角度","预制体原方向"};
                 case "direction":return property.enumNames.Contains("Front")?new[]{"任意方向","正面","背面","左侧","右侧"}:new[]{"任意方向","无方向","向前","向后","向左","向右","左前","右前","左后","右后"};
                 case "strength":case "minimumStrength":case "maximumStrength":return new[]{"轻击","重击","击飞"};
                 case "role":return new[]{"防守方","攻击方"};
@@ -663,6 +676,22 @@ namespace CombatEditor.Authoring
                 case SerializedPropertyType.AnimationCurve:destination.animationCurveValue=CombatBlend.Copy(source.animationCurveValue);break;
             }
         }
+        internal static void DrawProbability(SerializedProperty condition, CombatConditionKind previousKind)
+        {
+            var probability = condition.FindPropertyRelative("value");
+            if (previousKind != CombatConditionKind.Probability)
+            {
+                probability.floatValue = 0.5f;
+                condition.FindPropertyRelative("expected").boolValue = true;
+                condition.FindPropertyRelative("subject").intValue = (int)CombatConditionSubject.Self;
+            }
+            var label = new GUIContent($"成功概率（{probability.floatValue:0.###%}）",
+                "输入 0～1 的小数，0 表示必定失败，0.5 表示 50%，1 表示必定成功。取消勾选“期望成立”会反转结果。");
+            EditorGUILayout.Slider(probability, 0f, 1f, label);
+            if (!condition.FindPropertyRelative("expected").boolValue && CombatConditions.ValidProbability(probability.floatValue))
+                EditorGUILayout.LabelField($"取反后，该条件的通过率为 {1f - probability.floatValue:0.###%}。", EditorStyles.miniLabel);
+        }
+
         public static void DrawConditions(SerializedProperty list,CombatActionSet set=null)
         {
             if(list==null)return;
@@ -680,8 +709,11 @@ namespace CombatEditor.Authoring
                 }
                 using(new CombatInspectorIndentScope(hierarchyDepth>0))
                 {
-                Draw(condition.FindPropertyRelative("kind"));
-                var kind=(CombatConditionKind)condition.FindPropertyRelative("kind").enumValueIndex;
+                var kindProperty = condition.FindPropertyRelative("kind");
+                var previousKind = (CombatConditionKind)kindProperty.intValue;
+                Draw(kindProperty);
+                var kind = (CombatConditionKind)kindProperty.intValue;
+                if (kind == CombatConditionKind.Probability) DrawProbability(condition, previousKind);
                 if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.Tag||kind==CombatConditionKind.Effect||kind==CombatConditionKind.EffectStacks)Draw(condition.FindPropertyRelative("subject"));
                 if(kind==CombatConditionKind.Effect||kind==CombatConditionKind.EffectStacks)CombatAbilityGUI.DrawEffectReference(condition.FindPropertyRelative("key"),set?.abilityLibrary,"Buff");
                 if(kind==CombatConditionKind.Attribute||kind==CombatConditionKind.Tag||kind==CombatConditionKind.Registered)

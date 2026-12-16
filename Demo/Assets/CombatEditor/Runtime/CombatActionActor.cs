@@ -384,6 +384,7 @@ namespace CombatEditor
         void Move(CombatActionInstance instance, Vector3 delta, float turn)
         {
             if (!IsDeployed) return;
+            impactMotion.BeforeMotion(instance, Runner.MotionSampleStart, transform, animator);
             Vector3 world = transform.TransformDirection(delta);
             ApplyTargetTracking(instance, ref world, ref turn);
             var controller = GetComponent<CharacterController>();
@@ -437,7 +438,7 @@ namespace CombatEditor
             else if (needsShake && PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, result.windowId,
                     "命中镜头震动未生效：打击反馈已配置震动，但角色未绑定镜头震动组件。", CombatRuntimeDiagnosticSeverity.Warning);
-            Spawn(profile.impactPrefab, profile, result, sourceRunner, instance, "命中特效");
+            Spawn(profile.impactPrefab, profile, result, sourceRunner, instance, "命中特效", result.impactAngle);
             if (CombatHitResolver.IsConfirmedHit(result.outcome)) Spawn(profile.bloodPrefab, profile, result, sourceRunner, instance, "血效");
             else if (profile.bloodPrefab && PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, result.windowId,
@@ -452,11 +453,12 @@ namespace CombatEditor
             }
         }
         void Spawn(GameObject prefab, HitFeedbackSnapshot profile, CombatHitResult result,
-            CombatActionRunner sourceRunner, CombatActionInstance instance, string effectKind)
+            CombatActionRunner sourceRunner, CombatActionInstance instance, string effectKind, float? impactAngle = null)
         {
             if (!prefab) return;
             var rotation = profile.alignToNormal ? Quaternion.LookRotation(result.normal) : Quaternion.identity;
             var effect = Instantiate(prefab, result.point + rotation * profile.impactOffset, rotation);
+            CombatImpactSlash.Apply(effect, impactAngle);
             Destroy(effect, Mathf.Max(.01f, profile.effectLifetime));
             if (effect && PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, result.windowId,
@@ -473,8 +475,8 @@ namespace CombatEditor
     }
     public static class CombatText
     {
-        public static readonly CombatWindowKind[] WindowKinds = { CombatWindowKind.Hit, CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge };
-        public static readonly string[] WindowNames = { "命中", "格挡", "弹反", "完美闪避" };
+        public static readonly CombatWindowKind[] WindowKinds = { CombatWindowKind.Hit, CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge, CombatWindowKind.SuperArmor };
+        public static readonly string[] WindowNames = { "命中", "格挡", "弹反", "完美闪避", "霸体" };
         public static string WindowName(CombatWindowKind kind)
         {
             int index = Array.IndexOf(WindowKinds, kind);

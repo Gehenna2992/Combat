@@ -8,134 +8,79 @@ namespace CombatEditor.Authoring
 {
     public sealed partial class CombatWorkbench
     {
-        bool comboExpanded, comboGroupExpanded, sustainExitExpanded,comboOverridesExpanded,comboResumeAdvanced;
-        bool comboGroupMemoryExpanded=true;
+        bool comboExpanded, comboOverridesExpanded, sustainExitExpanded;
 
         void DrawComboDetails(SerializedProperty action, SerializedObject serialized, bool selectedTrack)
         {
-            bool recordOnly=selectedTrack&&timeline.SelectionKind==CombatTimelineItem.ComboRecordPoint;
-            bool resumeOnly=selectedTrack&&timeline.SelectionKind==CombatTimelineItem.ComboResumeWindow;
-            if(!resumeOnly)
+            bool recordOnly = selectedTrack && timeline.SelectionKind == CombatTimelineItem.ComboRecordPoint;
+            bool resumeOnly = selectedTrack && timeline.SelectionKind == CombatTimelineItem.ComboResumeWindow;
+            var group = CombatComboRules.FindGroup(set, action.FindPropertyRelative("comboGroupId").stringValue);
+            if (!resumeOnly)
             {
-                DrawFields(action,"comboGroupId");
-                if(!selectedTrack&&GUILayout.Button("新建连招组"))
+                DrawFields(action, "comboGroupId");
+                if (!string.IsNullOrEmpty(action.FindPropertyRelative("comboGroupId").stringValue))
                 {
-                    var groups=serialized.FindProperty("comboGroups");
-                    int index=groups.arraySize++;var group=groups.GetArrayElementAtIndex(index);ChineseInspector.InitializeComboGroup(group);
-                    action.FindPropertyRelative("comboGroupId").stringValue=group.FindPropertyRelative("id").stringValue;
-                    action.FindPropertyRelative("comboStage").intValue=1;comboGroupExpanded=true;
+                    using var indent = new CombatInspectorIndentScope();
+                    DrawFields(action, "comboStage", "comboRecordMode");
+                    if (!recordOnly &&
+                        action.FindPropertyRelative("comboRecordMode").enumValueIndex == (int)CombatComboRecordMode.TimelinePoint &&
+                        GUILayout.Button("编辑时间轴记录点"))
+                    {
+                        serialized.ApplyModifiedProperties();
+                        timeline.SelectComboRecordPoint();
+                        serialized.Update();
+                        return;
+                    }
                 }
-                if(!string.IsNullOrEmpty(action.FindPropertyRelative("comboGroupId").stringValue))
+                if (!recordOnly && GUILayout.Button(group == null ? "打开公共连招组配置" : "在公共配置中编辑此组"))
                 {
-                    using(new CombatInspectorIndentScope())
-                    {
-                    DrawFields(action,"comboStage","comboRecordMode");
-                    if(action.FindPropertyRelative("comboRecordMode").enumValueIndex==(int)CombatComboRecordMode.TimelinePoint&&timeline.SelectionKind!=CombatTimelineItem.ComboRecordPoint)
-                        if(GUILayout.Button("编辑时间轴记录点")){serialized.ApplyModifiedProperties();timeline.SelectComboRecordPoint();serialized.Update();return;}
-                    }
-                    if(!selectedTrack)
-                    {
-                        var group=CombatComboRules.FindGroup(set,action.FindPropertyRelative("comboGroupId").stringValue);
-                        var owner=FindComboGroupOwner(set,group);
-                        if(owner)
-                        {
-                            var sharedOwner=owner==set?serialized:new SerializedObject(owner);
-                            var groups=sharedOwner.FindProperty("comboGroups");
-                            for(int i=0;i<groups.arraySize;i++)
-                                if(groups.GetArrayElementAtIndex(i).FindPropertyRelative("id").stringValue==group.id)
-                                {DrawSharedRuleOverrides(action,groups.GetArrayElementAtIndex(i));break;}
-                        }
-                    }
+                    var context = set;
+                    string groupId = group?.id;
+                    EditorApplication.delayCall += () => CombatComboGroupWindow.Open(context, groupId);
                 }
             }
-            if(!recordOnly)
+            if (recordOnly) return;
+
+            var memory = action.FindPropertyRelative("comboMemoryPolicy");
+            var resume = action.FindPropertyRelative("comboResumePolicy");
+            var inherit = action.FindPropertyRelative("inheritSharedTransitions");
+            var disabled = action.FindPropertyRelative("disabledSharedTransitionIds");
+            bool recoveryOverride = memory.enumValueIndex != (int)CombatComboMemoryPolicy.Inherit ||
+                resume.enumValueIndex != (int)CombatComboResumePolicy.Inherit;
+            bool hasRules = group?.sharedTransitions?.Count > 0;
+            bool ruleOverride = (group != null && !inherit.boolValue) || disabled.arraySize > 0;
+            if (!resumeOnly)
+                comboOverridesExpanded = EditorGUILayout.Foldout(comboOverridesExpanded,
+                    new GUIContent("本动作的连招例外" + (recoveryOverride || ruleOverride ? "（已覆盖）" : "（继承）"),
+                        "设置本动作的记忆处理、恢复窗口与共享跳转继承。"), true);
+            if (!resumeOnly && !comboOverridesExpanded) return;
+
+            using (new CombatInspectorIndentScope(!resumeOnly))
             {
-                bool hasOverride=action.FindPropertyRelative("comboMemoryPolicy").enumValueIndex!=(int)CombatComboMemoryPolicy.Inherit||
-                    action.FindPropertyRelative("comboResumePolicy").enumValueIndex!=(int)CombatComboResumePolicy.Inherit;
-                if(!resumeOnly)comboOverridesExpanded=EditorGUILayout.Foldout(comboOverridesExpanded,new GUIContent("本动作的连招例外"+(hasOverride?"（已覆盖）":"（继承）"),"普通中间动作使用已记忆连招组的默认规则；在此设置清空记忆、禁止恢复或特殊恢复窗口。"),true);
-                if(resumeOnly||comboOverridesExpanded)
+                DrawFields(action, "comboMemoryPolicy");
+                DrawComboResumePolicy(action);
+                if (!resumeOnly && resume.enumValueIndex == (int)CombatComboResumePolicy.Window &&
+                    GUILayout.Button("编辑时间轴恢复窗口"))
                 {
-                    using(new CombatInspectorIndentScope(!resumeOnly))
-                    {
-                    DrawFields(action,"comboMemoryPolicy");DrawComboResumePolicy(action);
-                    bool custom=action.FindPropertyRelative("comboResumePolicy").enumValueIndex==(int)CombatComboResumePolicy.Window;
-                    if(custom&&timeline.SelectionKind!=CombatTimelineItem.ComboResumeWindow)
-                        if(GUILayout.Button("编辑时间轴恢复窗口")){serialized.ApplyModifiedProperties();timeline.SelectComboResumeWindow();serialized.Update();return;}
-                    if(hasOverride&&GUILayout.Button("恢复继承连招组规则"))
-                    {
-                        action.FindPropertyRelative("comboMemoryPolicy").enumValueIndex=(int)CombatComboMemoryPolicy.Inherit;
-                        action.FindPropertyRelative("comboResumePolicy").enumValueIndex=(int)CombatComboResumePolicy.Inherit;
-                    }
-                    }
+                    serialized.ApplyModifiedProperties();
+                    timeline.SelectComboResumeWindow();
+                    serialized.Update();
+                    return;
+                }
+                if (recoveryOverride && GUILayout.Button("恢复继承连招组记忆与恢复规则"))
+                {
+                    memory.enumValueIndex = (int)CombatComboMemoryPolicy.Inherit;
+                    resume.enumValueIndex = (int)CombatComboResumePolicy.Inherit;
+                }
+                if (!resumeOnly && (hasRules || ruleOverride))
+                {
+                    EditorGUILayout.Space(4);
+                    DrawFields(action, "inheritSharedTransitions");
+                    if (inherit.boolValue) DrawDisabledSharedRules(action, group?.sharedTransitions);
                 }
             }
         }
 
-        void DrawComboGroupDetails(SerializedProperty action,SerializedObject serialized)
-        {
-            var groups=serialized.FindProperty("comboGroups");
-            using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-            comboGroupExpanded=EditorGUILayout.Foldout(comboGroupExpanded,new GUIContent("连招组设置（共享）","修改会影响使用此连招组的动作；本动作的跳转时机与打断权限在时间轴编辑。"),true);
-            if(!comboGroupExpanded)return;
-            using(new CombatInspectorIndentScope())
-            {
-            string id=action.FindPropertyRelative("comboGroupId").stringValue;
-            int groupIndex=-1;for(int i=0;i<groups.arraySize;i++)if(groups.GetArrayElementAtIndex(i).FindPropertyRelative("id").stringValue==id){groupIndex=i;break;}
-            if(groupIndex<0)
-            {
-                if(string.IsNullOrEmpty(id)){EditorGUILayout.LabelField("选择当前动作所属的连招组后编辑。",EditorStyles.wordWrappedMiniLabel);return;}
-                var source=FindComboGroupOwner(set,CombatComboRules.FindGroup(set,id));
-                if(!source){EditorGUILayout.LabelField("所属连招组未找到，请重新选择或检查模组装配。",EditorStyles.wordWrappedMiniLabel);return;}
-                var imported=new SerializedObject(source);var importedGroups=imported.FindProperty("comboGroups");
-                for(int i=0;i<importedGroups.arraySize;i++)
-                {
-                    var group=importedGroups.GetArrayElementAtIndex(i);if(group.FindPropertyRelative("id").stringValue!=id)continue;
-                    EditorGUILayout.LabelField("来源动作集："+source.displayName,EditorStyles.wordWrappedMiniLabel);
-                    if(GUILayout.Button("打开连招组来源动作集"))
-                    {
-                        string member=source.actions?.Find(item=>item!=null&&item.comboGroupId==id)?.id;
-                        EditorApplication.delayCall+=()=>{if(source)Open(source,member);};
-                    }
-                    break;
-                }
-                return;
-            }
-            var selectedGroup=groups.GetArrayElementAtIndex(groupIndex);
-            EditorGUILayout.LabelField(new GUIContent("共享范围："+selectedGroup.FindPropertyRelative("displayName").stringValue,"以下修改影响使用该组的所有动作。记忆时限不会因冲刺、格挡等中间行为重新计时。"),EditorStyles.wordWrappedMiniLabel);
-            DrawFields(selectedGroup,"displayName","aliases");
-            comboGroupMemoryExpanded=EditorGUILayout.Foldout(comboGroupMemoryExpanded,"记忆与攻击恢复",true);
-            if(comboGroupMemoryExpanded)
-            {
-            using(new CombatInspectorIndentScope())
-            {
-            DrawFields(selectedGroup,"memorySeconds","resetOnModuleChange","defaultMemoryPolicy","defaultAllowResume");
-            EditorGUILayout.LabelField("攻击恢复输入",EditorStyles.miniBoldLabel);
-            using(new CombatInspectorIndentScope())ChineseInspector.DrawInputToken(selectedGroup.FindPropertyRelative("resumeInput"),set,false);
-            comboResumeAdvanced=EditorGUILayout.Foldout(comboResumeAdvanced,"恢复输入缓存与混合",true);
-            if(comboResumeAdvanced)
-                using(new CombatInspectorIndentScope())DrawFields(selectedGroup,"bufferSeconds","priority","blendSeconds");
-            }
-            }
-            ChineseInspector.DrawSharedTransitions(selectedGroup.FindPropertyRelative("sharedTransitions"),set);
-            }
-            }
-        }
-
-        void DrawSharedRuleOverrides(SerializedProperty action,SerializedProperty selectedGroup)
-        {
-            if(selectedGroup.FindPropertyRelative("sharedTransitions").arraySize>0)
-            {
-                EditorGUILayout.Space(4);EditorGUILayout.LabelField("本动作的共享跳转继承",EditorStyles.miniBoldLabel);
-                using(new CombatInspectorIndentScope())
-                {
-                DrawFields(action,"inheritSharedTransitions");
-                if(!action.FindPropertyRelative("inheritSharedTransitions").boolValue)
-                    EditorGUILayout.LabelField("本动作仅使用自己的动作跳转／派生。",EditorStyles.wordWrappedMiniLabel);
-                else DrawDisabledSharedRules(action,selectedGroup);
-                }
-            }
-        }
         void DrawComboResumePolicy(SerializedProperty action)
         {
             var policy=action.FindPropertyRelative("comboResumePolicy");
@@ -152,37 +97,50 @@ namespace CombatEditor.Authoring
                 }
             }
         }
-        void DrawDisabledSharedRules(SerializedProperty action,SerializedProperty group)
+
+        void DrawDisabledSharedRules(SerializedProperty action, List<ActionTransition> rules)
         {
-            var rules=group.FindPropertyRelative("sharedTransitions");if(rules.arraySize==0)return;
-            var disabled=action.FindPropertyRelative("disabledSharedTransitionIds");
-            disabled.isExpanded=EditorGUILayout.Foldout(disabled.isExpanded,"单独禁用共享跳转（"+disabled.arraySize+"）",true);
-            if(!disabled.isExpanded)return;
-            using(new CombatInspectorIndentScope())
+            var disabled = action.FindPropertyRelative("disabledSharedTransitionIds");
+            if ((rules == null || rules.Count == 0) && disabled.arraySize == 0) return;
+            disabled.isExpanded = EditorGUILayout.Foldout(disabled.isExpanded, "单独禁用共享跳转（" + disabled.arraySize + "）", true);
+            if (!disabled.isExpanded) return;
+
+            using var indent = new CombatInspectorIndentScope();
+            var local = action.FindPropertyRelative("transitions");
+            if (rules != null)
             {
-            for(int i=0;i<rules.arraySize;i++)
-            {
-                var rule=rules.GetArrayElementAtIndex(i);string id=rule.FindPropertyRelative("id").stringValue;int index=-1;
-                for(int n=0;n<disabled.arraySize;n++)if(disabled.GetArrayElementAtIndex(n).stringValue==id){index=n;break;}
-                var local=action.FindPropertyRelative("transitions");bool independent=false;
-                for(int n=0;n<local.arraySize;n++)if(local.GetArrayElementAtIndex(n).FindPropertyRelative("id").stringValue==id){independent=true;break;}
-                if(independent)
+                foreach (var rule in rules)
                 {
-                    EditorGUILayout.LabelField("独立 · "+rule.FindPropertyRelative("displayName").stringValue+"（不受共享禁用影响）",EditorStyles.wordWrappedMiniLabel);
-                    continue;
+                    if (rule == null) continue;
+                    int index = -1;
+                    for (int n = 0; n < disabled.arraySize; n++)
+                        if (disabled.GetArrayElementAtIndex(n).stringValue == rule.id) { index = n; break; }
+                    bool independent = false;
+                    for (int n = 0; n < local.arraySize; n++)
+                        if (local.GetArrayElementAtIndex(n).FindPropertyRelative("id").stringValue == rule.id) { independent = true; break; }
+                    if (independent)
+                    {
+                        EditorGUILayout.LabelField("独立 · " + rule.displayName, EditorStyles.wordWrappedMiniLabel);
+                        continue;
+                    }
+                    bool value = EditorGUILayout.ToggleLeft("禁用 · " + rule.displayName, index >= 0);
+                    if (value && index < 0)
+                    {
+                        int next = disabled.arraySize++;
+                        disabled.GetArrayElementAtIndex(next).stringValue = rule.id;
+                    }
+                    else if (!value && index >= 0) disabled.DeleteArrayElementAtIndex(index);
                 }
-                bool value=EditorGUILayout.ToggleLeft("禁用 · "+rule.FindPropertyRelative("displayName").stringValue,index>=0);
-                if(value&&index<0){int n=disabled.arraySize++;disabled.GetArrayElementAtIndex(n).stringValue=id;}
-                else if(!value&&index>=0)disabled.DeleteArrayElementAtIndex(index);
             }
-            for(int i=disabled.arraySize-1;i>=0;i--)
+            for (int i = disabled.arraySize - 1; i >= 0; i--)
             {
-                string id=disabled.GetArrayElementAtIndex(i).stringValue;bool found=false;
-                for(int n=0;n<rules.arraySize;n++)if(rules.GetArrayElementAtIndex(n).FindPropertyRelative("id").stringValue==id){found=true;break;}
-                if(found)continue;
-                using(new EditorGUILayout.HorizontalScope())
-                {EditorGUILayout.LabelField("已删除的共享跳转",EditorStyles.miniLabel);if(GUILayout.Button("移除记录",GUILayout.Width(68)))disabled.DeleteArrayElementAtIndex(i);}
-            }
+                string id = disabled.GetArrayElementAtIndex(i).stringValue;
+                if (rules?.Any(rule => rule != null && rule.id == id) == true) continue;
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    EditorGUILayout.LabelField("已删除的共享跳转", EditorStyles.miniLabel);
+                    if (GUILayout.Button("移除记录", GUILayout.Width(68))) disabled.DeleteArrayElementAtIndex(i);
+                }
             }
         }
 

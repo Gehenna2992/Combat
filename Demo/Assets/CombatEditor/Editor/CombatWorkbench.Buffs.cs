@@ -77,6 +77,7 @@ namespace CombatEditor.Authoring
             InspectorSection("触发设置",()=>
             {
                 CombatAbilityGUI.DrawEffectReference(effectId, set.abilityLibrary, "Buff 定义");
+                HighlightLastControl(timeline.SelectedBuff, nameof(CombatBuffCue.effectId));
                 effect = set.abilityLibrary ? set.abilityLibrary.FindEffect(effectId.stringValue) : null;
                 result = CombatAbilityGUI.DrawBuffCueResult(cue);
                 var target = cue.FindPropertyRelative("target");
@@ -93,10 +94,16 @@ namespace CombatEditor.Authoring
                 using(new CombatInspectorIndentScope())
                 {
                     var duration = cue.FindPropertyRelative("duration");
-                    bool custom = duration.floatValue > 0;
+                    bool custom = duration.floatValue != 0;
                     bool next = EditorGUILayout.Toggle(new GUIContent("自定义持续时间", "开启时以这里的游戏秒数覆盖 Buff 默认时长。"), custom);
                     if (next != custom) duration.floatValue = next ? Mathf.Max(.01f, effect?.duration ?? 1) : 0;
-                    if (next) duration.floatValue = Mathf.Max(.01f, EditorGUILayout.FloatField("持续时间（秒）", duration.floatValue));
+                    if (next)
+                    {
+                        EditorGUI.BeginChangeCheck();
+                        float value = EditorGUILayout.FloatField("持续时间（秒）", duration.floatValue);
+                        if (EditorGUI.EndChangeCheck()) duration.floatValue = Mathf.Max(.01f, value);
+                        HighlightLastControl(timeline.SelectedBuff, nameof(CombatBuffCue.duration));
+                    }
                     else EditorGUILayout.LabelField("持续时间", effect?.durationMode == CombatEffectDurationMode.Infinite ? "沿用定义：永久，直到主动移除" : effect != null ? "沿用定义：" + effect.duration.ToString("0.###") + " 秒" : "沿用 Buff 定义");
                 }
             }
@@ -104,6 +111,7 @@ namespace CombatEditor.Authoring
             {
                 EditorGUILayout.LabelField("立即效果没有持续时间，请清除之前的时长覆盖。", EditorStyles.wordWrappedMiniLabel);
                 if (GUILayout.Button(new GUIContent("清除无效时长覆盖", "立即效果不使用持续时间，清除之前保留的时长覆盖。"))) cue.FindPropertyRelative("duration").floatValue = 0;
+                HighlightLastControl(timeline.SelectedBuff, nameof(CombatBuffCue.duration));
             }
             EditorGUILayout.Space(4);
             string operationLabel = CombatAbilityGUI.BuffCueOperationLabel(result);

@@ -8,6 +8,79 @@ using UnityEngine.UIElements;
 
 namespace CombatEditor.Authoring
 {
+    internal sealed class CombatFieldHighlight
+    {
+        object target;
+        string field;
+        bool pending;
+        double until;
+        IVisualElementScheduledItem repaint;
+        VisualElement overlay;
+
+        public void Clear()
+        {
+            target = null;
+            repaint?.Pause();
+            overlay?.RemoveFromHierarchy();
+            overlay = null;
+        }
+
+        public void Begin(IMGUIContainer inspector, object item, string name)
+        {
+            Clear();
+            if (inspector == null || item == null || name == null) return;
+            target = item;
+            field = name;
+            pending = true;
+            until = EditorApplication.timeSinceStartup + 3;
+            repaint = inspector.schedule.Execute(() =>
+            {
+                if (EditorApplication.timeSinceStartup >= until) Clear();
+                inspector.MarkDirtyRepaint();
+            }).Every(33);
+        }
+
+        public void Draw(IMGUIContainer inspector, object item, string name, ref Vector2 scroll)
+        {
+            if (Event.current.type != EventType.Repaint || target == null || !ReferenceEquals(item, target) || field != name) return;
+            DrawLast(inspector, until, ref pending, ref scroll);
+        }
+
+        public static void DrawLast(IMGUIContainer inspector, double until, ref bool pending, ref Vector2 scroll)
+        {
+            var rect = GUILayoutUtility.GetLastRect();
+            if (pending && inspector.contentRect.height > 0)
+            {
+                scroll.y = Mathf.Max(0, rect.center.y - inspector.contentRect.height * .5f);
+                pending = false;
+            }
+            EditorGUI.DrawRect(rect, Pulse(until));
+            EditorGUI.DrawRect(new Rect(rect.x, rect.y, 3, rect.height), new Color(1f, .68f, .1f));
+        }
+
+        static Color Pulse(double end) => new Color(1f, .68f, .1f,
+            .22f + .1f * Mathf.Cos((float)(end - EditorApplication.timeSinceStartup) * 10));
+
+        public void Flash(VisualElement control)
+        {
+            Clear();
+            if (control == null) return;
+            overlay = new VisualElement { name = "配置定位高亮", pickingMode = PickingMode.Ignore };
+            var style = overlay.style;
+            style.position = Position.Absolute;
+            style.left = style.right = style.top = style.bottom = 0;
+            style.borderLeftWidth = 3;
+            style.borderLeftColor = new Color(1f, .68f, .1f);
+            control.hierarchy.Add(overlay);
+            until = EditorApplication.timeSinceStartup + 3;
+            repaint = overlay.schedule.Execute(() =>
+            {
+                if (EditorApplication.timeSinceStartup >= until) Clear();
+                else style.backgroundColor = Pulse(until);
+            }).Every(33);
+        }
+    }
+
     public enum CombatDiagnosticSeverity { Information, Warning, Error }
 
     /// <summary>A current authoring diagnostic. Replacing a group removes resolved messages.</summary>

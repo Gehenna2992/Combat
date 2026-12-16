@@ -16,6 +16,7 @@ namespace CombatEditor
         const int MaximumHitQueryCapacity = 2048;
         Collider[] hitOverlaps = new Collider[128];
         RaycastHit[] hitCasts = new RaycastHit[128];
+        readonly CombatImpactMotion impactMotion = new CombatImpactMotion();
         readonly CombatHitHistory hitHistory = new CombatHitHistory();
 
         void QueryHit(CombatActionInstance instance, CombatWindow window)
@@ -38,6 +39,7 @@ namespace CombatEditor
                 return;
             }
             Physics.SyncTransforms();
+            var impactTravel = impactMotion.Sample(instance, window, pose, transform.position, transform.rotation);
             var poses = hitHistory.SamplePoses(instance, window, pose);
             var contacts = new Dictionary<CombatActionActor, HitContact>();
             float threatPadding = 0;
@@ -66,7 +68,7 @@ namespace CombatEditor
                 float multiplier = sourceRunner.AbilityDamageMultiplier(instance, window, victim);
                 if (Runner != sourceRunner || sourceRunner.Current != instance || health <= 0) break;
                 var result = CombatHitResolver.Resolve(window, sourceRunner, victim.Runner, incomingAngle, contact.point, contact.normal,
-                    instance.Serial, sourceRunner.InputTime, multiplier, !contact.actual, attackerAngle, instance.HitIndex(window.id, id));
+                    instance.Serial, sourceRunner.InputTime, multiplier, !contact.actual, attackerAngle, instance.HitIndex(window.id, id), impactTravel);
                 if (!victim.Receive(result, sourceRunner, () => sourceRunner.ApplyHitEffects(instance, window, victim, result))) continue;
                 sourceRunner.Log("命中判定：" + CombatText.Outcome(result.outcome) + "，伤害 " + result.damage + "；" + result.reason);
                 ApplyFeedback(victim, result, sourceRunner, instance);

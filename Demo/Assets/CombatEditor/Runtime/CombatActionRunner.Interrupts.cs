@@ -57,12 +57,40 @@ namespace CombatEditor
             return window != null && InterruptMovement(instance, window, out reason);
         }
 
-        static bool InterruptActive(CombatActionInstance instance, CombatInterruptWindow window)
+        static bool InterruptTimeActive(CombatActionInstance instance, CombatInterruptWindow window)
             => instance != null && window != null && instance.Time >= window.start && instance.Time <= window.end;
 
+        static bool InterruptDefenseRequirementMet(CombatActionInstance instance, CombatInterruptWindow window)
+            => window.defenseRequirement switch
+            {
+                CombatInterruptDefenseRequirement.None => true,
+                CombatInterruptDefenseRequirement.Blocked => instance.BlockSucceeded,
+                CombatInterruptDefenseRequirement.Parried => instance.ParrySucceeded,
+                _ => false
+            };
+
+        static bool InterruptHitRequirementMet(CombatActionInstance instance, CombatInterruptWindow window)
+            => window.hitRequirement switch
+            {
+                CombatInterruptHitRequirement.None => true,
+                CombatInterruptHitRequirement.ConfirmedHit => instance.ConfirmedHit,
+                CombatInterruptHitRequirement.Whiff => instance.HitWindowsSettled && !instance.HasAttackContact,
+                CombatInterruptHitRequirement.Blocked => instance.HasAttackOutcome(HitOutcome.Blocked),
+                CombatInterruptHitRequirement.Parried => instance.HasAttackOutcome(HitOutcome.Parried),
+                CombatInterruptHitRequirement.Dodged => instance.HasAttackOutcome(HitOutcome.Dodged),
+                CombatInterruptHitRequirement.PerfectDodged => instance.HasAttackOutcome(HitOutcome.PerfectDodged),
+                CombatInterruptHitRequirement.GuardBroken => instance.HasAttackOutcome(HitOutcome.GuardBroken),
+                _ => false
+            };
+
+        static bool InterruptActive(CombatActionInstance instance, CombatInterruptWindow window)
+            => InterruptTimeActive(instance, window) && InterruptDefenseRequirementMet(instance, window) &&
+                InterruptHitRequirementMet(instance, window);
+
         bool InterruptAllows(CombatActionInstance instance, CombatInterruptWindow window, string actionId, bool traversedInputWindow = false)
-            => (InterruptActive(instance, window) || traversedInputWindow && ticking &&
+            => (InterruptTimeActive(instance, window) || traversedInputWindow && ticking &&
                 PreInputExecutionOpen(instance, window.start, window.end)) &&
+                InterruptDefenseRequirementMet(instance, window) && InterruptHitRequirementMet(instance, window) &&
                 instance.Definition.interruptWindows.Contains(window) && window.actionIds.Contains(actionId);
 
         CombatInterruptWindow FindInterruptWindow(CombatActionInstance instance, string actionId)
@@ -132,6 +160,19 @@ namespace CombatEditor
                     if (!MatchInput(edge, instance.StartedAt, instance, out record, candidate.interrupt?.id)) continue;
                 }
                 else if (!MatchPreInput(instance, edge, candidate.interrupt, out record, out pending)) continue;
+                if (candidate.interrupt != null)
+                {
+                    bool defenseMet = InterruptDefenseRequirementMet(instance, candidate.interrupt);
+                    if (!defenseMet || !InterruptHitRequirementMet(instance, candidate.interrupt))
+                    {
+                        if (DetailedDiagnosticsEnabled)
+                            RecordRuleSkipped(edge, instance, record?.sequence ?? 0,
+                                defenseMet ? "interrupt-hit-result-required" : "interrupt-defense-required",
+                                defenseMet ? "本次动作尚未满足打断窗口的命中结果" : "本次动作尚未满足打断窗口的防守结果",
+                                candidate.interrupt.id);
+                        continue;
+                    }
+                }
                 AddTrace(CombatTraceKind.Candidate, edge.targetId, candidate.interrupt?.id ?? edge.id, 0, instance.Serial,
                     (candidate.interrupt != null ? "候选打断：" : edge.IsAutomatic ? "自动跳转：" : "候选派生：") +
                     edge.displayName + DiagnosticInputLabel(record),
@@ -147,7 +188,7 @@ namespace CombatEditor
                     policy = candidate.interrupt == null ? CombatActionRequestPolicy.Replace : CombatActionRequestPolicy.RespectInterruptWindows,
                     priority = candidate.Priority, blendSeconds = candidate.interrupt?.blendSeconds ?? edge.blendSeconds,
                     blendCurve = edge.blendCurve, targetStart = edge.targetStart
-                }, edge, candidate.interrupt, diagnosticInput: record, traversedInputWindow: pending != null);
+                }, edge, candidate.interrupt, inputRecord: record, traversedInputWindow: pending != null);
                 if (pending != null)
                 {
                     pending.submitting = false;

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using UnityEditor;
 
 namespace CombatEditor.Authoring
@@ -11,6 +12,30 @@ namespace CombatEditor.Authoring
         static string Number(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
         static string Reference(string name, string id, string kind)
             => !string.IsNullOrWhiteSpace(name) ? name : string.IsNullOrEmpty(id) ? "未指定" + kind : "失效" + kind + "（" + id + "）";
+
+        internal static string DescribeTransitionInput(ActionTransition edge, CombatInputProfile profile)
+        {
+            if (edge.sequence == null) return "未配置输入";
+            string input = string.Join(" → ", edge.sequence.Where(token => token != null).Select(token =>
+            {
+                if (token.gesture == InputGesture.Automatic) return CombatText.AutomaticTransitionName;
+                int gesture = (int)token.gesture;
+                string gestureName = gesture >= 0 && gesture < CombatText.GestureNames.Length
+                    ? CombatText.GestureNames[gesture] : "无效输入方式";
+                return InputName(token.key, profile) + " " + gestureName;
+            }));
+            return string.IsNullOrEmpty(input) ? "未配置输入" : input;
+        }
+
+        static string InputName(string key, CombatInputProfile profile)
+        {
+            if (string.IsNullOrWhiteSpace(key)) return "未设置输入";
+            var binding = profile?.bindings?.Find(item => item != null && item.key == key);
+            string name = !string.IsNullOrWhiteSpace(binding?.displayName) ? binding.displayName :
+                key == "attack" ? "攻击" : key == "guard" ? "防御" : key == "dodge" ? "闪避" : key == "dash" ? "冲刺" : "自定义输入";
+            return name + "（" + key + "）";
+        }
+
         static string Lifetime(CombatEffectDefinition definition, float duration)
         {
             if (!CombatValidation.Finite(duration) || duration < 0 && duration != -1) return "无效持续时间";
@@ -51,6 +76,10 @@ namespace CombatEditor.Authoring
                     string test = who + "的" + label + " " + comparisons[comparison] + " " + Number(condition.FindPropertyRelative("value").floatValue);
                     return expected ? test : "要求“" + test + "”不成立";
                 case CombatConditionKind.HitConfirmed: return expected ? "当前动作已确认普通命中" : "当前动作尚未确认普通命中";
+                case CombatConditionKind.Probability:
+                    float probability = condition.FindPropertyRelative("value").floatValue;
+                    if (!CombatConditions.ValidProbability(probability)) return "成功概率无效（不会触发）";
+                    return "概率判断通过率 " + Number((expected ? probability : 1 - probability) * 100) + "%";
                 case CombatConditionKind.Registered:
                     return "自定义判断“" + (string.IsNullOrWhiteSpace(key) ? "未指定判断" : key) + "”" + (expected ? "成立" : "不成立");
                 default: return "无效条件类型";

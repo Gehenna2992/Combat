@@ -255,12 +255,13 @@ namespace CombatEditor.Authoring
             if(!current)entries.Add(CombatDiagnosticEntry.Info("empty","配置","选择装配动作集，或创建输入配置与战斗模组。"));
             else
             {
-                var errors=current is CombatInputProfile p?p.Validate():set?CombatValidation.Validate(set):new List<string>();
+                var locations = new CombatValidationLocations();
+                var errors=current is CombatInputProfile p?p.Validate():set?CombatValidation.Validate(set, null, locations):new List<string>();
                 for (int i = 0; i < errors.Count; i++)
                 {
                     string message = errors[i];
                     entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "配置校验", message, current,
-                        GetAbilityLibraryLocator(set, message)));
+                        locations.TryGet(i, out var target) ? CombatWorkbench.ValidationLocator(set, target) : GetAbilityLibraryLocator(set, message)));
                 }
                 if(current is CombatInputProfile input)
                     entries.AddRange(input.CameraBindingWarnings().Select((message,index)=>CombatDiagnosticEntry.Warning("camera-input-"+index,"镜头输入",message,input)));

@@ -15,8 +15,8 @@ MonoBehaviour:
   actionSetGuid: 6fe99780a0e11a0479a87e8bc5e87b79
   positions: []
   hasView: 1
-  zoom: 0.5910813
-  pan: {x: 60.257812, y: 127.12125}
+  zoom: 0.9189993
+  pan: {x: -674.1752, y: -304.98444}
   actionListOrder:
   - fa5ea7acea1649319134e384c6c02aec
   - d23988338a144928a6e408bc0f679e90
@@ -27,4 +27,9 @@ MonoBehaviour:
   - 1a938d1cbf624e2887e49b3fedfe20fe
   - 8e662c433fee40e3bef357e13db558f3
   - 43efeb4911cc46e9bfed56fbe8b457b0
+  - 72abb25618ce48c8a9480af591a3de4e
+  - b19359963753400ca8a309708f0086a8
+  - 94e50b61239445cbb96eeeeb5750eaf3
+  - 8cc7019e5ba94cbbaff4495337a1c046
+  - f0b01117258a4145bdecf9d5956a5c1e
   collapsedActionCategories: []

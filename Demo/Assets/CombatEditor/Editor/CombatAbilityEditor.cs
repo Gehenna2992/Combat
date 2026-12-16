@@ -21,6 +21,8 @@ namespace CombatEditor.Authoring
         IMGUIContainer inspector;
         CombatDiagnosticsPanel diagnostics;
         readonly List<ToolbarToggle> tabs = new List<ToolbarToggle>();
+        readonly CombatFieldHighlight highlight = new CombatFieldHighlight();
+        object diagnosticItem;
         Vector2 scroll;
         string result = "";
         CombatDiagnosticSeverity resultSeverity;
@@ -131,6 +133,7 @@ namespace CombatEditor.Authoring
             {
                 Undo.RecordObject(set, "装配技能与 Buff 库"); set.abilityLibrary = value; EditorUtility.SetDirty(set); ChineseInspector.NotifyReferenceChanged(set);
             }
+            diagnosticItem = null; highlight.Clear();
             library = value; selectedId = ""; result = ""; scroll = Vector2.zero;
             rootVisualElement.Q<ObjectField>("技能库引用")?.SetValueWithoutNotify(value); Changed();
         }
@@ -147,10 +150,12 @@ namespace CombatEditor.Authoring
         static string ArrayName(CombatAbilityCategory type) => type == CombatAbilityCategory.Attribute ? "attributes" : type == CombatAbilityCategory.Effect ? "effects" : type == CombatAbilityCategory.Ability ? "abilities" : "stateRules";
         void SelectCategory(CombatAbilityCategory value)
         {
+            diagnosticItem = null; highlight.Clear();
             category = value; selectedId = ""; scroll = Vector2.zero; result = ""; Changed();
         }
         public void SelectItem(CombatAbilityCategory value, string id)
         {
+            diagnosticItem = null; highlight.Clear();
             category = value; selectedId = id ?? ""; scroll = Vector2.zero; result = ""; Changed();
         }
         public IEnumerable<string> VisibleIds()
@@ -351,12 +356,14 @@ namespace CombatEditor.Authoring
                 }
                 else
                 {
+                    void DrawHighlight(string name) => highlight.Draw(inspector, diagnosticItem, name, ref scroll);
                     EditorGUILayout.LabelField(CategoryName(category) + "配置", EditorStyles.boldLabel);
+                    DrawHighlight("heading");
                     CombatAbilityGUI.DrawIdentity(item);
-                    if (category == CombatAbilityCategory.Attribute) CombatAbilityGUI.DrawAttribute(item);
-                    else if (category == CombatAbilityCategory.Effect) CombatAbilityGUI.DrawEffect(item, library, set);
-                    else if (category == CombatAbilityCategory.Ability) CombatAbilityGUI.DrawAbility(item, library, set);
-                    else CombatAbilityGUI.DrawStateRule(item, library, set);
+                    if (category == CombatAbilityCategory.Attribute) CombatAbilityGUI.DrawAttribute(item, DrawHighlight);
+                    else if (category == CombatAbilityCategory.Effect) CombatAbilityGUI.DrawEffect(item, library, set, DrawHighlight);
+                    else if (category == CombatAbilityCategory.Ability) CombatAbilityGUI.DrawAbility(item, library, set, DrawHighlight);
+                    else CombatAbilityGUI.DrawStateRule(item, library, set, DrawHighlight);
                 }
                 DrawReferenceLocations(item != null);
                 if (serialized.ApplyModifiedProperties())
@@ -393,11 +400,15 @@ namespace CombatEditor.Authoring
             if (!library) entries.Add(CombatDiagnosticEntry.Info("empty", "技能配置", "选择或新建技能与 Buff 库；选择动作集后可绑定技能入口。"));
             else
             {
-                var errors = set && set.abilityLibrary == library ? CombatAbilityValidation.Validate(set) : CombatAbilityValidation.Validate(library);
+                var locations = new CombatValidationLocations();
+                var errors = set && set.abilityLibrary == library ? CombatAbilityValidation.Validate(set, locations) : CombatAbilityValidation.Validate(library, locations);
                 for (int i = 0; i < errors.Count; i++)
                 {
                     string message=errors[i];
-                    entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "技能与 Buff 校验", message, library, ()=>LocateDiagnostic(message)));
+                    Action locate = null;
+                    if (locations.TryGet(i, out var target))
+                        locate = target.Action == null ? () => LocateDiagnostic(target) : CombatWorkbench.ValidationLocator(set, target);
+                    entries.Add(CombatDiagnosticEntry.Error("validation-" + i, "技能与 Buff 校验", message, library, locate));
                 }
                 if (errors.Count == 0) entries.Add(CombatDiagnosticEntry.Info("valid", "技能与 Buff 校验", "配置有效。", library));
                 if (!set && library.abilities?.Count > 0) entries.Add(CombatDiagnosticEntry.Warning("assembly", "技能装配", "当前只编辑技能库；选择动作集后会检查技能入口动作与时间轴 Buff 引用。", library));
@@ -405,18 +416,46 @@ namespace CombatEditor.Authoring
             diagnostics.SetGroup("ability.validation", entries);
             diagnostics.SetGroup("ability.operation", string.IsNullOrEmpty(result) ? Array.Empty<CombatDiagnosticEntry>() : new[] { new CombatDiagnosticEntry("result", resultSeverity, "编辑操作", result, library) });
         }
-        void LocateDiagnostic(string message)
+        internal static void OpenDiagnostic(CombatActionSet owner, CombatValidationTarget target)
         {
-            if(!library)return;
-            foreach(var value in library.attributes??new List<CombatAttributeDefinition>())
-                if(value!=null&&message.StartsWith(value.displayName+"：",StringComparison.Ordinal)){SelectItem(CombatAbilityCategory.Attribute,value.id);return;}
-            foreach(var value in library.effects??new List<CombatEffectDefinition>())
-                if(value!=null&&message.StartsWith(value.displayName+"：",StringComparison.Ordinal)){SelectItem(CombatAbilityCategory.Effect,value.id);return;}
-            foreach(var value in library.abilities??new List<CombatAbilityDefinition>())
-                if(value!=null&&message.StartsWith(value.displayName+"：",StringComparison.Ordinal)){SelectItem(CombatAbilityCategory.Ability,value.id);return;}
-            foreach(var value in library.stateRules??new List<CombatStateRule>())
-                if(value!=null&&message.StartsWith(value.displayName+"：",StringComparison.Ordinal)){SelectItem(CombatAbilityCategory.StateRule,value.id);return;}
-            selectedId="";scroll=Vector2.zero;Changed();
+            if (!owner || !owner.abilityLibrary) return;
+            Open(owner);
+            var editor = GetWindow<CombatAbilityEditor>();
+            if (editor.inspector == null) editor.CreateGUI();
+            editor.LocateDiagnostic(target);
+            editor.Focus();
+        }
+
+        void LocateDiagnostic(CombatValidationTarget target)
+        {
+            if (!library) return;
+            void Reveal<T>(List<T> definitions, T item, CombatAbilityCategory type, Func<T, string> getId) where T : class
+            {
+                if (definitions?.Contains(item) != true)
+                {
+                    ShowNotification(new GUIContent("配置已变化，请重新校验。"));
+                    return;
+                }
+                string id = getId(item);
+                if (string.IsNullOrWhiteSpace(id) || definitions.Count(entry => entry != null && getId(entry) == id) != 1)
+                {
+                    ShowNotification(new GUIContent("配置标识缺失或重复，无法唯一定位。"));
+                    return;
+                }
+                ClearSearch();
+                SelectItem(type, id);
+                diagnosticItem = item;
+                highlight.Begin(inspector, item, target.Field ?? "heading");
+                var row = list?.Q<Button>("技能定义行-" + id);
+                row?.schedule.Execute(() => { if (list.Contains(row)) list.ScrollTo(row); });
+            }
+            switch (target.Item)
+            {
+                case CombatAttributeDefinition attribute: Reveal(library.attributes, attribute, CombatAbilityCategory.Attribute, x => x.id); break;
+                case CombatEffectDefinition effect: Reveal(library.effects, effect, CombatAbilityCategory.Effect, x => x.id); break;
+                case CombatAbilityDefinition skill: Reveal(library.abilities, skill, CombatAbilityCategory.Ability, x => x.id); break;
+                case CombatStateRule rule: Reveal(library.stateRules, rule, CombatAbilityCategory.StateRule, x => x.id); break;
+            }
         }
     }
 

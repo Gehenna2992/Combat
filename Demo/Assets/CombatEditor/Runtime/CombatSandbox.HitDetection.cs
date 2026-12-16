@@ -25,6 +25,7 @@ namespace CombatEditor
                 }
                 return;
             }
+            var impactTravel = source.impactMotion.Sample(instance, window, resolved.Value, source.position, source.rotation);
             var poses = history.SamplePoses(instance, window, resolved.Value);
             bool actual = false, threat = false;
             Vector3 point = default, normal = default;
@@ -43,7 +44,7 @@ namespace CombatEditor
             float multiplier = source.runner.AbilityDamageMultiplier(instance, window, victim);
             if (source.runner.Current != instance || source.health <= 0) return;
             var result = CombatHitResolver.Resolve(window, source.runner, victim.runner, incomingAngle, point, normal,
-                instance.Serial, source.runner.InputTime, multiplier, !actual, attackerAngle, instance.HitIndex(window.id, victimId));
+                instance.Serial, source.runner.InputTime, multiplier, !actual, attackerAngle, instance.HitIndex(window.id, victimId), impactTravel);
             if (!CombatHitResolver.Commit(result, source.runner, victim.runner,
                 () => source.runner.ApplyHitEffects(instance, window, victim, result), delta => victim.position += delta)) return;
             LastHit = result; contacts.Add(result); if (contacts.Count > 200) contacts.RemoveAt(0);

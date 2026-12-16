@@ -139,7 +139,7 @@ namespace CombatEditor.Authoring
             SimulateVisual(effect, age);
             return effect;
         }
-        PreviewEffect SpawnVisual(GameObject prefab, Vector3 position, Quaternion rotation, float cueDuration = 0)
+        PreviewEffect SpawnVisual(GameObject prefab, Vector3 position, Quaternion rotation, float cueDuration = 0, float? impactAngle = null)
         {
             // An inactive parent suppresses Awake/OnEnable before gameplay components are removed.
             var staging = new GameObject("特效预览暂存") { hideFlags = HideFlags.HideAndDontSave };
@@ -147,6 +147,7 @@ namespace CombatEditor.Authoring
             var go = UnityEngine.Object.Instantiate(prefab, staging.transform, false);
             go.SetActive(false);
             go.name = "工作台特效 · " + prefab.name;
+            CombatImpactSlash.Apply(go, impactAngle);
             // Visual preview never executes prefab gameplay scripts or plays embedded audio sources.
             foreach (var script in go.GetComponentsInChildren<MonoBehaviour>(true))
                 if (!(script is CombatBladeSweep)) UnityEngine.Object.DestroyImmediate(script);
@@ -285,19 +286,23 @@ namespace CombatEditor.Authoring
         }
         void OnPresentationContact(CombatSandbox.Actor source, CombatSandbox.Actor victim, CombatHitResult result)
         { if (result.feedback != null) presentationPending.Enqueue(() => PlayFeedback(result.feedback, result.point + actorOffset, result.normal,
-            false, CombatHitResolver.IsConfirmedHit(result.outcome))); }
-        public void PlayFeedback(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, bool manual = false, bool blood = true)
+            false, CombatHitResolver.IsConfirmedHit(result.outcome), result.impactAngle)); }
+        public void PlayFeedback(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, bool manual = false, bool blood = true, float? impactAngle = null)
         {
             if (profile == null || renderer == null) return;
             if (manual) StopFeedbackAudition();
             shake = profile; shakeElapsed = 0; manualShake = manual;
             var rotation = profile.alignToNormal && normal.sqrMagnitude > .00001f ? Quaternion.LookRotation(normal) : Quaternion.identity;
-            foreach (var prefab in new[] { profile.impactPrefab, blood ? profile.bloodPrefab : null }) if (prefab)
+            Spawn(profile.impactPrefab, impactAngle);
+            if (blood) Spawn(profile.bloodPrefab, null);
+            PlayAudio(profile.sound, profile.volume, manual);
+
+            void Spawn(GameObject prefab, float? angle)
             {
-                var effect = SpawnVisual(prefab, point + rotation * profile.impactOffset, rotation);
+                if (!prefab) return;
+                var effect = SpawnVisual(prefab, point + rotation * profile.impactOffset, rotation, impactAngle: angle);
                 effect.lifetime = profile.effectLifetime; effect.manual = manual;
             }
-            PlayAudio(profile.sound, profile.volume, manual);
         }
         public void AuditionFeedback(HitFeedbackProfile profile, bool blood = true)
         {
@@ -307,7 +312,7 @@ namespace CombatEditor.Authoring
             var normal = source.transform.position - victim.transform.position;
             if (normal.sqrMagnitude < .00001f) normal = -source.transform.forward;
             normal.Normalize();
-            PlayFeedback(snapshot, victim.transform.position + Vector3.up + normal * .35f, normal, true, blood);
+            PlayFeedback(snapshot, victim.transform.position + Vector3.up + normal * .35f, normal, true, blood, AuditionImpactAngle());
         }
         public bool TickIdlePresentation(float delta)
         {

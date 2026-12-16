@@ -564,6 +564,7 @@ namespace CombatEditor.Authoring
                     " · 削韧 " + (attack?.poiseDamage ?? 0).ToString("0.###") + " · 格挡资源冲击 " + (attack?.guardDamage ?? 0).ToString("0.###") +
                     "\n" + (window.blockable ? "允许格挡" : "不可格挡") + " · " + (window.parryable ? "允许弹反" : "不可弹反") +
                     (attack?.forceGuardBreak == true ? " · 强制破防" : "") +
+                    (attack?.skipHitReaction == true ? " · 跳过普通受击动作" : "") +
                     "\n" + shape + "检测" + (detection?.sweep == true ? " · 前后位置扫掠" : "") +
                     "\n点击编辑攻击设置、命中效果与打击反馈。";
             }
@@ -573,6 +574,8 @@ namespace CombatEditor.Authoring
                     "\n资源消耗＝攻击的格挡资源冲击 × " + (defense?.resourceMultiplier ?? 1).ToString("0.###") + "；资源耗尽时破防。";
             if(window.kind == CombatWindowKind.Parry)
                 return "弹反角度 " + (defense?.angle ?? 120).ToString("0.###") + "° · 攻击方硬直 " + (defense?.parryAttackerStun ?? .2f).ToString("0.###") + " 秒";
+            if(window.kind == CombatWindowKind.SuperArmor)
+                return "普通受击照常扣血，窗口内保持当前动作。动作退出时自动解除。";
             if(window.kind == CombatWindowKind.PerfectDodge)
                 return "额外威胁范围 " + (defense?.perfectDodgeThreatRadius ?? 0).ToString("0.###") + " 米\n需要同时持有无敌，并处于真实攻击威胁范围；同一攻击窗口只判定一次。";
             return "";
@@ -617,7 +620,7 @@ namespace CombatEditor.Authoring
         }
         static Color ColorFor(CombatWindowKind kind)
         {
-            var colors = new[] { new Color(.93f,.33f,.29f), new Color(.25f,.7f,.9f), new Color(.3f,.65f,.4f), new Color(.9f,.65f,.25f), new Color(.6f,.4f,.9f) };
+            var colors = new[] { new Color(.93f,.33f,.29f), new Color(.25f,.7f,.9f), new Color(.3f,.65f,.4f), new Color(.9f,.65f,.25f), new Color(.6f,.4f,.9f), new Color(.24f,.67f,.65f) };
             return (int)kind >= 0 && (int)kind < colors.Length ? colors[(int)kind] : Color.gray;
         }
         void Draw(MeshGenerationContext context)
@@ -807,7 +810,11 @@ namespace CombatEditor.Authoring
                     var target = set?.actions?.Find(item => item != null && item.id == id);
                     allowed.Add(target?.displayName ?? "失效动作（" + id + "）");
                 }
-                return "打断窗口：" + window.displayName + "\n" + RangeDescription(window.start, window.end) + PreInputDescription(window.preInput,window.start,window.end) + "\n" +
+                string defense = window.defenseRequirement == CombatInterruptDefenseRequirement.None ? "" :
+                    "\n本次防守结果：" + CombatInterruptGUI.DefenseRequirementName(window.defenseRequirement);
+                string hit = window.hitRequirement == CombatInterruptHitRequirement.None ? "" :
+                    "\n本次命中结果：" + CombatInterruptGUI.HitRequirementName(window.hitRequirement);
+                return "打断窗口：" + window.displayName + "\n" + RangeDescription(window.start, window.end) + PreInputDescription(window.preInput,window.start,window.end) + defense + hit + "\n" +
                     (allowed.Count > 0 ? "允许：" + string.Join("、", allowed) : "尚未选择可打断来源，请在右侧配置。") +
                     "\n只授权当前动作的打断时机；战斗动作沿用各自入口输入。拖动两端调整时间。";
             }
@@ -1299,7 +1306,7 @@ namespace CombatEditor.Authoring
         }
         void AddWindow(CombatWindowKind kind, float time)
         {
-            Vector2 range = NewRange(time);
+            Vector2 range = kind == CombatWindowKind.SuperArmor ? new Vector2(0, action.duration) : NewRange(time);
             Mutate("添加" + CombatText.WindowName(kind) + "窗口", () =>
             {
                 var item = new CombatWindow { kind = kind, displayName = CombatText.WindowName(kind) + "窗口", start = range.x, end = range.y };

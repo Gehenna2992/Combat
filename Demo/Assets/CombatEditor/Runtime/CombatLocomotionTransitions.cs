@@ -208,7 +208,8 @@ namespace CombatEditor
                     (!CombatValidation.Finite(rule.maxWaitSeconds) || rule.maxWaitSeconds <= 0)) RuleError("最长等待秒数必须是有限正数", nameof(rule.maxWaitSeconds));
                 if (rule.HasSourceWindow)
                 {
-                    if (!Unit(rule.windowStart) || !Unit(rule.windowEnd)) RuleError("来源窗口必须位于零至一的归一化相位范围内", nameof(rule.windowStart));
+                    if (!Unit(rule.windowStart) || !Unit(rule.windowEnd)) RuleError("来源窗口必须位于零至一的归一化相位范围内",
+                        !Unit(rule.windowStart) ? nameof(rule.windowStart) : nameof(rule.windowEnd));
                     else if (rule.windowStart > rule.windowEnd && source != null && (!source.footstepProfile || !source.footstepProfile.looping)) RuleError("跨周期来源窗口只支持循环素材", nameof(rule.windowStart));
                 }
                 ValidateSettings(rule.EffectiveSettings, target, RuleError);

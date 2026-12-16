@@ -12,7 +12,7 @@ namespace CombatEditor.Authoring
     {
         internal UnityEngine.Object Asset;
         internal CombatActionSet Assembly;
-        internal string PropertyPath, Label, ActionId, ItemId, NodeId, DefinitionId;
+        internal string PropertyPath, Label, ActionId, ItemId, NodeId, DefinitionId, ComboGroupId;
         internal CombatTimelineItem ItemKind = CombatTimelineItem.Action;
         internal CombatAbilityCategory DefinitionCategory;
         internal bool IsDefinition;
@@ -28,6 +28,9 @@ namespace CombatEditor.Authoring
                 CombatGraphWindow.OpenBehaviorTree(tree, Assembly, NodeId);
             else if (Asset is CombatReactionProfile && Assembly)
                 CombatWorkbench.LocateReactionReference(Assembly);
+            else if (Asset is CombatActionSet comboOwner && !string.IsNullOrEmpty(ComboGroupId))
+                CombatComboGroupWindow.Open(comboOwner, ComboGroupId, ItemId,
+                    PropertyPath.EndsWith(".targetId", StringComparison.Ordinal) ? nameof(ActionTransition.targetId) : null);
             else if (Asset is CombatActionSet actions && !string.IsNullOrEmpty(ActionId))
                 CombatWorkbench.LocateTimelineReference(actions, ActionId, ItemKind, ItemId);
             else if (Asset is CombatActionSet actionsOverview)
@@ -85,7 +88,8 @@ namespace CombatEditor.Authoring
                 if (root.abilityLibrary) Scan(root.abilityLibrary, root, p => p.name == "actionId" && p.propertyType == SerializedPropertyType.String && p.stringValue == id && OpportunityActionBelongsTo(p,root,target), result);
                 if (root.reactionProfile) Scan(root.reactionProfile, root, p => p.name == "actionId" && p.propertyType == SerializedPropertyType.String && p.stringValue == id, result);
                 foreach (var enemy in inventory.Enemies.Where(item => item.actionSet == root && item.behaviorTree))
-                    Scan(enemy.behaviorTree, root, p => IsTreeActionReference(p) && p.stringValue == id, result);
+                    foreach (var tree in Trees(enemy.behaviorTree))
+                        Scan(tree, root, p => IsTreeActionReference(p) && p.stringValue == id, result);
             }
             // Unmounted modules still hold real references to their source actions.
             foreach (var module in inventory.Modules.Where(item => item.actionSet == owner))
@@ -122,6 +126,11 @@ namespace CombatEditor.Authoring
                 ScanAssembly(root, actions, (asset, p) => IsDefinitionReference(p, category, id) && DefinitionLibrary(p,root,root.abilityLibrary)==library, result);
                 if(root.abilityLibrary)Scan(root.abilityLibrary,root,p=>!(root.abilityLibrary==library&&InDefinition(p.propertyPath,library,category,id))&&IsDefinitionReference(p,category,id)&&DefinitionLibrary(p,root,root.abilityLibrary)==library,result);
             }
+            if (category == CombatAbilityCategory.Effect || category == CombatAbilityCategory.Attribute)
+                foreach (var enemy in inventory.Enemies)
+                    if (enemy.behaviorTree && enemy.actionSet && enemy.actionSet.abilityLibrary == library)
+                        foreach (var tree in Trees(enemy.behaviorTree))
+                            Scan(tree, enemy.actionSet, p => IsTreeDefinitionReference(p, category, id), result);
             foreach(var other in Inventory.Assets<CombatAbilityLibrary>().Where(item=>item!=library))
                 Scan(other,null,p=>IsDefinitionReference(p,category,id)&&DefinitionLibrary(p,null,other)==library,result);
             return Unique(result);
@@ -134,6 +143,7 @@ namespace CombatEditor.Authoring
             var candidates = new HashSet<UnityEngine.Object>(inventory.Sets.Cast<UnityEngine.Object>());
             candidates.UnionWith(inventory.Modules); candidates.UnionWith(inventory.Enemies); candidates.UnionWith(inventory.Teams);
             candidates.UnionWith(Inventory.Assets<CombatAbilityLibrary>());
+            candidates.UnionWith(Inventory.Assets<CombatBehaviorTree>());
             foreach (var candidate in candidates.Where(item => item && item != asset))
                 Scan(candidate, candidate as CombatActionSet, p => p.propertyType == SerializedPropertyType.ObjectReference && p.objectReferenceValue == asset, result);
             string targetPath = AssetDatabase.GetAssetPath(asset);
@@ -196,12 +206,51 @@ namespace CombatEditor.Authoring
         static bool IsActionReference(SerializedProperty property) => property.propertyType == SerializedPropertyType.String &&
             (ActionFields.Contains(property.name) || property.name == "requestedActionId" || property.propertyPath.Contains("actionIds.Array.data["));
 
+        static IEnumerable<CombatBehaviorTree> Trees(CombatBehaviorTree root)
+        {
+            var seen = new HashSet<CombatBehaviorTree>();
+            var pending = new Stack<CombatBehaviorTree>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                var tree = pending.Pop();
+                if (!tree || !seen.Add(tree)) continue;
+                yield return tree;
+                if (tree.nodes == null) continue;
+                foreach (var node in tree.nodes)
+                    if (node?.kind == CombatBehaviorNodeKind.RunSubtree && node.subtree) pending.Push(node.subtree);
+            }
+        }
+
+        static CombatEnemyConditionKind TreeCondition(SerializedProperty parent)
+        {
+            var kind = (CombatEnemyConditionKind)parent.FindPropertyRelative("kind").intValue;
+            return kind == CombatEnemyConditionKind.RepeatUntil
+                ? (CombatEnemyConditionKind)parent.FindPropertyRelative("untilKind").intValue : kind;
+        }
+
         static bool IsTreeActionReference(SerializedProperty property)
         {
             if (property.name != "actionId" || property.propertyType != SerializedPropertyType.String) return false;
-            string parent = ParentPath(property.propertyPath); var kind = property.serializedObject.FindProperty(parent + ".kind");
-            if (kind == null) return false;
-            return kind.enumNames.Contains("ActionAvailable") ? kind.intValue == (int)CombatEnemyConditionKind.ActionAvailable : kind.intValue == (int)CombatBehaviorNodeKind.Action;
+            var parent = property.serializedObject.FindProperty(ParentPath(property.propertyPath));
+            if (property.propertyPath.Contains(".conditions.Array."))
+                return TreeCondition(parent) is CombatEnemyConditionKind.ActionAvailable or CombatEnemyConditionKind.CurrentAction;
+            return parent.FindPropertyRelative("kind").intValue == (int)CombatBehaviorNodeKind.Action;
+        }
+
+        static bool IsTreeDefinitionReference(SerializedProperty property, CombatAbilityCategory category, string id)
+        {
+            if (property.propertyType != SerializedPropertyType.String || property.stringValue != id) return false;
+            var parent = property.serializedObject.FindProperty(ParentPath(property.propertyPath));
+            if (property.propertyPath.Contains(".conditions.Array."))
+            {
+                var kind = TreeCondition(parent);
+                if (category == CombatAbilityCategory.Attribute)
+                    return property.name == "attributeId" && (kind is CombatEnemyConditionKind.Attribute or CombatEnemyConditionKind.UpdateAttribute);
+                return property.name == "key" && kind == CombatEnemyConditionKind.HasBuff;
+            }
+            return category == CombatAbilityCategory.Effect && property.name == "effectId" &&
+                (CombatBehaviorNodeKind)parent.FindPropertyRelative("kind").intValue is CombatBehaviorNodeKind.Buff or CombatBehaviorNodeKind.RemoveBuff;
         }
 
         static bool IsDefinitionReference(SerializedProperty property, CombatAbilityCategory category, string id)
@@ -252,13 +301,8 @@ namespace CombatEditor.Authoring
                 else if (collection == "transitions") { result.ItemKind = CombatTimelineItem.Transition; result.ItemId = stableId; }
                 else if (collection == "interruptWindows") { result.ItemKind = CombatTimelineItem.InterruptWindow; result.ItemId = stableId; }
                 else if (collection == "buffCues") { result.ItemKind = CombatTimelineItem.Buff; result.ItemId = stableId; }
-                else if (collection == "sharedTransitions" && asset is CombatActionSet source)
-                {
-                    int groupIndex = IndexOf(property.propertyPath, "comboGroups");
-                    string groupId = groupIndex >= 0 && groupIndex < source.comboGroups.Count ? source.comboGroups[groupIndex]?.id : null;
-                    result.ActionId = source.actions?.Find(item => item != null && item.comboGroupId == groupId)?.id;
-                    result.ItemKind = CombatTimelineItem.Transition; result.ItemId = stableId;
-                }
+                else if (collection == "comboGroups" && asset is CombatActionSet) result.ComboGroupId = stableId;
+                else if (collection == "sharedTransitions" && asset is CombatActionSet) result.ItemId = stableId;
             }
             if (property.propertyPath.Contains(".sustain.")) result.ItemKind = CombatTimelineItem.Sustain;
             else if (property.propertyPath.Contains(".skill.")) result.ItemKind = CombatTimelineItem.Activation;

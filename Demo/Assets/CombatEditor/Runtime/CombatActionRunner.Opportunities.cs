@@ -156,12 +156,15 @@ namespace CombatEditor
         }
 
         public bool CanExecuteOpportunity(long token, string choiceId, out string reason)
+            => CheckOpportunity(token, choiceId, CombatProbabilityRolls.Probe, out reason);
+
+        bool CheckOpportunity(long token, string choiceId, CombatProbabilityRolls rolls, out string reason)
         {
             reason = "";
             if (executingOpportunity || evaluatingConditions > 0) { reason = "动作机会正在提交或条件判断中"; return false; }
             if (!ResolveOpportunityChoice(token, choiceId, out var item, out var choice, out var candidate, out var team, out var memberId, out reason)) return false;
             if (candidate.evaluatingConditions > 0) { reason = "候选角色正在判断条件，不能嵌套查询动作机会"; return false; }
-            if (!OpportunityConditions(candidate, choice.conditions, item.target, out reason)) return false;
+            if (!OpportunityConditions(candidate, choice.conditions, item.target, rolls, out reason)) return false;
             var previousGuard = candidate.opportunityAdmissionOwner;
             var previousTarget = candidate.Context.Target;
             candidate.opportunityAdmissionOwner = this;
@@ -176,10 +179,12 @@ namespace CombatEditor
             finally { candidate.Context.Target = previousTarget; candidate.opportunityAdmissionOwner = previousGuard; }
         }
 
-        bool OpportunityConditions(CombatActionRunner candidate, List<CombatCondition> conditions, ICombatConditionSource target, out string reason)
+        bool OpportunityConditions(CombatActionRunner candidate, List<CombatCondition> conditions,
+            ICombatConditionSource target, CombatProbabilityRolls rolls, out string reason)
         {
             var evaluation = new CombatConditionContext(candidate.Context.Self, target, candidate.Resource)
-            { CurrentAction = candidate.Current, ActiveModuleId = candidate.ActiveModuleId, InputTime = candidate.InputTime, UserData = candidate.Context.UserData };
+            { CurrentAction = candidate.Current, ActiveModuleId = candidate.ActiveModuleId, InputTime = candidate.InputTime,
+                UserData = candidate.Context.UserData, ProbabilityRolls = rolls };
             long ownVersion = candidate.Effects.Version, targetVersion = ResolveEffects(target)?.Version ?? 0, runnerVersion = candidate.mutationVersion;
             var selfSource = candidate.Context.Self; var contextTarget = candidate.Context.Target;
             long ownerVersion = mutationVersion, ownerEffects = Effects.Version;
@@ -202,8 +207,11 @@ namespace CombatEditor
         }
 
         public bool TryExecuteOpportunity(long token, string choiceId, out string reason)
+            => TryExecuteOpportunity(token, choiceId, null, out reason);
+
+        bool TryExecuteOpportunity(long token, string choiceId, CombatInputHistory.Record input, out string reason)
         {
-            if (!CanExecuteOpportunity(token, choiceId, out reason)) return false;
+            if (!CheckOpportunity(token, choiceId, input?.ProbabilityRolls, out reason)) return false;
             if (!ResolveOpportunityChoice(token, choiceId, out var item, out var choice, out var candidate, out var team, out var memberId, out reason)) return false;
             executingOpportunity = true;
             var previousGuard = candidate.opportunityAdmissionOwner;
@@ -212,7 +220,7 @@ namespace CombatEditor
             {
                 bool success;
                 if (team && team.ActiveActor?.Runner != candidate)
-                    success = team.TrySwitchTo(memberId, choice.actionId, item.definition.forceReleaseControl, item.target, out reason);
+                    success = team.TrySwitchTo(memberId, choice.actionId, item.definition.forceReleaseControl, item.target, input, out reason);
                 else
                 {
                     var previousTarget = candidate.Context.Target;
@@ -221,7 +229,7 @@ namespace CombatEditor
                     candidate.Context.Target = item.target;
                     if (actor) actor.SetOpportunityTarget(item.target);
                     var result = candidate.Request(new CombatActionRequest { actionId = choice.actionId, source = CombatActionRequestSource.Opportunity,
-                        policy = item.definition.forceReleaseControl ? CombatActionRequestPolicy.Replace : CombatActionRequestPolicy.RespectInterruptWindows });
+                        policy = item.definition.forceReleaseControl ? CombatActionRequestPolicy.Replace : CombatActionRequestPolicy.RespectInterruptWindows }, input);
                     success = result.State == CombatActionRequestState.Started && candidate.Current?.Serial == result.Serial;
                     reason = success ? "" : result.State == CombatActionRequestState.Started ? "候选动作在启动回调中被取消或替换" : result.Reason;
                     if (!success) { if (actor) actor.RestoreConditionTargetBinding(previousBinding); candidate.Context.Target = previousTarget; }
@@ -258,7 +266,7 @@ namespace CombatEditor
                     // Never reuse an attack press that happened before the opportunity was opened.
                     double localOpenedAt = InputTime - (source.InputTime - item.openedAt);
                     if (!MatchOpportunityInput(choice, localOpenedAt, out var record) || record.sequence <= baseline) continue;
-                    if (source.TryExecuteOpportunity(item.token, choice.id, out var reason)) { Inputs.Consume(record); return true; }
+                    if (source.TryExecuteOpportunity(item.token, choice.id, record, out var reason)) { Inputs.Consume(record); return true; }
                     var rejection = (item.token, choice.id, record.sequence, reason ?? "");
                     if (rejectedOpportunityInputs.Count > 128) rejectedOpportunityInputs.Clear();
                     if (rejectedOpportunityInputs.Add(rejection)) Log("动作机会「" + item.definition.displayName + "」不可执行：" + reason);

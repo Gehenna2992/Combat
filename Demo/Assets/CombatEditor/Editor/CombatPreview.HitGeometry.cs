@@ -51,6 +51,7 @@ namespace CombatEditor.Authoring
             { EndPreviewAnimation(animation, instance, reason); }
             void Motion(CombatActionInstance instance, Vector3 delta, float turn)
             {
+                actor.impactMotion.BeforeMotion(instance, runner.MotionSampleStart, root.transform, animator);
                 root.transform.SetPositionAndRotation(actor.position, actor.rotation);
                 float step = runner.MotionSampleDelta;
                 animation.Evaluate(step, instance); advancedDelta += step;
@@ -275,6 +276,39 @@ namespace CombatEditor.Authoring
                     Line(Point(i) + Vector3.up * axisHalf, Point(i + 1) + Vector3.up * axisHalf);
                     Line(Point(i) - Vector3.up * axisHalf, Point(i + 1) - Vector3.up * axisHalf);
                 }
+            }
+        }
+
+        float? AuditionImpactAngle()
+        {
+            var window = selectedHit;
+            var action = selectedHitAction;
+            if (window == null || action == null) return null;
+            if (window.impactDirection != CombatImpactDirection.Automatic)
+                return CombatImpactMotion.Angle(window, default);
+            // Never seek a sampler owned by a running or paused trial.
+            if (World != null)
+                return World.LastHit is CombatHitResult hit && hit.windowId == window.id ? hit.impactAngle : null;
+            if (window.detection == null || window.detection.attachment == CombatEffectAttachment.ActorRoot ||
+                !CombatValidation.Finite(window.start) || !CombatValidation.Finite(window.end) ||
+                window.start < 0 || window.end <= window.start) return null;
+
+            var sampler = enemyDefinition ? targetHitSampler : playerHitSampler;
+            float time = Cursor >= window.start && Cursor <= window.end ? Cursor : window.start;
+            const float step = 1f / 60f;
+            float from = Mathf.Max(0, time - step);
+            float to = time > .001f ? time : Mathf.Min(window.end, time + step);
+            if (!TryCenter(from, out var a) || !TryCenter(to, out var b)) return null;
+            return CombatImpactMotion.Angle(window, b - a);
+
+            bool TryCenter(float cursor, out Vector3 center)
+            {
+                sampler.Seek(action, cursor);
+                var root = sampler.root.transform;
+                if (!CombatHitGeometry.TryResolve(root, sampler.animator, window, out var pose, out _))
+                { center = default; return false; }
+                center = Quaternion.Inverse(root.rotation) * (pose.center - root.position);
+                return true;
             }
         }
 

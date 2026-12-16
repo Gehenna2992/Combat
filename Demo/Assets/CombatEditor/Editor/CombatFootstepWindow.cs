@@ -308,7 +308,6 @@ namespace CombatEditor.Authoring
             ViewRoot.Q("添加移动状态").style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
             ViewRoot.Q<Label>("脚步预览标题").text = material ? "脚步素材姿态预览" : "基础控制器衔接预览";
             ViewRoot.Q("移动绑定概要").style.display = material ? DisplayStyle.None : DisplayStyle.Flex;
-            ViewRoot.Q<FloatField>("移动混合时长").SetValueWithoutNotify(blendSeconds);
             ViewRoot.Q<ToolbarToggle>("移动速度协调").SetValueWithoutNotify(synchronizeRate);
             ViewRoot.Q<ToolbarToggle>("使用目标脚步锚点").SetValueWithoutNotify(useTargetAnchor);
             ViewRoot.Q<PopupField<string>>("目标锚脚").SetValueWithoutNotify(anchorFoot == CombatFoot.Left ? "左脚" : "右脚");
@@ -573,8 +572,9 @@ namespace CombatEditor.Authoring
             if (previewProfile != profile || configuredModel != previewModel || previewController != (profile ? profile.controller : null))
             { preview.ConfigureLocomotion(previewModel, profile); configuredStandalone = null; posePlaying = false; previewProfile = profile; configuredModel = previewModel; previewController = profile ? profile.controller : null; }
             string reason;
-            bool success = SelectedTransition != null
-                ? preview.SeekLocomotionRule(selectedTransitionId, sourceCut, Mathf.Max(0, time), out reason, true)
+            var previewRule = PreviewRule();
+            bool success = previewRule != null
+                ? preview.SeekLocomotionRule(previewRule.id, sourceCut, Mathf.Max(0, time), out reason, true)
                 : preview.SeekLocomotion(sourceId, targetId, sourceCut, blendSeconds, Mathf.Max(0, time), synchronizeRate, out reason, useTargetAnchor ? targetAnchorTime : -1, anchorFoot, true);
             if (success)
             {
@@ -584,7 +584,7 @@ namespace CombatEditor.Authoring
                     : (match.sourcePhase.contact
                         ? "匹配" + (match.sourcePhase.foot == CombatFoot.Left ? "左脚" : "右脚") + "支撑 "
                         : "双脚腾空阶段 ") + (match.sourcePhase.progress * 100).ToString("F0") + "%";
-                string message = (SelectedTransition != null ? "指定规则预览（不检查移动意图与条件）：" + SelectedTransition.displayName + "。\n" : "自由衔接预览：") +
+                string message = (previewRule != null ? "指定规则预览（不检查移动意图与条件）：" + previewRule.displayName + "。\n" : "自由衔接预览：") +
                     alignment +
                     " → 目标 " + plan.TargetTime.ToString("F3") + " 秒；" + (plan.SynchronizesRate ? "混合期目标速度参数 " + plan.TargetSpeedMultiplier.ToString("F2") : "保持原速度") + "。";
                 SetPreviewDiagnostic(message, CombatDiagnosticSeverity.Information);

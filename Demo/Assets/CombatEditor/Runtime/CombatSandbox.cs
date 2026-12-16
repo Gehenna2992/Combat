@@ -13,6 +13,7 @@ namespace CombatEditor
             public Vector3 position;
             public Quaternion rotation = Quaternion.identity;
             public Func<CombatWindow, CombatHitPose?> hitPoseProvider;
+            public readonly CombatImpactMotion impactMotion = new CombatImpactMotion();
             public Actor currentTarget;
             public CombatTargetSelectionSettings targetSelection;
             public string targetSelectionReason = "自动选敌未启用";

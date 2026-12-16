@@ -53,14 +53,14 @@ MonoBehaviour:
       cooldown: 0
       costs: []
       conditions: []
-    comboGroupId: 
+    comboGroupId: 85738147087c446187bcd6870cab9b00
     comboStage: 1
-    comboRecordMode: 0
-    comboRecordTime: 0
+    comboRecordMode: 1
+    comboRecordTime: 0.26666668
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
-    comboResumeEnd: 0.8
+    comboResumeEnd: 0.6833334
     inheritSharedTransitions: 1
     disabledSharedTransitionIds: []
     sustain:
@@ -389,11 +389,11 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows:
-    - id: 30cad4bf45e7482da43c885e240fd551
+    - id: fd819a1bf71d4e5097a368c31ba95d3a
       displayName: "\u547D\u4E2D\u7A97\u53E3"
       kind: 0
       start: 0.10000001
-      end: 0.25000003
+      end: 0.23333335
       center: {x: -0.46, y: 0, z: 0}
       radius: 0.6
       detection:
@@ -406,7 +406,7 @@ MonoBehaviour:
         rotationOffset: {x: 0, y: 0, z: 0}
         sweep: 0
         maxSweepDistance: 3
-        repeatInterval: 0
+        repeatInterval: 0.18
       damage: 10
       blockable: 1
       parryable: 1
@@ -416,6 +416,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
+        skipHitReaction: 1
         knockbackDistance: 0
       defense:
         angle: 120
@@ -424,21 +425,90 @@ MonoBehaviour:
         maximumStrength: 2
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
-      outcomeFeedbacks:
-      - outcome: 0
-        feedback: {fileID: 11400000, guid: b2dc0dc8d67947a681f8a40acc31416c, type: 2}
-      - outcome: 5
-        feedback: {fileID: 11400000, guid: b2dc0dc8d67947a681f8a40acc31416c, type: 2}
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 7a69ef72c21d7ad40855a1267306acd4, type: 2}
-      buffBranches: []
+      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      buffBranches:
+      - id: 60a73fc6b6644d4cb4d234031b7345e7
+        displayName: 0buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      - id: 23f521d6e94742fd8c1981e2a1747b43
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 2
+          maximumStacks: 3
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 7a69ef72c21d7ad40855a1267306acd4, type: 2}
+      - id: c2b91cc53b3e4b51927b5e5740c5f580
+        displayName: 4buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 4
+          maximumStacks: 6
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       requireBuffBranch: 0
     interruptWindows:
     - id: 223c917697e9418b8624dd85ec02f31c
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0.5166667
       end: 0.6833334
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -453,6 +523,28 @@ MonoBehaviour:
         seconds: 0.2
       actionIds: []
       priority: 0
+      blendSeconds: 0.15
+    - id: f49d26849aeb455a9ed48b00bd7573db
+      displayName: "\u683C\u6321\u6253\u65AD\u7A97\u53E3"
+      start: 0.33333334
+      end: 0.6833334
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 0
+      movementExit:
+        targetStateId: 
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 1
       blendSeconds: 0.15
     buffCues:
     - id: fd9554bdee2843f3914f2ca59f0fcf78
@@ -542,13 +634,13 @@ MonoBehaviour:
     audioCues:
     - id: ba123aab78244df78f2d951f11a8a51f
       name: "\u65B0\u97F3\u6548"
-      start: 0.10000001
-      clip: {fileID: 8300000, guid: 3e5dc37368296694fbd082117b82b643, type: 3}
+      start: 0.083333336
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
       - id: 677c856923934a5eaedb21d2e0b4a544
-        displayName: "Buff \u5206\u652F"
+        displayName: 4buff
         enabled: 1
         priority: 0
         condition:
@@ -563,7 +655,24 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 3eba3f1cc3bf491429168d750e1d33a1, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: 50591db4e8374eed8d3694a74feb4672
+        displayName: "\u666E\u901A"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: 3e5dc37368296694fbd082117b82b643, type: 3}
+        volume: 1
     effectCues:
     - id: 1b55915aae8a4c8091e01100d292401a
       name: "\u7834\u7A7A\u6270\u52A8"
@@ -585,26 +694,10 @@ MonoBehaviour:
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: -0.0000000706025, z: 0.00000020990183}
+      positionOffset: {x: 0.11899973, y: -0.00000010141465, z: 0.00000027432142}
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
-      - id: 8c726c8e45d64ba0bbd6ab97d79f4ccc
-        displayName: 2buff
-        enabled: 1
-        priority: 1
-        condition:
-          kind: 6
-          subject: 0
-          key: 4cb653487d324fc0afea0ad217364bd6
-          comparison: 3
-          value: 2
-          expected: 1
-          useStackRange: 1
-          minimumStacks: 2
-          maximumStacks: 3
-        additionalConditions: []
-        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
       - id: da02bf03baa2409f9d62a0cfa57c096d
         displayName: 6buff
         enabled: 1
@@ -637,6 +730,22 @@ MonoBehaviour:
           maximumStacks: 5
         additionalConditions: []
         prefab: {fileID: 5568961323363537364, guid: b4b6756a3fd693644a13d4754ecbb1a5, type: 3}
+      - id: 3c1aeff5e2e94cbba0194c60548f5e0f
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
     - id: a799d3c9b99f4f35a418b93bd586c3c3
       name: "\u7279\u6B8A\u7279\u6548"
       start: 0.116666675
@@ -645,8 +754,8 @@ MonoBehaviour:
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: 0.04, z: 0.00000020990183}
-      rotationOffset: {x: 0, y: 0, z: 0}
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
       - id: 9179f40c0a7d4e9a8b91ab2f79ac949f
@@ -665,6 +774,22 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         prefab: {fileID: 6902661488401925036, guid: 0f4fd2fbeecbd5d4bbe5ff54c6899011, type: 3}
+      - id: 696bbafcdc0c48fc84c2ae2da64d06cd
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 2
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        additionalConditions: []
+        prefab: {fileID: 8434284908583795641, guid: 7f93dfb661b348c4da21b88845628bd1, type: 3}
     cameraShots: []
     transitions:
     - id: ba609fa46dcc443dbd0bca517fd9c7ec
@@ -747,7 +872,7 @@ MonoBehaviour:
     comboRecordMode: 0
     comboRecordTime: 0
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -2103,6 +2228,8 @@ MonoBehaviour:
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0
       end: 0.8000001
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -2115,13 +2242,16 @@ MonoBehaviour:
       preInput:
         enabled: 0
         seconds: 0.2
-      actionIds: []
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     - id: 6b11db2f4a494c8a907d903a03b45404
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0.78333336
       end: 3.516667
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -2136,6 +2266,7 @@ MonoBehaviour:
         seconds: 0.2
       actionIds:
       - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     buffCues:
@@ -2219,12 +2350,12 @@ MonoBehaviour:
       cooldown: 0
       costs: []
       conditions: []
-    comboGroupId: 
-    comboStage: 1
-    comboRecordMode: 0
-    comboRecordTime: 0
+    comboGroupId: 85738147087c446187bcd6870cab9b00
+    comboStage: 2
+    comboRecordMode: 1
+    comboRecordTime: 0.26666668
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -2519,11 +2650,11 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows:
-    - id: e8a426308fff4e9eb2d14dc6329bb676
+    - id: c83f39c457354c38a58414a81b442803
       displayName: "\u547D\u4E2D\u7A97\u53E3"
       kind: 0
       start: 0.06666667
-      end: 0.23333335
+      end: 0.21666667
       center: {x: -0.46, y: 0, z: 0}
       radius: 0.6
       detection:
@@ -2536,7 +2667,7 @@ MonoBehaviour:
         rotationOffset: {x: 0, y: 0, z: 0}
         sweep: 0
         maxSweepDistance: 3
-        repeatInterval: 0
+        repeatInterval: 0.18
       damage: 10
       blockable: 1
       parryable: 1
@@ -2546,6 +2677,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
+        skipHitReaction: 1
         knockbackDistance: 0
       defense:
         angle: 120
@@ -2554,17 +2686,106 @@ MonoBehaviour:
         maximumStrength: 2
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
-      outcomeFeedbacks:
-      - outcome: 0
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
-      - outcome: 5
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
-      buffBranches: []
+      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      buffBranches:
+      - id: 60a73fc6b6644d4cb4d234031b7345e7
+        displayName: 0buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      - id: 23f521d6e94742fd8c1981e2a1747b43
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 2
+          maximumStacks: 3
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 7a69ef72c21d7ad40855a1267306acd4, type: 2}
+      - id: c2b91cc53b3e4b51927b5e5740c5f580
+        displayName: 4buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 4
+          maximumStacks: 6
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       requireBuffBranch: 0
-    interruptWindows: []
+    interruptWindows:
+    - id: 57faf1bb628f418b8de879fe9252f902
+      displayName: "\u683C\u6321\u6253\u65AD\u7A97\u53E3"
+      start: 0.3
+      end: 0.6
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 0
+      movementExit:
+        targetStateId: 
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.17142855
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 1
+      blendSeconds: 0.15
     buffCues:
     - id: c7898aec914c4b6fbe15ae9748468140
       displayName: "\u65B0\u533A\u95F4 Buff"
@@ -2622,8 +2843,8 @@ MonoBehaviour:
     audioCues:
     - id: 7b9e470f68e143208a8047c2559b61ee
       name: "\u65B0\u97F3\u6548"
-      start: 0.06666667
-      clip: {fileID: 8300000, guid: e61c73462847ebc479e67a301f4160a5, type: 3}
+      start: 0.050000004
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
@@ -2643,12 +2864,29 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 1c094761487024b4c9e299ef571f999d, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: d421eb0508184355a3fa21f77e4a7828
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: e61c73462847ebc479e67a301f4160a5, type: 3}
+        volume: 1
     effectCues:
     - id: 865c1f85bfab411c9521e3df1d443f48
       name: "\u7834\u7A7A\u6270\u52A8"
       start: 0
-      end: 0.25
+      end: 0.35000002
       prefab: {fileID: 7226101311410641689, guid: aa680562896441928ef979cebc4e739a, type: 3}
       attachment: 2
       bone: 18
@@ -2657,34 +2895,18 @@ MonoBehaviour:
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches: []
-    - id: 97f810b6d1454e009678f9bd94098128
+    - id: 2da86b2e1fbe45c99fe24d61a66358c1
       name: "\u5200\u5149"
-      start: 0
-      end: 0.25
+      start: 0.06666667
+      end: 0.33333334
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: -0.0000000706025, z: 0.00000020990183}
+      positionOffset: {x: 0.11899973, y: -0.00000010141465, z: 0.00000027432142}
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
-      - id: 8c726c8e45d64ba0bbd6ab97d79f4ccc
-        displayName: 2buff
-        enabled: 1
-        priority: 1
-        condition:
-          kind: 6
-          subject: 0
-          key: 4cb653487d324fc0afea0ad217364bd6
-          comparison: 3
-          value: 2
-          expected: 1
-          useStackRange: 1
-          minimumStacks: 2
-          maximumStacks: 3
-        additionalConditions: []
-        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
       - id: da02bf03baa2409f9d62a0cfa57c096d
         displayName: 6buff
         enabled: 1
@@ -2717,16 +2939,32 @@ MonoBehaviour:
           maximumStacks: 5
         additionalConditions: []
         prefab: {fileID: 5568961323363537364, guid: b4b6756a3fd693644a13d4754ecbb1a5, type: 3}
-    - id: eba79ed300bb41948131d13e537993b2
+      - id: 3c1aeff5e2e94cbba0194c60548f5e0f
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
+    - id: 43330a8a0d1e4f8cb744fae5f47dec55
       name: "\u7279\u6B8A\u7279\u6548"
-      start: 0
-      end: 0.5166667
+      start: 0.06666667
+      end: 0.33333334
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: 0.04, z: 0.00000020990183}
-      rotationOffset: {x: 0, y: 0, z: 0}
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
       - id: 9179f40c0a7d4e9a8b91ab2f79ac949f
@@ -2745,6 +2983,22 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         prefab: {fileID: 6902661488401925036, guid: 0f4fd2fbeecbd5d4bbe5ff54c6899011, type: 3}
+      - id: 696bbafcdc0c48fc84c2ae2da64d06cd
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 2
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        additionalConditions: []
+        prefab: {fileID: 8434284908583795641, guid: 7f93dfb661b348c4da21b88845628bd1, type: 3}
     cameraShots: []
     transitions:
     - id: d4cd7200cf7242449afe6eb2d792c9ef
@@ -2827,7 +3081,7 @@ MonoBehaviour:
     comboRecordMode: 0
     comboRecordTime: 0
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -4507,6 +4761,8 @@ MonoBehaviour:
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0
       end: 0.45000002
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -4519,13 +4775,16 @@ MonoBehaviour:
       preInput:
         enabled: 0
         seconds: 0.2
-      actionIds: []
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     - id: 153bc02ad8344301a95de3adb0d8a0d4
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0.45000002
       end: 4.4333334
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -4540,6 +4799,7 @@ MonoBehaviour:
         seconds: 0.2
       actionIds:
       - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     buffCues:
@@ -4623,12 +4883,12 @@ MonoBehaviour:
       cooldown: 0
       costs: []
       conditions: []
-    comboGroupId: 
-    comboStage: 1
-    comboRecordMode: 0
-    comboRecordTime: 0
+    comboGroupId: 85738147087c446187bcd6870cab9b00
+    comboStage: 3
+    comboRecordMode: 1
+    comboRecordTime: 0.4666667
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -5058,6 +5318,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
+        skipHitReaction: 1
         knockbackDistance: 0
       defense:
         angle: 120
@@ -5066,17 +5327,106 @@ MonoBehaviour:
         maximumStrength: 2
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
-      outcomeFeedbacks:
-      - outcome: 0
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
-      - outcome: 5
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
-      buffBranches: []
+      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      buffBranches:
+      - id: 60a73fc6b6644d4cb4d234031b7345e7
+        displayName: 0buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      - id: 23f521d6e94742fd8c1981e2a1747b43
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 2
+          maximumStacks: 3
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 7a69ef72c21d7ad40855a1267306acd4, type: 2}
+      - id: c2b91cc53b3e4b51927b5e5740c5f580
+        displayName: 4buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 4
+          maximumStacks: 6
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       requireBuffBranch: 0
-    interruptWindows: []
+    interruptWindows:
+    - id: 651ea9f32c1041d2980079a86c68dbdb
+      displayName: "\u683C\u6321\u6253\u65AD\u7A97\u53E3"
+      start: 0.5
+      end: 0.8833334
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 0
+      movementExit:
+        targetStateId: 
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 1
+      blendSeconds: 0.15
     buffCues:
     - id: 2c4d6a241f6c484a882e3e1689d6ec8e
       displayName: "\u65B0\u533A\u95F4 Buff"
@@ -5134,8 +5484,8 @@ MonoBehaviour:
     audioCues:
     - id: bbad9fd76bed4faa8982178b491c275b
       name: "\u65B0\u97F3\u6548"
-      start: 0.116666675
-      clip: {fileID: 8300000, guid: 8f1db12bcda34e44b913ab4b5337251e, type: 3}
+      start: 0.10000001
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
@@ -5155,11 +5505,28 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 1060c2e2df6fb354db349a982da6f2c5, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: 0635e6da2b1a4bc996cfa4f9fcae2238
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: 8f1db12bcda34e44b913ab4b5337251e, type: 3}
+        volume: 1
     - id: cea7e0ac45a54064a4cb27cec7aa23c4
       name: "\u65B0\u97F3\u6548"
-      start: 0.25
-      clip: {fileID: 8300000, guid: c84ff18cf35854b428e74b9c229648bc, type: 3}
+      start: 0.23333335
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
@@ -5179,7 +5546,24 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 9adbca2e9b96b944db26f4e64b15e12f, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: 6e040b13a7f245e4aaa02a4bbb14ae6f
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: c84ff18cf35854b428e74b9c229648bc, type: 3}
+        volume: 1
     effectCues:
     - id: 2d9285d0759e4b92b7d7f7317254b76c
       name: "\u7834\u7A7A\u6270\u52A8"
@@ -5193,34 +5577,18 @@ MonoBehaviour:
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches: []
-    - id: 5e3abe380438460eb1695a5830954e51
+    - id: 19e5278d618f4cf0b21b96108ffec706
       name: "\u5200\u5149"
       start: 0
-      end: 0.4666667
+      end: 0.38333333
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: -0.0000000706025, z: 0.00000020990183}
+      positionOffset: {x: 0.11899973, y: -0.00000010141465, z: 0.00000027432142}
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
-      - id: 8c726c8e45d64ba0bbd6ab97d79f4ccc
-        displayName: 2buff
-        enabled: 1
-        priority: 1
-        condition:
-          kind: 6
-          subject: 0
-          key: 4cb653487d324fc0afea0ad217364bd6
-          comparison: 3
-          value: 2
-          expected: 1
-          useStackRange: 1
-          minimumStacks: 2
-          maximumStacks: 3
-        additionalConditions: []
-        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
       - id: da02bf03baa2409f9d62a0cfa57c096d
         displayName: 6buff
         enabled: 1
@@ -5253,16 +5621,32 @@ MonoBehaviour:
           maximumStacks: 5
         additionalConditions: []
         prefab: {fileID: 5568961323363537364, guid: b4b6756a3fd693644a13d4754ecbb1a5, type: 3}
-    - id: 60d5394648124ad095c4c2d36499f57c
+      - id: 3c1aeff5e2e94cbba0194c60548f5e0f
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
+    - id: a7fd4383a90449bf8650e6137d25dca9
       name: "\u7279\u6B8A\u7279\u6548"
       start: 0
-      end: 0.8000001
+      end: 0.38333333
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: 0.04, z: 0.00000020990183}
-      rotationOffset: {x: 0, y: 0, z: 0}
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
       - id: 9179f40c0a7d4e9a8b91ab2f79ac949f
@@ -5281,6 +5665,22 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         prefab: {fileID: 6902661488401925036, guid: 0f4fd2fbeecbd5d4bbe5ff54c6899011, type: 3}
+      - id: 696bbafcdc0c48fc84c2ae2da64d06cd
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 2
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        additionalConditions: []
+        prefab: {fileID: 8434284908583795641, guid: 7f93dfb661b348c4da21b88845628bd1, type: 3}
     cameraShots: []
     transitions:
     - id: 83ce23de6ced4d80b2079e634cfb366b
@@ -5363,7 +5763,7 @@ MonoBehaviour:
     comboRecordMode: 0
     comboRecordTime: 0
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -6719,6 +7119,8 @@ MonoBehaviour:
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0.43333337
       end: 3.516667
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -6733,12 +7135,15 @@ MonoBehaviour:
         seconds: 0.17656904
       actionIds:
       - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     - id: 5b8b3a1452d54b5c8f55206b01156b4a
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0
       end: 0.45000002
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -6751,7 +7156,8 @@ MonoBehaviour:
       preInput:
         enabled: 0
         seconds: 0.16903767
-      actionIds: []
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     buffCues:
@@ -6850,7 +7256,7 @@ MonoBehaviour:
     mask: {fileID: 0}
     clipStart: 0
     duration: 1.4666667
-    playbackSpeed: 1
+    playbackSpeed: 1.2
     skill:
       enabled: 0
       abilityId: 
@@ -8446,12 +8852,58 @@ MonoBehaviour:
       maxCorrectionDistance: 1.5
       correctionSpeed: 6
     syncMarkers: []
-    windows: []
+    windows:
+    - id: 71d7ddff8db641fa9334244bb0b0c97f
+      displayName: "\u5F39\u53CD\u7A97\u53E3"
+      kind: 3
+      start: 0.16666667
+      end: 0.4166667
+      center: {x: 0, y: 1, z: 1}
+      radius: 0.6
+      detection:
+        shape: 0
+        attachment: 0
+        bone: 18
+        transformPath: 
+        height: 1.2
+        size: {x: 1, y: 1, z: 1}
+        rotationOffset: {x: 0, y: 0, z: 0}
+        sweep: 0
+        maxSweepDistance: 3
+        repeatInterval: 0
+      damage: 10
+      blockable: 1
+      parryable: 1
+      attack:
+        strength: 0
+        poiseDamage: 0
+        guardDamage: 0
+        forceGuardBreak: 0
+        bypassSuperArmor: 0
+        skipHitReaction: 0
+        knockbackDistance: 0
+      defense:
+        angle: 120
+        blockedDamageMultiplier: 0
+        resourceMultiplier: 1
+        maximumStrength: 2
+        parryAttackerStun: 0.2
+        perfectDodgeThreatRadius: 0
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
+      damageRules: []
+      effectRules: []
+      feedback: {fileID: 0}
+      buffBranches: []
+      requireBuffBranch: 0
     interruptWindows:
     - id: 87b1be8dc1f649d48f22fc834f6e0217
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
-      start: 0.9666667
+      start: 1
       end: 1.4666667
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -8466,10 +8918,41 @@ MonoBehaviour:
         seconds: 0.16666667
       actionIds:
       - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 0
+      blendSeconds: 0.12
+    - id: 6e0efca522f74b3a9ecd0dd3a47848d0
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 0.6
+      end: 1.4666667
+      defenseRequirement: 2
+      hitRequirement: 0
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 1
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 1
+        seconds: 0.16666667
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.12
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: 382754613acc4179a9759f08141d955f
+      name: "\u65B0\u97F3\u6548"
+      start: 0.116666675
+      clip: {fileID: 8300000, guid: 20c105836d1a108488bdaa27394f4630, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions: []
@@ -8488,12 +8971,12 @@ MonoBehaviour:
       cooldown: 0
       costs: []
       conditions: []
-    comboGroupId: 
-    comboStage: 1
-    comboRecordMode: 0
-    comboRecordTime: 0
+    comboGroupId: 85738147087c446187bcd6870cab9b00
+    comboStage: 4
+    comboRecordMode: 1
+    comboRecordTime: 0.6333334
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -8998,11 +9481,59 @@ MonoBehaviour:
       correctionSpeed: 6
     syncMarkers: []
     windows:
-    - id: 09fe90a2549149fdabb7bd1000dfcf63
+    - id: 908f55876d074c78ae4d92be3aedf9e1
       displayName: "\u547D\u4E2D\u7A97\u53E3"
       kind: 0
-      start: 0.16666667
+      start: 0.5833334
       end: 0.6166667
+      center: {x: -0.46, y: 0, z: 0}
+      radius: 0.6
+      detection:
+        shape: 2
+        attachment: 2
+        bone: 18
+        transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        rotationOffset: {x: 0, y: 0, z: 0}
+        sweep: 0
+        maxSweepDistance: 3
+        repeatInterval: 0.2
+      damage: 10
+      blockable: 1
+      parryable: 1
+      attack:
+        strength: 1
+        poiseDamage: 0
+        guardDamage: 0
+        forceGuardBreak: 0
+        bypassSuperArmor: 0
+        skipHitReaction: 0
+        knockbackDistance: 0.2
+      defense:
+        angle: 120
+        blockedDamageMultiplier: 0
+        resourceMultiplier: 1
+        maximumStrength: 2
+        parryAttackerStun: 0.2
+        perfectDodgeThreatRadius: 0
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      - outcome: 5
+        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
+      damageRules: []
+      effectRules: []
+      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      buffBranches: []
+      requireBuffBranch: 0
+    - id: a276cff3536d430a9670549165deee9d
+      displayName: "\u547D\u4E2D\u7A97\u53E3"
+      kind: 0
+      start: 0.18333334
+      end: 0.55
       center: {x: -0.46, y: 0, z: 0}
       radius: 0.6
       detection:
@@ -9015,7 +9546,7 @@ MonoBehaviour:
         rotationOffset: {x: 0, y: 0, z: 0}
         sweep: 1
         maxSweepDistance: 3
-        repeatInterval: 0.2
+        repeatInterval: 0.18
       damage: 10
       blockable: 1
       parryable: 1
@@ -9025,6 +9556,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
+        skipHitReaction: 1
         knockbackDistance: 0
       defense:
         angle: 120
@@ -9033,17 +9565,106 @@ MonoBehaviour:
         maximumStrength: 2
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
-      outcomeFeedbacks:
-      - outcome: 0
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
-      - outcome: 5
-        feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
-      buffBranches: []
+      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      buffBranches:
+      - id: 60a73fc6b6644d4cb4d234031b7345e7
+        displayName: 0buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      - id: 23f521d6e94742fd8c1981e2a1747b43
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 2
+          maximumStacks: 3
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 7a69ef72c21d7ad40855a1267306acd4, type: 2}
+      - id: c2b91cc53b3e4b51927b5e5740c5f580
+        displayName: 4buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 4
+          maximumStacks: 6
+        additionalConditions: []
+        overrideRadius: 0
+        radius: 0.6
+        height: 1.2
+        size: {x: 1, y: 0.32, z: 0.27}
+        overrideDamage: 0
+        damage: 10
+        overrideFeedback: 1
+        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       requireBuffBranch: 0
-    interruptWindows: []
+    interruptWindows:
+    - id: a326294ee2ba420090aa2f32cdc6916e
+      displayName: "\u683C\u6321\u6253\u65AD\u7A97\u53E3"
+      start: 0.7666667
+      end: 1.1833334
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 0
+      movementExit:
+        targetStateId: 
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 0
+        seconds: 0.2
+      actionIds:
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 1
+      blendSeconds: 0.15
     buffCues:
     - id: 7f167b91b3894fb492d282c92cb3010b
       displayName: "\u65B0\u533A\u95F4 Buff"
@@ -9092,8 +9713,8 @@ MonoBehaviour:
     audioCues:
     - id: b66c753e6c8c45f383a505d4d944c92b
       name: "\u65B0\u97F3\u6548"
-      start: 0.16666667
-      clip: {fileID: 8300000, guid: 06e60d4071eced849bf31d18e048a91e, type: 3}
+      start: 0.15
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
@@ -9113,11 +9734,28 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 67e2a89e48df03a41b06b52fb6a70960, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: e204b48615b74c12bb26ba21b27bf54a
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: 06e60d4071eced849bf31d18e048a91e, type: 3}
+        volume: 1
     - id: dc54a7b781b74f4e9d29ef3f5c8e3791
       name: "\u65B0\u97F3\u6548"
-      start: 0.38333336
-      clip: {fileID: 8300000, guid: 5fbb902e3922d614195920c9fd398a79, type: 3}
+      start: 0.36666667
+      clip: {fileID: 0}
       volume: 0.67
       repeatOnLoop: 1
       buffBranches:
@@ -9137,7 +9775,24 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         clip: {fileID: 8300000, guid: 1438fa8d933e676418467928d346e1dc, type: 3}
-        volume: 0.67
+        volume: 1
+      - id: 2df46daec3524878a05cfdbdfb8e8e1b
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 3
+        additionalConditions: []
+        clip: {fileID: 8300000, guid: 5fbb902e3922d614195920c9fd398a79, type: 3}
+        volume: 1
     effectCues:
     - id: c867d0b58ea9469eb0c4efaee14c9ffc
       name: "\u7834\u7A7A\u6270\u52A8"
@@ -9151,34 +9806,18 @@ MonoBehaviour:
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches: []
-    - id: bd71da5d6cfe47e2a54efd461d3bb6ae
+    - id: 5020b51fb2e746cab50f8e58d5012921
       name: "\u5200\u5149"
       start: 0
-      end: 0.6166667
+      end: 0.6666667
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
-      positionOffset: {x: 0.115125634, y: -0.0000000706025, z: 0.00000020990183}
+      positionOffset: {x: 0.11899973, y: -0.00000010141465, z: 0.00000027432142}
       rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
-      - id: 8c726c8e45d64ba0bbd6ab97d79f4ccc
-        displayName: 2buff
-        enabled: 1
-        priority: 1
-        condition:
-          kind: 6
-          subject: 0
-          key: 4cb653487d324fc0afea0ad217364bd6
-          comparison: 3
-          value: 2
-          expected: 1
-          useStackRange: 1
-          minimumStacks: 2
-          maximumStacks: 3
-        additionalConditions: []
-        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
       - id: da02bf03baa2409f9d62a0cfa57c096d
         displayName: 6buff
         enabled: 1
@@ -9211,16 +9850,32 @@ MonoBehaviour:
           maximumStacks: 5
         additionalConditions: []
         prefab: {fileID: 5568961323363537364, guid: b4b6756a3fd693644a13d4754ecbb1a5, type: 3}
-    - id: e3159ea415524a63b3ca31c4f3d562cf
+      - id: 3c1aeff5e2e94cbba0194c60548f5e0f
+        displayName: 2buff
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 1
+          minimumStacks: 0
+          maximumStacks: 1
+        additionalConditions: []
+        prefab: {fileID: 7226101311410641689, guid: 7eae45dbb745ca14fbfb75aa5f680a0e, type: 3}
+    - id: 5a37a3e6dcf449819adb5e3d953b6dc3
       name: "\u7279\u6B8A\u7279\u6548"
       start: 0
-      end: 1
+      end: 0.6333334
       prefab: {fileID: 0}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
       positionOffset: {x: 0, y: 0, z: 0}
-      rotationOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: -0, y: 0, z: 0}
       follow: 1
       buffBranches:
       - id: 9179f40c0a7d4e9a8b91ab2f79ac949f
@@ -9239,6 +9894,22 @@ MonoBehaviour:
           maximumStacks: 0
         additionalConditions: []
         prefab: {fileID: 6902661488401925036, guid: 0f4fd2fbeecbd5d4bbe5ff54c6899011, type: 3}
+      - id: 696bbafcdc0c48fc84c2ae2da64d06cd
+        displayName: "Buff \u5206\u652F"
+        enabled: 1
+        priority: 0
+        condition:
+          kind: 6
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 2
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        additionalConditions: []
+        prefab: {fileID: 8434284908583795641, guid: 7f93dfb661b348c4da21b88845628bd1, type: 3}
     cameraShots: []
     transitions:
     - id: fd81c4b687914a1bbbb9512c058d06d2
@@ -9321,7 +9992,7 @@ MonoBehaviour:
     comboRecordMode: 0
     comboRecordTime: 0
     comboMemoryPolicy: 2
-    comboResumePolicy: 0
+    comboResumePolicy: 1
     comboResumeStart: 0
     comboResumeEnd: 0.8
     inheritSharedTransitions: 1
@@ -10911,6 +11582,8 @@ MonoBehaviour:
       displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
       start: 0.21666668
       end: 4.1833334
+      defenseRequirement: 0
+      hitRequirement: 0
       allowMovement: 1
       movementExit:
         targetStateId: 85b229bbc19543ed97da550a9aa24103
@@ -10925,6 +11598,7 @@ MonoBehaviour:
         seconds: 0.21666668
       actionIds:
       - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
       priority: 0
       blendSeconds: 0.15
     buffCues:
@@ -12679,7 +13353,51 @@ MonoBehaviour:
       maxCorrectionDistance: 1.5
       correctionSpeed: 6
     syncMarkers: []
-    windows: []
+    windows:
+    - id: 4505561a93824ff2845594f77954b827
+      displayName: "\u9738\u4F53\u7A97\u53E3"
+      kind: 5
+      start: 0
+      end: 4.4333334
+      center: {x: 0, y: 1, z: 1}
+      radius: 0.6
+      detection:
+        shape: 0
+        attachment: 0
+        bone: 18
+        transformPath: 
+        height: 1.2
+        size: {x: 1, y: 1, z: 1}
+        rotationOffset: {x: 0, y: 0, z: 0}
+        sweep: 0
+        maxSweepDistance: 3
+        repeatInterval: 0
+      damage: 10
+      blockable: 1
+      parryable: 1
+      attack:
+        strength: 0
+        poiseDamage: 0
+        guardDamage: 0
+        forceGuardBreak: 0
+        bypassSuperArmor: 0
+        skipHitReaction: 0
+        knockbackDistance: 0
+      defense:
+        angle: 120
+        blockedDamageMultiplier: 0
+        resourceMultiplier: 1
+        maximumStrength: 2
+        parryAttackerStun: 0.2
+        perfectDodgeThreatRadius: 0
+      impactDirection: 0
+      impactAngle: 0
+      outcomeFeedbacks: []
+      damageRules: []
+      effectRules: []
+      feedback: {fileID: 0}
+      buffBranches: []
+      requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
     audioCues: []
@@ -12735,7 +13453,7 @@ MonoBehaviour:
     clip: {fileID: -6254929539896354709, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
     mask: {fileID: 0}
     clipStart: 0
-    duration: 2.4833333
+    duration: 1.4000001
     playbackSpeed: 1
     skill:
       enabled: 0
@@ -12769,7 +13487,7 @@ MonoBehaviour:
       maximumActionId: 
       exitBlendSeconds: 0.12
       chargeLevels: []
-    displacement: {x: 0, y: 0, z: 0}
+    displacement: {x: 0, y: 0, z: 1}
     turnDegrees: 0
     movementCurve:
       serializedVersion: 2
@@ -12799,7 +13517,7 @@ MonoBehaviour:
     rootMotion:
       clip: {fileID: -6254929539896354709, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
       clipStart: 0
-      duration: 2.4833333
+      duration: 1.4000001
       sampleRate: 60
       samples:
       - time: 0
@@ -13057,200 +13775,8 @@ MonoBehaviour:
       - time: 1.4
         position: {x: 0, y: 0, z: -0.9227481}
         yaw: 0
-      - time: 1.4166666
-        position: {x: 0, y: 0, z: -0.9221219}
-        yaw: 0
-      - time: 1.4333333
-        position: {x: 0, y: 0, z: -0.9215902}
-        yaw: 0
-      - time: 1.45
-        position: {x: 0, y: 0, z: -0.92115724}
-        yaw: 0
-      - time: 1.4666667
-        position: {x: 0, y: 0, z: -0.92082703}
-        yaw: 0
-      - time: 1.4833333
-        position: {x: 0, y: 0, z: -0.92060363}
-        yaw: 0
-      - time: 1.5
-        position: {x: 0, y: 0, z: -0.920491}
-        yaw: 0
-      - time: 1.5166667
-        position: {x: 0, y: 0, z: -0.92049336}
-        yaw: 0
-      - time: 1.5333333
-        position: {x: 0, y: 0, z: -0.9205587}
-        yaw: 0
-      - time: 1.55
-        position: {x: 0, y: 0, z: -0.920632}
-        yaw: 0
-      - time: 1.5666667
-        position: {x: 0, y: 0, z: -0.9207132}
-        yaw: 0
-      - time: 1.5833334
-        position: {x: 0, y: 0, z: -0.92080164}
-        yaw: 0
-      - time: 1.6
-        position: {x: 0, y: 0, z: -0.92089725}
-        yaw: 0
-      - time: 1.6166667
-        position: {x: 0, y: 0, z: -0.9209994}
-        yaw: 0
-      - time: 1.6333333
-        position: {x: 0, y: 0, z: -0.921108}
-        yaw: 0
-      - time: 1.65
-        position: {x: 0, y: 0, z: -0.92122257}
-        yaw: 0
-      - time: 1.6666666
-        position: {x: 0, y: 0, z: -0.92134285}
-        yaw: 0
-      - time: 1.6833333
-        position: {x: 0, y: 0, z: -0.9214685}
-        yaw: 0
-      - time: 1.7
-        position: {x: 0, y: 0, z: -0.92159903}
-        yaw: 0
-      - time: 1.7166667
-        position: {x: 0, y: 0, z: -0.92173433}
-        yaw: 0
-      - time: 1.7333333
-        position: {x: 0, y: 0, z: -0.9218738}
-        yaw: 0
-      - time: 1.75
-        position: {x: 0, y: 0, z: -0.92201734}
-        yaw: 0
-      - time: 1.7666667
-        position: {x: 0, y: 0, z: -0.9221643}
-        yaw: 0
-      - time: 1.7833333
-        position: {x: 0, y: 0, z: -0.92231464}
-        yaw: 0
-      - time: 1.8
-        position: {x: 0, y: 0, z: -0.92246795}
-        yaw: 0
-      - time: 1.8166667
-        position: {x: 0, y: 0, z: -0.92262375}
-        yaw: 0
-      - time: 1.8333334
-        position: {x: 0, y: 0, z: -0.9227818}
-        yaw: 0
-      - time: 1.85
-        position: {x: 0, y: 0, z: -0.9229418}
-        yaw: 0
-      - time: 1.8666667
-        position: {x: 0, y: 0, z: -0.92310333}
-        yaw: 0
-      - time: 1.8833333
-        position: {x: 0, y: 0, z: -0.92326605}
-        yaw: 0
-      - time: 1.9
-        position: {x: 0, y: 0, z: -0.9234296}
-        yaw: 0
-      - time: 1.9166666
-        position: {x: 0, y: 0, z: -0.92359364}
-        yaw: 0
-      - time: 1.9333333
-        position: {x: 0, y: 0, z: -0.9237579}
-        yaw: 0
-      - time: 1.95
-        position: {x: 0, y: 0, z: -0.92392206}
-        yaw: 0
-      - time: 1.9666667
-        position: {x: 0, y: 0, z: -0.9240856}
-        yaw: 0
-      - time: 1.9833333
-        position: {x: 0, y: 0, z: -0.92424834}
-        yaw: 0
-      - time: 2
-        position: {x: 0, y: 0, z: -0.92440987}
-        yaw: 0
-      - time: 2.0166667
-        position: {x: 0, y: 0, z: -0.92456985}
-        yaw: 0
-      - time: 2.0333333
-        position: {x: 0, y: 0, z: -0.9247279}
-        yaw: 0
-      - time: 2.05
-        position: {x: 0, y: 0, z: -0.9248837}
-        yaw: 0
-      - time: 2.0666666
-        position: {x: 0, y: 0, z: -0.925037}
-        yaw: 0
-      - time: 2.0833333
-        position: {x: 0, y: 0, z: -0.92518747}
-        yaw: 0
-      - time: 2.1
-        position: {x: 0, y: 0, z: -0.92533445}
-        yaw: 0
-      - time: 2.1166666
-        position: {x: 0, y: 0, z: -0.925478}
-        yaw: 0
-      - time: 2.1333334
-        position: {x: 0, y: 0, z: -0.9256176}
-        yaw: 0
-      - time: 2.15
-        position: {x: 0, y: 0, z: -0.92575276}
-        yaw: 0
-      - time: 2.1666667
-        position: {x: 0, y: 0, z: -0.9258834}
-        yaw: 0
-      - time: 2.1833334
-        position: {x: 0, y: 0, z: -0.92600906}
-        yaw: 0
-      - time: 2.2
-        position: {x: 0, y: 0, z: -0.92612934}
-        yaw: 0
-      - time: 2.2166667
-        position: {x: 0, y: 0, z: -0.926244}
-        yaw: 0
-      - time: 2.2333333
-        position: {x: 0, y: 0, z: -0.9263526}
-        yaw: 0
-      - time: 2.25
-        position: {x: 0, y: 0, z: -0.9264549}
-        yaw: 0
-      - time: 2.2666667
-        position: {x: 0, y: 0, z: -0.9265505}
-        yaw: 0
-      - time: 2.2833333
-        position: {x: 0, y: 0, z: -0.9266391}
-        yaw: 0
-      - time: 2.3
-        position: {x: 0, y: 0, z: -0.92672026}
-        yaw: 0
-      - time: 2.3166666
-        position: {x: 0, y: 0, z: -0.9267937}
-        yaw: 0
-      - time: 2.3333333
-        position: {x: 0, y: 0, z: -0.926859}
-        yaw: 0
-      - time: 2.35
-        position: {x: 0, y: 0, z: -0.92691994}
-        yaw: 0
-      - time: 2.3666666
-        position: {x: 0, y: 0, z: -0.9269794}
-        yaw: 0
-      - time: 2.3833334
-        position: {x: 0, y: 0, z: -0.9270358}
-        yaw: 0
-      - time: 2.4
-        position: {x: 0, y: 0, z: -0.9270878}
-        yaw: 0
-      - time: 2.4166667
-        position: {x: 0, y: 0, z: -0.92713356}
-        yaw: 0
-      - time: 2.4333334
-        position: {x: 0, y: 0, z: -0.92717195}
-        yaw: 0
-      - time: 2.45
-        position: {x: 0, y: 0, z: -0.92720115}
-        yaw: 0
-      - time: 2.4666667
-        position: {x: 0, y: 0, z: -0.92721975}
-        yaw: 0
-      - time: 2.4833333
-        position: {x: 0, y: 0, z: -0.9272263}
+      - time: 1.4000001
+        position: {x: 0, y: 0, z: -0.9227481}
         yaw: 0
       poseCompensationVersion: 1
       motionRootPath: Root
@@ -13513,200 +14039,8 @@ MonoBehaviour:
       - time: 1.4
         position: {x: 0.00000004, y: 0, z: -1.0293597}
         yaw: 0
-      - time: 1.4166666
-        position: {x: 0.00000004, y: 0, z: -1.028733}
-        yaw: 0
-      - time: 1.4333333
-        position: {x: 0.00000004, y: 0, z: -1.0282011}
-        yaw: 0
-      - time: 1.45
-        position: {x: 0.00000004, y: 0, z: -1.0277677}
-        yaw: 0
-      - time: 1.4666667
-        position: {x: 0.00000004, y: 0, z: -1.027437}
-        yaw: 0
-      - time: 1.4833333
-        position: {x: 0.00000004, y: 0, z: -1.0272131}
-        yaw: 0
-      - time: 1.5
-        position: {x: 0.00000004, y: 0, z: -1.0271}
-        yaw: 0
-      - time: 1.5166667
-        position: {x: 0.00000004, y: 0, z: -1.0271018}
-        yaw: 0
-      - time: 1.5333333
-        position: {x: 0.00000004, y: 0, z: -1.027167}
-        yaw: 0
-      - time: 1.55
-        position: {x: 0.00000004, y: 0, z: -1.0272402}
-        yaw: 0
-      - time: 1.5666667
-        position: {x: 0.00000004, y: 0, z: -1.0273212}
-        yaw: 0
-      - time: 1.5833334
-        position: {x: 0.00000004, y: 0, z: -1.0274097}
-        yaw: 0
-      - time: 1.6
-        position: {x: 0.00000004, y: 0, z: -1.0275052}
-        yaw: 0
-      - time: 1.6166667
-        position: {x: 0.00000004, y: 0, z: -1.0276073}
-        yaw: 0
-      - time: 1.6333333
-        position: {x: 0.00000004, y: 0, z: -1.0277159}
-        yaw: 0
-      - time: 1.65
-        position: {x: 0.00000004, y: 0, z: -1.0278305}
-        yaw: 0
-      - time: 1.6666666
-        position: {x: 0.00000004, y: 0, z: -1.0279508}
-        yaw: 0
-      - time: 1.6833333
-        position: {x: 0.00000004, y: 0, z: -1.0280764}
-        yaw: 0
-      - time: 1.7
-        position: {x: 0.00000004, y: 0, z: -1.028207}
-        yaw: 0
-      - time: 1.7166667
-        position: {x: 0.00000004, y: 0, z: -1.0283422}
-        yaw: 0
-      - time: 1.7333333
-        position: {x: 0.00000004, y: 0, z: -1.0284817}
-        yaw: 0
-      - time: 1.75
-        position: {x: 0.00000004, y: 0, z: -1.0286252}
-        yaw: 0
-      - time: 1.7666667
-        position: {x: 0.00000004, y: 0, z: -1.0287724}
-        yaw: 0
-      - time: 1.7833333
-        position: {x: 0.00000004, y: 0, z: -1.0289228}
-        yaw: 0
-      - time: 1.8
-        position: {x: 0.00000004, y: 0, z: -1.0290761}
-        yaw: 0
-      - time: 1.8166667
-        position: {x: 0.00000004, y: 0, z: -1.029232}
-        yaw: 0
-      - time: 1.8333334
-        position: {x: 0.00000004, y: 0, z: -1.0293902}
-        yaw: 0
-      - time: 1.85
-        position: {x: 0.00000004, y: 0, z: -1.0295502}
-        yaw: 0
-      - time: 1.8666667
-        position: {x: 0.00000004, y: 0, z: -1.0297118}
-        yaw: 0
-      - time: 1.8833333
-        position: {x: 0.00000004, y: 0, z: -1.0298746}
-        yaw: 0
-      - time: 1.9
-        position: {x: 0.00000004, y: 0, z: -1.0300382}
-        yaw: 0
-      - time: 1.9166666
-        position: {x: 0.00000004, y: 0, z: -1.0302024}
-        yaw: 0
-      - time: 1.9333333
-        position: {x: 0.00000004, y: 0, z: -1.0303668}
-        yaw: 0
-      - time: 1.95
-        position: {x: 0.00000004, y: 0, z: -1.0305309}
-        yaw: 0
-      - time: 1.9666667
-        position: {x: 0.00000004, y: 0, z: -1.0306946}
-        yaw: 0
-      - time: 1.9833333
-        position: {x: 0.00000004, y: 0, z: -1.0308573}
-        yaw: 0
-      - time: 2
-        position: {x: 0.00000004, y: 0, z: -1.031019}
-        yaw: 0
-      - time: 2.0166667
-        position: {x: 0.00000004, y: 0, z: -1.031179}
-        yaw: 0
-      - time: 2.0333333
-        position: {x: 0.00000004, y: 0, z: -1.0313371}
-        yaw: 0
-      - time: 2.05
-        position: {x: 0.00000004, y: 0, z: -1.0314931}
-        yaw: 0
-      - time: 2.0666666
-        position: {x: 0.00000004, y: 0, z: -1.0316464}
-        yaw: 0
-      - time: 2.0833333
-        position: {x: 0.00000004, y: 0, z: -1.0317968}
-        yaw: 0
-      - time: 2.1
-        position: {x: 0.00000004, y: 0, z: -1.0319439}
-        yaw: 0
-      - time: 2.1166666
-        position: {x: 0.00000004, y: 0, z: -1.0320874}
-        yaw: 0
-      - time: 2.1333334
-        position: {x: 0.00000004, y: 0, z: -1.0322269}
-        yaw: 0
-      - time: 2.15
-        position: {x: 0.00000004, y: 0, z: -1.0323622}
-        yaw: 0
-      - time: 2.1666667
-        position: {x: 0.00000004, y: 0, z: -1.0324928}
-        yaw: 0
-      - time: 2.1833334
-        position: {x: 0.00000004, y: 0, z: -1.0326184}
-        yaw: 0
-      - time: 2.2
-        position: {x: 0.00000004, y: 0, z: -1.0327387}
-        yaw: 0
-      - time: 2.2166667
-        position: {x: 0.00000004, y: 0, z: -1.0328532}
-        yaw: 0
-      - time: 2.2333333
-        position: {x: 0.00000004, y: 0, z: -1.0329618}
-        yaw: 0
-      - time: 2.25
-        position: {x: 0.00000004, y: 0, z: -1.033064}
-        yaw: 0
-      - time: 2.2666667
-        position: {x: 0.00000004, y: 0, z: -1.0331595}
-        yaw: 0
-      - time: 2.2833333
-        position: {x: 0.00000004, y: 0, z: -1.033248}
-        yaw: 0
-      - time: 2.3
-        position: {x: 0.00000004, y: 0, z: -1.033329}
-        yaw: 0
-      - time: 2.3166666
-        position: {x: 0.00000004, y: 0, z: -1.0334022}
-        yaw: 0
-      - time: 2.3333333
-        position: {x: 0.00000004, y: 0, z: -1.0334674}
-        yaw: 0
-      - time: 2.35
-        position: {x: 0.00000004, y: 0, z: -1.0335284}
-        yaw: 0
-      - time: 2.3666666
-        position: {x: 0.00000004, y: 0, z: -1.0335879}
-        yaw: 0
-      - time: 2.3833334
-        position: {x: 0.00000004, y: 0, z: -1.0336443}
-        yaw: 0
-      - time: 2.4
-        position: {x: 0.00000004, y: 0, z: -1.0336962}
-        yaw: 0
-      - time: 2.4166667
-        position: {x: 0.00000004, y: 0, z: -1.0337421}
-        yaw: 0
-      - time: 2.4333334
-        position: {x: 0.00000004, y: 0, z: -1.0337803}
-        yaw: 0
-      - time: 2.45
-        position: {x: 0.00000004, y: 0, z: -1.0338095}
-        yaw: 0
-      - time: 2.4666667
-        position: {x: 0.00000004, y: 0, z: -1.0338281}
-        yaw: 0
-      - time: 2.4833333
-        position: {x: 0.00000004, y: 0, z: -1.0338347}
+      - time: 1.4000001
+        position: {x: 0.00000004, y: 0, z: -1.0293597}
         yaw: 0
     tracking:
       enabled: 0
@@ -13727,4 +14061,938 @@ MonoBehaviour:
     effectCues: []
     cameraShots: []
     transitions: []
-  comboGroups: []
+  - id: 72abb25618ce48c8a9480af591a3de4e
+    displayName: "\u6210\u529F\u5F39\u53CD"
+    aliases: action
+    module: "\u7279\u6B8A\u52A8\u4F5C"
+    clip: {fileID: 7400000, guid: d6cba016445ecf748bae1425ca63e2ee, type: 2}
+    mask: {fileID: 0}
+    clipStart: 0.55
+    duration: 0.8500001
+    playbackSpeed: 1.25
+    skill:
+      enabled: 0
+      abilityId: 
+      cooldown: 0
+      costs: []
+      conditions: []
+    comboGroupId: 
+    comboStage: 5
+    comboRecordMode: 0
+    comboRecordTime: 0
+    comboMemoryPolicy: 1
+    comboResumePolicy: 2
+    comboResumeStart: 0
+    comboResumeEnd: 0.8500001
+    inheritSharedTransitions: 1
+    disabledSharedTransitionIds: []
+    sustain:
+      enabled: 0
+      inputKey: guard
+      mode: 0
+      playback: 0
+      start: 0.2
+      end: 0.6
+      initialSeconds: 0.3
+      extensionSeconds: 0.15
+      maximumSeconds: 0
+      resourcePerSecond: 0
+      releaseActionId: 
+      exhaustedActionId: 
+      maximumActionId: 
+      exitBlendSeconds: 0.12
+      chargeLevels: []
+    displacement: {x: 0, y: 0, z: 0}
+    turnDegrees: 0
+    movementCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    motionSource: 2
+    rootMotion:
+      clip: {fileID: 0}
+      clipStart: 0
+      duration: 0
+      sampleRate: 60
+      samples: []
+      poseCompensationVersion: 0
+      motionRootPath: 
+      poseCompensationPaths: []
+      poseCompensationSamples: []
+    tracking:
+      enabled: 0
+      start: 0
+      end: 0.3
+      rotate: 1
+      maxTurnDegrees: 90
+      turnSpeed: 720
+      approach: 1
+      stopDistance: 1
+      maxCorrectionDistance: 1.5
+      correctionSpeed: 6
+    syncMarkers: []
+    windows: []
+    interruptWindows: []
+    buffCues:
+    - id: ab296493bde84733a136d34663214681
+      displayName: "\u65B0\u533A\u95F4 Buff"
+      effectId: 4cb653487d324fc0afea0ad217364bd6
+      target: 0
+      triggerResult: 0
+      stackCount: 1
+      mode: 4
+      start: 0
+      end: 0.8500001
+      duration: 0
+      clearOnTrigger: 0
+      requiredAbilityId: 
+      conditions:
+      - kind: 7
+        subject: 0
+        key: attack
+        comparison: 3
+        value: 0
+        expected: 1
+        useStackRange: 0
+        minimumStacks: 0
+        maximumStacks: 0
+    audioCues:
+    - id: 21212ad423f749b19e423afff53ccda2
+      name: "\u65B0\u97F3\u6548"
+      start: 0
+      clip: {fileID: 8300000, guid: 9a43c8a15920a8c4cb5835324479c4e8, type: 3}
+      volume: 0.8
+      repeatOnLoop: 1
+      buffBranches: []
+    effectCues:
+    - id: 58e2a0c2ac27473ab2f317779c083172
+      name: "\u65B0\u7279\u6548"
+      start: 0
+      end: 0.15
+      prefab: {fileID: 824470027102153368, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+      positionOffset: {x: -0.7354539, y: -0.00000015590183, z: 0.0000002447025}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    cameraShots: []
+    transitions: []
+  - id: f0b01117258a4145bdecf9d5956a5c1e
+    displayName: "\u80CC\u9762\u53D7\u51FB"
+    aliases: action
+    module: "\u7279\u6B8A\u52A8\u4F5C"
+    clip: {fileID: -26469826238156771, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+    mask: {fileID: 0}
+    clipStart: 0
+    duration: 1.4000001
+    playbackSpeed: 1
+    skill:
+      enabled: 0
+      abilityId: 
+      cooldown: 0
+      costs: []
+      conditions: []
+    comboGroupId: 
+    comboStage: 1
+    comboRecordMode: 0
+    comboRecordTime: 0
+    comboMemoryPolicy: 2
+    comboResumePolicy: 0
+    comboResumeStart: 0
+    comboResumeEnd: 0.8
+    inheritSharedTransitions: 1
+    disabledSharedTransitionIds: []
+    sustain:
+      enabled: 0
+      inputKey: guard
+      mode: 0
+      playback: 0
+      start: 0.2
+      end: 0.6
+      initialSeconds: 0.3
+      extensionSeconds: 0.15
+      maximumSeconds: 0
+      resourcePerSecond: 0
+      releaseActionId: 
+      exhaustedActionId: 
+      maximumActionId: 
+      exitBlendSeconds: 0.12
+      chargeLevels: []
+    displacement: {x: 0, y: 0, z: 0}
+    turnDegrees: 0
+    movementCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    motionSource: 1
+    rootMotion:
+      clip: {fileID: -26469826238156771, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+      clipStart: 0
+      duration: 1.4000001
+      sampleRate: 60
+      samples:
+      - time: 0
+        position: {x: 0, y: 0, z: 0}
+        yaw: 0
+      - time: 0.016666668
+        position: {x: 0, y: 0, z: 0.046349496}
+        yaw: 0
+      - time: 0.033333335
+        position: {x: 0, y: 0, z: 0.12122175}
+        yaw: 0
+      - time: 0.05
+        position: {x: 0, y: 0, z: 0.18218917}
+        yaw: 0
+      - time: 0.06666667
+        position: {x: 0, y: 0, z: 0.24791157}
+        yaw: 0
+      - time: 0.083333336
+        position: {x: 0, y: 0, z: 0.31634077}
+        yaw: 0
+      - time: 0.1
+        position: {x: 0, y: 0, z: 0.38475904}
+        yaw: 0
+      - time: 0.11666667
+        position: {x: 0, y: 0, z: 0.45044872}
+        yaw: 0
+      - time: 0.13333334
+        position: {x: 0, y: 0, z: 0.5106921}
+        yaw: 0
+      - time: 0.15
+        position: {x: 0, y: 0, z: 0.5627717}
+        yaw: 0
+      - time: 0.16666667
+        position: {x: 0, y: 0, z: 0.60396963}
+        yaw: 0
+      - time: 0.18333334
+        position: {x: 0, y: 0, z: 0.6337012}
+        yaw: 0
+      - time: 0.2
+        position: {x: 0, y: 0, z: 0.6557116}
+        yaw: 0
+      - time: 0.21666667
+        position: {x: 0, y: 0, z: 0.6737778}
+        yaw: 0
+      - time: 0.23333333
+        position: {x: 0, y: 0, z: 0.691677}
+        yaw: 0
+      - time: 0.25
+        position: {x: 0, y: 0, z: 0.71045274}
+        yaw: 0
+      - time: 0.26666668
+        position: {x: 0, y: 0, z: 0.7286298}
+        yaw: 0
+      - time: 0.28333333
+        position: {x: 0, y: 0, z: 0.7462072}
+        yaw: 0
+      - time: 0.3
+        position: {x: 0, y: 0, z: 0.76318365}
+        yaw: 0
+      - time: 0.31666666
+        position: {x: 0, y: 0, z: 0.77955806}
+        yaw: 0
+      - time: 0.33333334
+        position: {x: 0, y: 0, z: 0.79532933}
+        yaw: 0
+      - time: 0.35
+        position: {x: 0, y: 0, z: 0.8104962}
+        yaw: 0
+      - time: 0.36666667
+        position: {x: 0, y: 0, z: 0.82505757}
+        yaw: 0
+      - time: 0.38333333
+        position: {x: 0, y: 0, z: 0.83901227}
+        yaw: 0
+      - time: 0.4
+        position: {x: 0, y: 0, z: 0.8523591}
+        yaw: 0
+      - time: 0.41666666
+        position: {x: 0, y: 0, z: 0.86509705}
+        yaw: 0
+      - time: 0.43333334
+        position: {x: 0, y: 0, z: 0.8772248}
+        yaw: 0
+      - time: 0.45
+        position: {x: 0, y: 0, z: 0.8887413}
+        yaw: 0
+      - time: 0.46666667
+        position: {x: 0, y: 0, z: 0.8996454}
+        yaw: 0
+      - time: 0.48333332
+        position: {x: 0, y: 0, z: 0.9099359}
+        yaw: 0
+      - time: 0.5
+        position: {x: 0, y: 0, z: 0.9196117}
+        yaw: 0
+      - time: 0.51666665
+        position: {x: 0, y: 0, z: 0.92867154}
+        yaw: 0
+      - time: 0.53333336
+        position: {x: 0, y: 0, z: 0.93711436}
+        yaw: 0
+      - time: 0.55
+        position: {x: 0, y: 0, z: 0.944939}
+        yaw: 0
+      - time: 0.56666666
+        position: {x: 0, y: 0, z: 0.9521444}
+        yaw: 0
+      - time: 0.5833333
+        position: {x: 0, y: 0, z: 0.95872915}
+        yaw: 0
+      - time: 0.6
+        position: {x: 0, y: 0, z: 0.96469235}
+        yaw: 0
+      - time: 0.6166667
+        position: {x: 0, y: 0, z: 0.9700327}
+        yaw: 0
+      - time: 0.6333333
+        position: {x: 0, y: 0, z: 0.9747491}
+        yaw: 0
+      - time: 0.65
+        position: {x: 0, y: 0, z: 0.97884035}
+        yaw: 0
+      - time: 0.6666667
+        position: {x: 0, y: 0, z: 0.9823054}
+        yaw: 0
+      - time: 0.68333334
+        position: {x: 0, y: 0, z: 0.98514295}
+        yaw: 0
+      - time: 0.7
+        position: {x: 0, y: 0, z: 0.987352}
+        yaw: 0
+      - time: 0.71666664
+        position: {x: 0, y: 0, z: 0.9889313}
+        yaw: 0
+      - time: 0.73333335
+        position: {x: 0, y: 0, z: 0.9898797}
+        yaw: 0
+      - time: 0.75
+        position: {x: 0, y: 0, z: 0.9901961}
+        yaw: 0
+      - time: 0.76666665
+        position: {x: 0, y: 0, z: 0.99018884}
+        yaw: 0
+      - time: 0.78333336
+        position: {x: 0, y: 0, z: 0.990167}
+        yaw: 0
+      - time: 0.8
+        position: {x: 0, y: 0, z: 0.990131}
+        yaw: 0
+      - time: 0.81666666
+        position: {x: 0, y: 0, z: 0.9900813}
+        yaw: 0
+      - time: 0.8333333
+        position: {x: 0, y: 0, z: 0.9900179}
+        yaw: 0
+      - time: 0.85
+        position: {x: 0, y: 0, z: 0.98994136}
+        yaw: 0
+      - time: 0.8666667
+        position: {x: 0, y: 0, z: 0.9898517}
+        yaw: 0
+      - time: 0.8833333
+        position: {x: 0, y: 0, z: 0.98974943}
+        yaw: 0
+      - time: 0.9
+        position: {x: 0, y: 0, z: 0.9896349}
+        yaw: 0
+      - time: 0.9166667
+        position: {x: 0, y: 0, z: 0.98950815}
+        yaw: 0
+      - time: 0.93333334
+        position: {x: 0, y: 0, z: 0.98936963}
+        yaw: 0
+      - time: 0.95
+        position: {x: 0, y: 0, z: 0.98921967}
+        yaw: 0
+      - time: 0.96666664
+        position: {x: 0, y: 0, z: 0.9890584}
+        yaw: 0
+      - time: 0.98333335
+        position: {x: 0, y: 0, z: 0.98888636}
+        yaw: 0
+      - time: 1
+        position: {x: 0, y: 0, z: 0.9887036}
+        yaw: 0
+      - time: 1.0166667
+        position: {x: 0, y: 0, z: 0.9885107}
+        yaw: 0
+      - time: 1.0333333
+        position: {x: 0, y: 0, z: 0.9883077}
+        yaw: 0
+      - time: 1.05
+        position: {x: 0, y: 0, z: 0.98809505}
+        yaw: 0
+      - time: 1.0666667
+        position: {x: 0, y: 0, z: 0.98787296}
+        yaw: 0
+      - time: 1.0833334
+        position: {x: 0, y: 0, z: 0.9876417}
+        yaw: 0
+      - time: 1.1
+        position: {x: 0, y: 0, z: 0.9874016}
+        yaw: 0
+      - time: 1.1166667
+        position: {x: 0, y: 0, z: 0.98715305}
+        yaw: 0
+      - time: 1.1333333
+        position: {x: 0, y: 0, z: 0.9868963}
+        yaw: 0
+      - time: 1.15
+        position: {x: 0, y: 0, z: 0.9866315}
+        yaw: 0
+      - time: 1.1666666
+        position: {x: 0, y: 0, z: 0.9863591}
+        yaw: 0
+      - time: 1.1833333
+        position: {x: 0, y: 0, z: 0.98607945}
+        yaw: 0
+      - time: 1.2
+        position: {x: 0, y: 0, z: 0.98579276}
+        yaw: 0
+      - time: 1.2166667
+        position: {x: 0, y: 0, z: 0.98549926}
+        yaw: 0
+      - time: 1.2333333
+        position: {x: 0, y: 0, z: 0.98519933}
+        yaw: 0
+      - time: 1.25
+        position: {x: 0, y: 0, z: 0.9848932}
+        yaw: 0
+      - time: 1.2666667
+        position: {x: 0, y: 0, z: 0.98458123}
+        yaw: 0
+      - time: 1.2833333
+        position: {x: 0, y: 0, z: 0.9842638}
+        yaw: 0
+      - time: 1.3
+        position: {x: 0, y: 0, z: 0.98394096}
+        yaw: 0
+      - time: 1.3166667
+        position: {x: 0, y: 0, z: 0.98361325}
+        yaw: 0
+      - time: 1.3333334
+        position: {x: 0, y: 0, z: 0.9832808}
+        yaw: 0
+      - time: 1.35
+        position: {x: 0, y: 0, z: 0.982944}
+        yaw: 0
+      - time: 1.3666667
+        position: {x: 0, y: 0, z: 0.9826032}
+        yaw: 0
+      - time: 1.3833333
+        position: {x: 0, y: 0, z: 0.98225856}
+        yaw: 0
+      - time: 1.4
+        position: {x: 0, y: 0, z: 0.98191035}
+        yaw: 0
+      - time: 1.4000001
+        position: {x: 0, y: 0, z: 0.98191035}
+        yaw: 0
+      poseCompensationVersion: 1
+      motionRootPath: Root
+      poseCompensationPaths:
+      - Bip001
+      - Root
+      poseCompensationSamples:
+      - time: 0
+        position: {x: -1.7941204e-12, y: 0, z: 0.07051}
+        yaw: 0
+      - time: 0.016666668
+        position: {x: -1.7941204e-12, y: 0, z: 0.116859496}
+        yaw: 0
+      - time: 0.033333335
+        position: {x: -1.7941204e-12, y: 0, z: 0.19173175}
+        yaw: 0
+      - time: 0.05
+        position: {x: -9.37075e-10, y: 0, z: 0.25269917}
+        yaw: 0
+      - time: 0.06666667
+        position: {x: -0.0000000034271839, y: 0, z: 0.3184216}
+        yaw: 0
+      - time: 0.083333336
+        position: {x: -0.0000000071277353, y: 0, z: 0.38685092}
+        yaw: 0
+      - time: 0.1
+        position: {x: -0.00000001159487, y: 0, z: 0.45526928}
+        yaw: 0
+      - time: 0.11666667
+        position: {x: -0.000000016384735, y: 0, z: 0.52095914}
+        yaw: 0
+      - time: 0.13333334
+        position: {x: -0.000000021053484, y: 0, z: 0.5812026}
+        yaw: 0
+      - time: 0.15
+        position: {x: -0.000000025157256, y: 0, z: 0.633282}
+        yaw: 0
+      - time: 0.16666667
+        position: {x: -0.000000028252188, y: 0, z: 0.67447966}
+        yaw: 0
+      - time: 0.18333334
+        position: {x: -0.00000003014675, y: 0, z: 0.704211}
+        yaw: 0
+      - time: 0.2
+        position: {x: -0.000000031214597, y: 0, z: 0.72622126}
+        yaw: 0
+      - time: 0.21666667
+        position: {x: -0.000000031859688, y: 0, z: 0.7442876}
+        yaw: 0
+      - time: 0.23333333
+        position: {x: -0.000000032485985, y: 0, z: 0.762187}
+        yaw: 0
+      - time: 0.25
+        position: {x: -0.000000033212793, y: 0, z: 0.7809628}
+        yaw: 0
+      - time: 0.26666668
+        position: {x: -0.0000000338912, y: 0, z: 0.79914004}
+        yaw: 0
+      - time: 0.28333333
+        position: {x: -0.00000003452288, y: 0, z: 0.81671745}
+        yaw: 0
+      - time: 0.3
+        position: {x: -0.000000035109498, y: 0, z: 0.8336939}
+        yaw: 0
+      - time: 0.31666666
+        position: {x: -0.00000003565271, y: 0, z: 0.85006833}
+        yaw: 0
+      - time: 0.33333334
+        position: {x: -0.000000036154198, y: 0, z: 0.8658396}
+        yaw: 0
+      - time: 0.35
+        position: {x: -0.00000003661561, y: 0, z: 0.88100636}
+        yaw: 0
+      - time: 0.36666667
+        position: {x: -0.000000037038625, y: 0, z: 0.8955677}
+        yaw: 0
+      - time: 0.38333333
+        position: {x: -0.0000000374249, y: 0, z: 0.9095223}
+        yaw: 0
+      - time: 0.4
+        position: {x: -0.000000037776108, y: 0, z: 0.9228691}
+        yaw: 0
+      - time: 0.41666666
+        position: {x: -0.00000003809391, y: 0, z: 0.9356069}
+        yaw: 0
+      - time: 0.43333334
+        position: {x: -0.00000003837997, y: 0, z: 0.9477346}
+        yaw: 0
+      - time: 0.45
+        position: {x: -0.000000038635957, y: 0, z: 0.959251}
+        yaw: 0
+      - time: 0.46666667
+        position: {x: -0.000000038863536, y: 0, z: 0.97015494}
+        yaw: 0
+      - time: 0.48333332
+        position: {x: -0.000000039064375, y: 0, z: 0.9804454}
+        yaw: 0
+      - time: 0.5
+        position: {x: -0.000000039240135, y: 0, z: 0.99012107}
+        yaw: 0
+      - time: 0.51666665
+        position: {x: -0.000000039392486, y: 0, z: 0.9991808}
+        yaw: 0
+      - time: 0.53333336
+        position: {x: -0.00000003952309, y: 0, z: 1.0076236}
+        yaw: 0
+      - time: 0.55
+        position: {x: -0.000000039633616, y: 0, z: 1.0154482}
+        yaw: 0
+      - time: 0.56666666
+        position: {x: -0.000000039725727, y: 0, z: 1.0226533}
+        yaw: 0
+      - time: 0.5833333
+        position: {x: -0.000000039801087, y: 0, z: 1.0292382}
+        yaw: 0
+      - time: 0.6
+        position: {x: -0.00000003986137, y: 0, z: 1.0352013}
+        yaw: 0
+      - time: 0.6166667
+        position: {x: -0.00000003990823, y: 0, z: 1.0405416}
+        yaw: 0
+      - time: 0.6333333
+        position: {x: -0.00000003994334, y: 0, z: 1.045258}
+        yaw: 0
+      - time: 0.65
+        position: {x: -0.00000003996837, y: 0, z: 1.0493494}
+        yaw: 0
+      - time: 0.6666667
+        position: {x: -0.000000039984975, y: 0, z: 1.0528145}
+        yaw: 0
+      - time: 0.68333334
+        position: {x: -0.000000039994823, y: 0, z: 1.0556521}
+        yaw: 0
+      - time: 0.7
+        position: {x: -0.000000039999588, y: 0, z: 1.0578613}
+        yaw: 0
+      - time: 0.71666664
+        position: {x: -0.000000040000927, y: 0, z: 1.0594409}
+        yaw: 0
+      - time: 0.73333335
+        position: {x: -0.00000004000051, y: 0, z: 1.0603895}
+        yaw: 0
+      - time: 0.75
+        position: {x: -0.00000004, y: 0, z: 1.0607061}
+        yaw: 0
+      - time: 0.76666665
+        position: {x: -0.00000004, y: 0, z: 1.0606987}
+        yaw: 0
+      - time: 0.78333336
+        position: {x: -0.00000004, y: 0, z: 1.0606768}
+        yaw: 0
+      - time: 0.8
+        position: {x: -0.00000004, y: 0, z: 1.0606409}
+        yaw: 0
+      - time: 0.81666666
+        position: {x: -0.00000004, y: 0, z: 1.0605911}
+        yaw: 0
+      - time: 0.8333333
+        position: {x: -0.00000004, y: 0, z: 1.0605278}
+        yaw: 0
+      - time: 0.85
+        position: {x: -0.00000004, y: 0, z: 1.0604513}
+        yaw: 0
+      - time: 0.8666667
+        position: {x: -0.00000004, y: 0, z: 1.0603617}
+        yaw: 0
+      - time: 0.8833333
+        position: {x: -0.00000004, y: 0, z: 1.0602596}
+        yaw: 0
+      - time: 0.9
+        position: {x: -0.00000004, y: 0, z: 1.0601451}
+        yaw: 0
+      - time: 0.9166667
+        position: {x: -0.00000004, y: 0, z: 1.0600185}
+        yaw: 0
+      - time: 0.93333334
+        position: {x: -0.00000004, y: 0, z: 1.0598803}
+        yaw: 0
+      - time: 0.95
+        position: {x: -0.00000004, y: 0, z: 1.0597305}
+        yaw: 0
+      - time: 0.96666664
+        position: {x: -0.00000004, y: 0, z: 1.0595696}
+        yaw: 0
+      - time: 0.98333335
+        position: {x: -0.00000004, y: 0, z: 1.0593977}
+        yaw: 0
+      - time: 1
+        position: {x: -0.00000004, y: 0, z: 1.0592153}
+        yaw: 0
+      - time: 1.0166667
+        position: {x: -0.00000004, y: 0, z: 1.0590227}
+        yaw: 0
+      - time: 1.0333333
+        position: {x: -0.00000004, y: 0, z: 1.0588199}
+        yaw: 0
+      - time: 1.05
+        position: {x: -0.00000004, y: 0, z: 1.0586076}
+        yaw: 0
+      - time: 1.0666667
+        position: {x: -0.00000004, y: 0, z: 1.0583857}
+        yaw: 0
+      - time: 1.0833334
+        position: {x: -0.00000004, y: 0, z: 1.0581548}
+        yaw: 0
+      - time: 1.1
+        position: {x: -0.00000004, y: 0, z: 1.057915}
+        yaw: 0
+      - time: 1.1166667
+        position: {x: -0.00000004, y: 0, z: 1.0576668}
+        yaw: 0
+      - time: 1.1333333
+        position: {x: -0.00000004, y: 0, z: 1.0574102}
+        yaw: 0
+      - time: 1.15
+        position: {x: -0.00000004, y: 0, z: 1.0571457}
+        yaw: 0
+      - time: 1.1666666
+        position: {x: -0.00000004, y: 0, z: 1.0568737}
+        yaw: 0
+      - time: 1.1833333
+        position: {x: -0.00000004, y: 0, z: 1.0565941}
+        yaw: 0
+      - time: 1.2
+        position: {x: -0.00000004, y: 0, z: 1.0563077}
+        yaw: 0
+      - time: 1.2166667
+        position: {x: -0.00000004, y: 0, z: 1.0560144}
+        yaw: 0
+      - time: 1.2333333
+        position: {x: -0.00000004, y: 0, z: 1.0557146}
+        yaw: 0
+      - time: 1.25
+        position: {x: -0.00000004, y: 0, z: 1.0554087}
+        yaw: 0
+      - time: 1.2666667
+        position: {x: -0.00000004, y: 0, z: 1.0550969}
+        yaw: 0
+      - time: 1.2833333
+        position: {x: -0.00000004, y: 0, z: 1.0547795}
+        yaw: 0
+      - time: 1.3
+        position: {x: -0.00000004, y: 0, z: 1.0544568}
+        yaw: 0
+      - time: 1.3166667
+        position: {x: -0.00000004, y: 0, z: 1.0541291}
+        yaw: 0
+      - time: 1.3333334
+        position: {x: -0.00000004, y: 0, z: 1.0537966}
+        yaw: 0
+      - time: 1.35
+        position: {x: -0.00000004, y: 0, z: 1.0534599}
+        yaw: 0
+      - time: 1.3666667
+        position: {x: -0.00000004, y: 0, z: 1.053119}
+        yaw: 0
+      - time: 1.3833333
+        position: {x: -0.00000004, y: 0, z: 1.0527742}
+        yaw: 0
+      - time: 1.4
+        position: {x: -0.00000004, y: 0, z: 1.0524259}
+        yaw: 0
+      - time: 1.4000001
+        position: {x: -0.00000004, y: 0, z: 1.0524259}
+        yaw: 0
+    tracking:
+      enabled: 0
+      start: 0
+      end: 0.3
+      rotate: 1
+      maxTurnDegrees: 90
+      turnSpeed: 720
+      approach: 1
+      stopDistance: 1
+      maxCorrectionDistance: 1.5
+      correctionSpeed: 6
+    syncMarkers: []
+    windows: []
+    interruptWindows: []
+    buffCues: []
+    audioCues: []
+    effectCues: []
+    cameraShots: []
+    transitions: []
+  - id: b19359963753400ca8a309708f0086a8
+    displayName: "\u6210\u529F\u5F39\u53CD \u91CD\u51FB"
+    aliases: action
+    module: "\u7279\u6B8A\u52A8\u4F5C"
+    clip: {fileID: 7400000, guid: d6cba016445ecf748bae1425ca63e2ee, type: 2}
+    mask: {fileID: 0}
+    clipStart: 0
+    duration: 1
+    playbackSpeed: 0.5
+    skill:
+      enabled: 0
+      abilityId: 
+      cooldown: 0
+      costs: []
+      conditions: []
+    comboGroupId: 
+    comboStage: 1
+    comboRecordMode: 0
+    comboRecordTime: 0
+    comboMemoryPolicy: 1
+    comboResumePolicy: 2
+    comboResumeStart: 0
+    comboResumeEnd: 1
+    inheritSharedTransitions: 1
+    disabledSharedTransitionIds: []
+    sustain:
+      enabled: 0
+      inputKey: guard
+      mode: 0
+      playback: 0
+      start: 0.2
+      end: 0.6
+      initialSeconds: 0.3
+      extensionSeconds: 0.15
+      maximumSeconds: 0
+      resourcePerSecond: 0
+      releaseActionId: 
+      exhaustedActionId: 
+      maximumActionId: 
+      exitBlendSeconds: 0.12
+      chargeLevels: []
+    displacement: {x: 0, y: 0, z: 0}
+    turnDegrees: 0
+    movementCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    motionSource: 2
+    rootMotion:
+      clip: {fileID: 0}
+      clipStart: 0
+      duration: 0
+      sampleRate: 60
+      samples: []
+      poseCompensationVersion: 0
+      motionRootPath: 
+      poseCompensationPaths: []
+      poseCompensationSamples: []
+    tracking:
+      enabled: 0
+      start: 0
+      end: 0.3
+      rotate: 1
+      maxTurnDegrees: 90
+      turnSpeed: 720
+      approach: 1
+      stopDistance: 1
+      maxCorrectionDistance: 1.5
+      correctionSpeed: 6
+    syncMarkers: []
+    windows: []
+    interruptWindows: []
+    buffCues:
+    - id: b84cb7e1586044469323d3624c9e92fe
+      displayName: "\u65B0\u533A\u95F4 Buff"
+      effectId: 4cb653487d324fc0afea0ad217364bd6
+      target: 0
+      triggerResult: 0
+      stackCount: 1
+      mode: 4
+      start: 0
+      end: 1
+      duration: 0
+      clearOnTrigger: 0
+      requiredAbilityId: 
+      conditions:
+      - kind: 7
+        subject: 0
+        key: attack
+        comparison: 3
+        value: 0
+        expected: 1
+        useStackRange: 0
+        minimumStacks: 0
+        maximumStacks: 0
+    audioCues:
+    - id: ab1fda41b8534acf83f13207dff06e82
+      name: "\u65B0\u97F3\u6548"
+      start: 0
+      clip: {fileID: 8300000, guid: 9a43c8a15920a8c4cb5835324479c4e8, type: 3}
+      volume: 0.8
+      repeatOnLoop: 1
+      buffBranches: []
+    effectCues: []
+    cameraShots:
+    - id: a27a16d9a2754bc7999b2eceb4c9e5ec
+      displayName: "\u6F14\u51FA\u955C\u5934"
+      startTime: 0
+      endTime: 0.65000004
+      blendIn: 0.25
+      blendOut: 0.3
+      fieldOfView: 40
+      useGameplayCamera: 0
+      offset: {x: 2.1075325, y: 1.4742286, z: 0.7027582}
+      lookAtOffset: {x: -0.2182543, y: 1.1212722, z: -0.28016546}
+      keyframes:
+      - id: ab8cfb7568d7482ba744c52f32cfdf3d
+        normalizedTime: 0.07692308
+        useGameplayCamera: 0
+        offset: {x: 2.6600082, y: 1.6903377, z: 1.1774477}
+        lookAtOffset: {x: 0.29227757, y: 0.9042889, z: 0.6521061}
+        fieldOfView: 40
+        interpolation: 3
+      - id: f4037dc04df849fa85e96144c07a953d
+        normalizedTime: 0
+        useGameplayCamera: 1
+        offset: {x: 2.1075325, y: 1.4742286, z: 0.7027582}
+        lookAtOffset: {x: -0.2182543, y: 1.1212722, z: -0.28016546}
+        fieldOfView: 40
+        interpolation: 0
+      - id: ce474c40f071416d981b8d24f1fc1fc9
+        normalizedTime: 0.9642857
+        useGameplayCamera: 1
+        offset: {x: 2.6600082, y: 1.6903377, z: 1.1774477}
+        lookAtOffset: {x: 0.227283, y: 1.0753846, z: 0.7261363}
+        fieldOfView: 40
+        interpolation: 3
+      - id: 004e843d7825448cb074fc1a55b52ade
+        normalizedTime: 0.8974359
+        useGameplayCamera: 0
+        offset: {x: 2.392455, y: 1.9374439, z: 0.57589173}
+        lookAtOffset: {x: -2.3735766, y: 0.39650273, z: 0.62334}
+        fieldOfView: 49.128475
+        interpolation: 3
+    transitions: []
+  comboGroups:
+  - id: 85738147087c446187bcd6870cab9b00
+    displayName: "\u65B0\u8FDE\u62DB\u7EC4"
+    aliases: combo
+    memorySeconds: 0.8
+    resetOnModuleChange: 1
+    resumeInput:
+      key: attack
+      gesture: 4
+      direction: 0
+      modifiers: []
+    bufferSeconds: 0.2
+    priority: 10
+    blendSeconds: 0.12
+    defaultMemoryPolicy: 1
+    defaultAllowResume: 0
+    sharedTransitions: []

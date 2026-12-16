@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    public enum CombatWindowKind { Hit = 0, Block = 2, Parry = 3, PerfectDodge = 4 }
+    public enum CombatWindowKind { Hit = 0, Block = 2, Parry = 3, PerfectDodge = 4, SuperArmor = 5 }
     public enum InputGesture { Tap, Hold, Release, Automatic, Press }
     public enum HitOutcome { Hit, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
 
@@ -58,6 +58,8 @@ namespace CombatEditor
         public bool parryable = true;
         public CombatAttackParameters attack = new CombatAttackParameters();
         public CombatDefenseParameters defense = new CombatDefenseParameters();
+        public CombatImpactDirection impactDirection;
+        [Range(-90, 90)] public float impactAngle;
         public List<CombatOutcomeFeedback> outcomeFeedbacks = new List<CombatOutcomeFeedback>();
         public List<CombatAbilityDamageRule> damageRules = new List<CombatAbilityDamageRule>();
         public List<CombatHitEffectRule> effectRules = new List<CombatHitEffectRule>();
@@ -156,6 +158,9 @@ namespace CombatEditor
         }
     }
 
+    public enum CombatInterruptDefenseRequirement { None, Blocked, Parried }
+    public enum CombatInterruptHitRequirement { None, ConfirmedHit, Whiff, Blocked, Parried, Dodged, PerfectDodged, GuardBroken }
+
     [Serializable]
     public sealed class CombatInterruptWindow
     {
@@ -163,6 +168,8 @@ namespace CombatEditor
         public string displayName = "允许打断";
         public float start = .3f;
         public float end = .8f;
+        public CombatInterruptDefenseRequirement defenseRequirement;
+        public CombatInterruptHitRequirement hitRequirement;
         public bool allowMovement;
         public CombatMovementInterruptExit movementExit = new CombatMovementInterruptExit();
         public bool allowRoleSwitch;

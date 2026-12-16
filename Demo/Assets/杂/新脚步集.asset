@@ -5840,6 +5840,35 @@ MonoBehaviour:
     Pelvis/Pelvis_L/Bip001/Bip001 Pelvis/Pelvis_L2/Bip001/Bip001 Pelvis/Pelvis_R/Bip001/Bip001
     Pelvis/Pelvis_R2/CameraBasePoint/HitCollider/Longinus_Body/Longinus_Face/Longinus_Hair/Longinus_Weapon/Root/WallCollider:293bef4b0b12a70fd0d668f4bb03b195:27a4fc21599d8a0438ad2942d914b842:2791728886211392928:293bef4b0b12a70fd0d668f4bb03b195:(1,
     1, 1)
+--- !u!114 &-1783565018948784774
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59f991544c204eabbc4187f0e62c3364, type: 3}
+  m_Name: "DubiousHero_Ani_Idle\u811A\u6B65"
+  m_EditorClassIdentifier: 
+  displayName: "DubiousHero_Ani_Idle\u811A\u6B65"
+  aliases: footstep locomotion
+  clip: {fileID: -3498966386753661956, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+  looping: 0
+  authoringFps: 60
+  markers: []
+  rootMotion:
+    clip: {fileID: 0}
+    clipStart: 0
+    duration: 0
+    sampleRate: 60
+    samples: []
+    poseCompensationVersion: 0
+    motionRootPath: 
+    poseCompensationPaths: []
+    poseCompensationSamples: []
+  rootMotionBakeSignature: 
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5857,3 +5886,32 @@ MonoBehaviour:
   - {fileID: -7997723176957038089}
   - {fileID: -4259218022900568459}
   - {fileID: -5369367180880020539}
+--- !u!114 &8500874809426404219
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 59f991544c204eabbc4187f0e62c3364, type: 3}
+  m_Name: "DubiousHero_Ani_Walk_F\u811A\u6B65"
+  m_EditorClassIdentifier: 
+  displayName: "DubiousHero_Ani_Walk_F\u811A\u6B65"
+  aliases: footstep locomotion
+  clip: {fileID: -7469424741757230528, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+  looping: 0
+  authoringFps: 60
+  markers: []
+  rootMotion:
+    clip: {fileID: 0}
+    clipStart: 0
+    duration: 0
+    sampleRate: 60
+    samples: []
+    poseCompensationVersion: 0
+    motionRootPath: 
+    poseCompensationPaths: []
+    poseCompensationSamples: []
+  rootMotionBakeSignature: 

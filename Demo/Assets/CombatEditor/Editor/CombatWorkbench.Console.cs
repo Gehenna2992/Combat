@@ -177,11 +177,13 @@ namespace CombatEditor.Authoring
         {
             var console = externalConsole;
             if (!console) return;
+            var destination = focusedWindow;
             rootVisualElement.schedule.Execute(() =>
             {
                 if (!this || externalConsole != console) return;
                 CollapseConsole();
-                Focus();
+                if (destination && destination != console && destination != this) destination.Focus();
+                else Focus();
             });
         }
 

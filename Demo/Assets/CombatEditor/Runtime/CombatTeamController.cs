@@ -172,9 +172,12 @@ namespace CombatEditor
             => TrySwitchToCore(memberId, actionId, force, false, null, out reason);
         public bool TrySwitchTo(string memberId, string actionId, bool force, ICombatConditionSource opportunityTarget, out string reason)
             => TrySwitchToCore(memberId, actionId, force, true, opportunityTarget, out reason);
+        internal bool TrySwitchTo(string memberId, string actionId, bool force, ICombatConditionSource opportunityTarget,
+            CombatInputHistory.Record input, out string reason)
+            => TrySwitchToCore(memberId, actionId, force, true, opportunityTarget, out reason, input);
 
         bool TrySwitchToCore(string memberId, string actionId, bool force, bool overrideTarget,
-            ICombatConditionSource opportunityTarget, out string reason)
+            ICombatConditionSource opportunityTarget, out string reason, CombatInputHistory.Record input = null)
         {
             if (!ValidateSwitch(memberId, force, out var incoming, out var outgoing, out reason)) return Reject(reason);
             if (overrideTarget && !ValidOpportunityTarget(opportunityTarget, incoming, out reason)) return Reject(reason);
@@ -195,7 +198,7 @@ namespace CombatEditor
                 {
                     var request = EntryRequest(action);
                     if (!nextRunner.CanRequest(request, out reason)) return Reject(reason);
-                    var result = nextRunner.Request(request);
+                    var result = nextRunner.Request(request, input);
                     if (result.State != CombatActionRequestState.Started || incoming.Runner != nextRunner ||
                         nextRunner.Current?.Serial != result.Serial)
                     { reason = result.State == CombatActionRequestState.Rejected ? result.Reason : "入场动作在启动回调中被取消或替换。"; return Reject(reason); }

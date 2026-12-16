@@ -271,7 +271,7 @@ namespace CombatEditor.Authoring
             actionSet.RegisterValueChangedCallback(evt => Mutate(profile, "修改移动关联动作集", () => CombatLocomotionInspectorGUI.LinkActionSet(profile, evt.newValue as CombatActionSet))); inspector.Add(actionSet);
             var import = new Button(() => ImportControllerStates()) { text = "从 Controller 导入状态", name = "导入移动控制器状态" }; inspector.Add(import);
             import.SetEnabled(profile.controller is AnimatorController);
-            import.tooltip = "导入单 AnimationClip 状态的真实路径、层和素材。保留已有绑定与标记；新素材的脚步标记需要自行制作。由移动衔接管理的状态无需在 Controller 中再连自动过渡。";
+            import.tooltip = "导入单 AnimationClip 状态的真实路径、层和素材，保留已有绑定与标记。仅在使用脚步同步或等待脚步事件时需要制作标记。由移动衔接管理的状态无需在 Controller 中再连自动过渡。";
             profile.control ??= new CombatLocomotionControlSettings(); var control = profile.control;
             var fold = RememberedFoldout("运行控制 · 移动速度与转向", "移动运行控制", true); inspector.Add(fold);
             var enabled = new Toggle("启用自动移动衔接") { value = control.enabled, name = "启用自动移动衔接" };
@@ -344,11 +344,12 @@ namespace CombatEditor.Authoring
         void AddQuickSetupFields()
         {
             var fold = RememberedFoldout("快速建立移动流程", "快速建立移动流程", false); inspector.Add(fold);
-            fold.tooltip = "选择待机、起步、走路循环和停步即可建立走路流程。按下移动键起步，起步播完进入循环；松键后等下一次右脚落地，再进入停步。只在点击生成缺失规则时写入，不覆盖已有规则或生成脚步标记。";
+            fold.tooltip = "只选待机和走路循环即可建立双向衔接。指定停步动画时，停止输入后会等待下一次右脚落地再停步。生成时保留已有规则和脚步标记。";
+            fold.Add(Note("敌人只有 Idle 和 Walk 时，只选待机和走路循环。自动追踪或 Follow 提供移动输入，到达后回到 Idle，无需脚步标记。"));
             SetupState(fold, "待机 Idle", setupIdle, value => setupIdle = value, "流程待机");
             SetupState(fold, "走路起步（可选）", setupWalkStart, value => setupWalkStart = value, "流程走路起步");
             SetupState(fold, "走路循环", setupWalkLoop, value => setupWalkLoop = value, "流程走路循环");
-            SetupState(fold, "停步", setupStop, value => setupStop = value, "流程停步");
+            SetupState(fold, "停步（可选）", setupStop, value => setupStop = value, "流程停步");
             var includeRun = new Toggle("加入跑步与冲刺分支") { value = setupIncludeRun, name = "流程加入跑步" }; fold.Add(includeRun);
             var runFields = new VisualElement { name = "流程跑步配置" }; runFields.style.display = setupIncludeRun ? DisplayStyle.Flex : DisplayStyle.None; fold.Add(runFields);
             includeRun.RegisterValueChangedCallback(evt => { setupIncludeRun = evt.newValue; runFields.style.display = evt.newValue ? DisplayStyle.Flex : DisplayStyle.None; });
@@ -357,6 +358,7 @@ namespace CombatEditor.Authoring
             var actions = profile.actionSet?.actions?.Where(action => action != null).ToList() ?? new List<CombatAction>();
             var ids = new List<string> { "" }; var names = new List<string> { "不配置冲刺结束分支" };
             foreach (var action in actions) { ids.Add(action.id); names.Add(action.displayName); }
+            if (!ids.Contains(setupSprint)) setupSprint = "";
             var sprint = new PopupField<string>("冲刺战斗动作", names, Mathf.Max(0, ids.IndexOf(setupSprint))) { name = "流程冲刺动作" };
             sprint.RegisterValueChangedCallback(evt => setupSprint = ids[names.IndexOf(evt.newValue)]); runFields.Add(sprint);
             fold.Add(new Button(() => CreateStandardMovementRules(setupIdle, setupWalkStart, setupWalkLoop, setupIncludeRun ? setupRunLoop : null,
@@ -367,6 +369,8 @@ namespace CombatEditor.Authoring
         {
             var ids = new List<string> { "" }; var names = new List<string> { "未选择" };
             foreach (var binding in profile.states ?? new List<CombatLocomotionStateBinding>()) if (binding != null) { ids.Add(binding.id); names.Add(binding.displayName + " · " + binding.stateFullPath); }
+            // Switching profiles can leave a selection ID from the previous controller behind.
+            if (!ids.Contains(selected)) assign("");
             var picker = new PopupField<string>(label, names, Mathf.Max(0, ids.IndexOf(selected))) { name = elementName };
             picker.RegisterValueChangedCallback(evt => assign(ids[names.IndexOf(evt.newValue)])); parent.Add(picker);
         }
@@ -376,14 +380,13 @@ namespace CombatEditor.Authoring
             if (!profile) return 0;
             var idle = profile.Find(idleId); var walk = profile.Find(walkLoopId); var run = profile.Find(runLoopId); var stop = profile.Find(stopId);
             var start = profile.Find(walkStartId); var turn = profile.Find(turnId);
-            var required = new[] { idle, walk, stop };
-            var selected = required.Concat(new[] { start, run, turn }).Where(state => state != null).ToArray();
-            if (required.Any(state => state == null) || required.Distinct().Count() != required.Length ||
+            var selected = new[] { idle, walk, stop, start, run, turn }.Where(state => state != null).ToArray();
+            if (idle == null || walk == null || (!string.IsNullOrEmpty(stopId) && stop == null) ||
                 (!string.IsNullOrEmpty(walkStartId) && start == null) || (!string.IsNullOrEmpty(turnId) && turn == null) ||
                 (!string.IsNullOrEmpty(runLoopId) && run == null) || (run == null && (turn != null || !string.IsNullOrEmpty(sprintActionId))) ||
                 selected.Distinct().Count() != selected.Length || selected.Any(state => state.layer != idle.layer) ||
                 (!string.IsNullOrEmpty(sprintActionId) && profile.actionSet?.actions?.Any(action => action != null && action.id == sprintActionId) != true))
-            { diagnostics?.SetGroup("locomotion.setup", new[] { CombatDiagnosticEntry.Error("invalid-selection", "移动流程", "请选择同层且各不相同的待机、走路循环与停步状态。起步可选；配置跑步转身或冲刺分支时还需选择跑步循环。", profile) }); return 0; }
+            { diagnostics?.SetGroup("locomotion.setup", new[] { CombatDiagnosticEntry.Error("invalid-selection", "移动流程", "请选择待机和走路循环。起步、停步可留空。所有状态需同层且各不相同，配置跑步转身或冲刺分支时还需选择跑步循环。", profile) }); return 0; }
             var existingIdle = profile.states.FirstOrDefault(state => state != null && state != idle && state.role == CombatLocomotionStateRole.Idle);
             if (existingIdle != null)
             {
@@ -397,12 +400,12 @@ namespace CombatEditor.Authoring
                 profile.control ??= new CombatLocomotionControlSettings(); profile.control.enabled = true;
                 idle.role = CombatLocomotionStateRole.Idle;
                 walk.role = CombatLocomotionStateRole.Loop;
-                stop.role = CombatLocomotionStateRole.Stop;
+                if (stop != null) stop.role = CombatLocomotionStateRole.Stop;
                 if (start != null) start.role = CombatLocomotionStateRole.Start;
                 if (run != null) run.role = CombatLocomotionStateRole.Loop;
                 if (turn != null) turn.role = CombatLocomotionStateRole.Turn;
                 foreach (var binding in selected)
-                    if (!binding.overrideMovementSpeed)
+                    if ((stop != null || run != null) && !binding.overrideMovementSpeed)
                     { binding.overrideMovementSpeed = true; binding.movementSpeed = binding == run || binding == turn ? 5 : profile.control.targetSpeed; }
                 profile.transitions ??= new List<CombatLocomotionTransitionRule>();
                 Action<CombatLocomotionStateBinding, CombatLocomotionStateBinding, CombatLocomotionTrigger, CombatLocomotionInputRequirement, bool, string> add = (from, to, trigger, input, nextFoot, completed) =>
@@ -427,16 +430,18 @@ namespace CombatEditor.Authoring
                 add(start, walk, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Any, false, null);
                 add(run, turn, CombatLocomotionTrigger.QuickTurn, CombatLocomotionInputRequirement.Moving, false, null);
                 add(turn, run, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Moving, false, null);
-                add(walk, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(run, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(start, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, true, null);
-                add(turn, stop, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, false, null);
+                foreach (var from in new[] { walk, run, start, turn })
+                    add(from, stop ?? idle, CombatLocomotionTrigger.MovementStopped, CombatLocomotionInputRequirement.Stationary, stop != null && from != turn, null);
                 add(stop, idle, CombatLocomotionTrigger.StateEnding, CombatLocomotionInputRequirement.Stationary, false, null);
                 add(stop, start ?? walk, CombatLocomotionTrigger.MovementInput, CombatLocomotionInputRequirement.Moving, false, null);
                 if (!string.IsNullOrEmpty(sprintActionId))
                     foreach (var from in new[] { idle, start, walk, stop, turn }) add(from, run, CombatLocomotionTrigger.ActionCompleted, CombatLocomotionInputRequirement.Moving, false, sprintActionId);
             });
-            diagnostics?.SetGroup("locomotion.setup", new[] { CombatDiagnosticEntry.Info("created", "移动流程", "新增 " + added + " 条规则。请在起步、走路循环" + (run != null ? "和跑步循环" : "") + "素材中制作真实的右脚落地标记，保存并验证后在 Play 模拟中按 WASD 检查。已有规则未覆盖。", profile) }); return added;
+            string hint = stop == null
+                ? "停止输入时直接切回待机，无需脚步标记。原地走路动画请将走路循环的位移来源设为手动速度。"
+                : "请在" + (start != null ? "起步、" : "") + "走路循环" + (run != null ? "和跑步循环" : "") + "素材中标记右脚落地。";
+            diagnostics?.SetGroup("locomotion.setup", new[] { CombatDiagnosticEntry.Info("created", "移动流程", "新增 " + added + " 条规则。已有规则未覆盖。" + hint, profile) });
+            return added;
         }
     }
 }

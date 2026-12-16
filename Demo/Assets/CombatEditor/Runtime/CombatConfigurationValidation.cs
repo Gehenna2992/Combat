@@ -47,6 +47,8 @@ namespace CombatEditor
                 condition.kind == CombatConditionKind.Attribute &&
                     (!Enum.IsDefined(typeof(CombatAttributeComparison), condition.comparison) || !CombatValidation.Finite(condition.value)))
             { errors.Add(name + "条件类型或数值无效"); return; }
+            if (condition.kind == CombatConditionKind.Probability && !CombatConditions.ValidProbability(condition.value))
+            { errors.Add(name + "成功概率必须在 0～1 之间"); return; }
             if (condition.kind == CombatConditionKind.EffectStacks && !CombatConditions.ValidStackComparison(condition))
             { errors.Add(name + "Buff 层数需要有效的比较方式与非负整数，范围上限须大于或等于下限"); return; }
             if (condition.kind == CombatConditionKind.InputPress)

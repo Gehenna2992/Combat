@@ -309,17 +309,7 @@ namespace CombatEditor
                 "　卡肉剩余：" + observed.FreezeRemaining.ToString("F3") + " 秒", observed.InputTime);
         }
 
-        static string WindowName(CombatWindowKind kind)
-        {
-            switch (kind)
-            {
-                case CombatWindowKind.Hit: return "命中";
-                case CombatWindowKind.Block: return "格挡";
-                case CombatWindowKind.Parry: return "弹反";
-                case CombatWindowKind.PerfectDodge: return "完美闪避";
-                default: return "其他判定";
-            }
-        }
+        static string WindowName(CombatWindowKind kind) => CombatText.WindowName(kind);
 
         static string Phase(CombatActionPhase phase)
         {

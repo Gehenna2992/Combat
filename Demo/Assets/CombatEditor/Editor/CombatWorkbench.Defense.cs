@@ -180,6 +180,8 @@ namespace CombatEditor.Authoring
                 DrawFields(window,"damage");
                 var attack=window.FindPropertyRelative("attack");
                 DrawFields(attack,"strength","poiseDamage");
+                EditorGUILayout.PropertyField(attack.FindPropertyRelative("skipHitReaction"),
+                    new GUIContent("跳过普通受击动作", "普通命中仍结算伤害、击退与打击反馈。格挡、弹反与破防按各自的响应规则处理。"));
                 bool knockback=attack.FindPropertyRelative("knockbackDistance").floatValue!=0;
                 bool bypass=attack.FindPropertyRelative("bypassSuperArmor").boolValue;
                 string impactSummary=(knockback?" · 击退 "+attack.FindPropertyRelative("knockbackDistance").floatValue.ToString("0.###")+" 米":"")+(bypass?" · 忽略霸体":"");
@@ -230,10 +232,31 @@ namespace CombatEditor.Authoring
                     DrawFields(defense,"perfectDodgeThreatRadius");
                     EditorGUILayout.LabelField(new GUIContent("配合无敌 Buff 使用，受到攻击威胁时判定。","需要同时持有无敌状态，并有实际攻击进入命中范围或扩展威胁范围。无敌由 Buff 轨道配置。"),EditorStyles.wordWrappedMiniLabel);
                 });
+            else if(kind==CombatWindowKind.SuperArmor)
+                EditorGUILayout.HelpBox("窗口内仍会受伤，普通受击不会打断动作或造成击退。动作结束或提前退出时解除霸体。勾选“无视霸体与韧性保护”的攻击可以穿透。",MessageType.Info);
         }
 
         void DrawHitFeedback(SerializedProperty window,SerializedObject owner)
         {
+            InspectorSection("命中特效方向",()=>
+            {
+                var mode=window.FindPropertyRelative("impactDirection");
+                ChineseInspector.Draw(mode);
+                switch((CombatImpactDirection)mode.enumValueIndex)
+                {
+                    case CombatImpactDirection.Custom:
+                        EditorGUILayout.Slider(window.FindPropertyRelative("impactAngle"),-90,90,
+                            new GUIContent("画面角度（°）","0° 为横向，90° 为竖向。正角度向右上倾斜，负角度向右下倾斜。"));
+                        break;
+                    case CombatImpactDirection.Automatic:
+                        bool fixedRoot=window.FindPropertyRelative("detection").FindPropertyRelative("attachment").enumValueIndex==(int)CombatEffectAttachment.ActorRoot;
+                        EditorGUILayout.LabelField(fixedRoot
+                            ?"角色根节点没有相对位移，自动模式会保留预制体原方向。可直接指定横向或竖向。"
+                            :"按命中框相对角色的运动判断横、竖或斜向。挂点静止时保留预制体原方向。",
+                            EditorStyles.wordWrappedMiniLabel);
+                        break;
+                }
+            });
             InspectorSection("基础打击反馈",()=>
             {
                 DrawFields(window,"feedback");
@@ -379,7 +402,7 @@ namespace CombatEditor.Authoring
                 CombatReactionProfileGUI.Draw(profile,set);
                 if(profile.ApplyModifiedProperties()){ChineseInspector.NotifyReferenceChanged(set.reactionProfile);Validate();RebuildPreview();}
             }
-            else EditorGUILayout.LabelField("配置资产按命中结果、对方方向和攻击强度选择响应动作。未配置时沿用动作集已有的普通受击动作。",EditorStyles.wordWrappedMiniLabel);
+            else EditorGUILayout.LabelField("配置资产按命中结果、对方方向和攻击强度选择响应动作。未绑定时，普通受击只结算伤害和命中反馈。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.EndVertical();EditorGUIUtility.labelWidth=previous;EditorGUILayout.EndScrollView();
         }
 

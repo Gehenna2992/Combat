@@ -51,6 +51,8 @@ namespace CombatEditor.Authoring
         float NavigationFov => PlacingCameraShot ? ShotPlacementFov : NavigationFieldOfView;
         GameObject CameraShotActor => enemyDefinition ? target : player;
         internal bool PlacingCameraShot => shotPlacementView != null;
+        internal bool PlacementUsesGameplayCamera { get; set; }
+        CombatCameraShot.GameplayView GameplayPreview => CombatCameraShot.GameplayView.Preview(set ? set.cameraProfile : null);
         internal float ShotPlacementFov { get; set; }
         internal Func<Action<Vector3, Vector3>> BeginCameraShotDrag { get; set; }
         Action<Vector3, Vector3> applyCameraShotDrag;
@@ -349,9 +351,18 @@ namespace CombatEditor.Authoring
             playerAnimationAdvancedDelta = targetAnimationAdvancedDelta = 0;
             playerHitSampler?.BeginTick(); targetHitSampler?.BeginTick();
             EnemyBrain?.Tick(delta);
+            bool enemyBusy = World.target.runner.Current != null;
             World.Tick(delta);FinishHitSampling();
             FinishPreviewAnimation(playerAnimation,World.player.runner,playerAnimationAdvancedDelta);
             FinishPreviewAnimation(targetAnimation,World.target.runner,targetAnimationAdvancedDelta);
+            if (EnemyBrain?.UsesFollowMovement == true)
+            {
+                var enemy = World.target;
+                EnemyBrain.TickFollowMovement(enemyLocomotion, enemy.position, enemy.rotation.eulerAngles.y,
+                    Mathf.Max(0, enemy.runner.LastActionDelta - targetAnimationAdvancedDelta), true, enemyBusy, out var step, out var yaw);
+                enemy.position += step;
+                enemy.rotation = Quaternion.Euler(0, yaw, 0) * enemy.rotation;
+            }
             player.transform.SetPositionAndRotation(World.player.position+actorOffset,World.player.rotation);target.transform.SetPositionAndRotation(World.target.position+actorOffset,World.target.rotation);
             var current=enemyDefinition?World.target.runner.Current:World.player.runner.Current;
             if(current!=null) { Cursor=current.Time;Range(current.Definition,Cursor,enemyDefinition?target.transform:player.transform); }else HideHitRanges();
@@ -398,6 +409,7 @@ namespace CombatEditor.Authoring
             var evt=Event.current;
             if(capturedControl!=0&&GUIUtility.hotControl!=capturedControl)
                 CancelNavigation();
+            if(PlacingCameraShot && PlacementUsesGameplayCamera)return;
             if(framingShot&&(evt.type!=EventType.MouseDown||evt.button!=1||evt.alt))return;
             switch(evt.GetTypeForControl(control))
             {
@@ -536,9 +548,10 @@ namespace CombatEditor.Authoring
         {
             var actor=CameraShotActor;
             if(renderer==null||!actor||World!=null||transition!=null||shot==null||
-                !shot.TryGetPose(actor.transform,Cursor,out var position,out var rotation,out var fov)||
-                !shot.TrySample(Cursor,out var offset,out var lookAt,out _))return false;
+                !shot.TryGetPose(actor.transform,Cursor,out var position,out var rotation,out var fov,GameplayPreview)||
+                !shot.TrySample(Cursor,out var offset,out var lookAt,out _,GameplayPreview))return false;
             CancelInteraction();
+            PlacementUsesGameplayCamera=false;
             shotPlacementView=new CombatPreviewCamera();
             shotPlacementView.SetFraming(position,rotation,Vector3.Distance(offset,lookAt));
             ShotPlacementFov=fov;
@@ -567,6 +580,16 @@ namespace CombatEditor.Authoring
         bool TryGetShotFraming(out Pose cameraPose,out float fieldOfView,out float viewDistance)
         {
             cameraPose=default;fieldOfView=0;viewDistance=0;
+            if(PlacingCameraShot && PlacementUsesGameplayCamera && CameraShotActor)
+            {
+                var anchor=CameraShotActor.transform;
+                var facing=CombatCameraShot.AnchorFacing(anchor);
+                var live=GameplayPreview;
+                cameraPose=new Pose(anchor.position+facing*live.Offset,facing*Quaternion.LookRotation(live.LookAt-live.Offset));
+                fieldOfView=live.FieldOfView;
+                viewDistance=live.Offset.magnitude;
+                return true;
+            }
             if(ShowCameraShot&&!PlacingCameraShot&&World==null&&transition==null)
             {
                 var shot=PreviewedCameraShot;
@@ -576,7 +599,7 @@ namespace CombatEditor.Authoring
                     shot=CombatCameraShot.FindAt(pose,Cursor) ?? pose?.cameraShots?.Find(item=>item?.keyframes?.Count>0&&item.endTime==Cursor);
                 }
                 var actor=CameraShotActor;
-                if(actor&&shot!=null&&shot.TryGetPose(actor.transform,Cursor,out var position,out var rotation,out fieldOfView))
+                if(actor&&shot!=null&&shot.TryGetPose(actor.transform,Cursor,out var position,out var rotation,out fieldOfView,GameplayPreview))
                 {
                     cameraPose=new Pose(position,rotation);
                     viewDistance=Vector3.Distance(position,actor.transform.position);

@@ -73,7 +73,7 @@ namespace CombatEditor
                 "\n接触位置：" + VectorDiagnosticText(hit.point) + "　接触法线：" + VectorDiagnosticText(hit.normal) +
                 "\n判定原因：" + hit.reason +
                 (hit.threatOnly ? "\n本次为近身威胁检测。" : "") +
-                "\n受击动作：" + (hit.reactionSuppressed ? "被霸体或韧性抑制" : "按响应配置处理") +
+                "\n受击动作：" + (hit.reactionSuppressed ? "被霸体或韧性抑制" : hit.skipHitReaction ? "命中窗口设置为跳过" : "按响应配置处理") +
                 "　击退距离：" + Number(hit.knockbackDistance) + "　攻击方弹反硬直：" + Number(hit.parryAttackerStun) + " 秒";
 
         static string DirectionDiagnosticText(CombatHitDirection direction)
@@ -103,6 +103,7 @@ namespace CombatEditor
                 .Append("　韧性：").Append(Number(Poise)).Append("／").Append(Number(Responses.initialPoise))
                 .Append("\n受击硬直：").Append(Number(ResponseLockRemaining)).Append(" 秒　卡肉：").Append(Number(FreezeRemaining)).Append(" 秒")
                 .Append("\n无敌：").Append(Effects.HasTag(CombatTags.Invulnerable) ? "有效" : "未持有")
+                .Append("　霸体窗口：").Append(States.Has(CombatWindowKind.SuperArmor) ? "有效" : "未开放")
                 .Append("　霸体标签：").Append(string.IsNullOrEmpty(Responses.superArmorTag) ? "未配置" : Responses.superArmorTag)
                 .Append(Effects.HasTag(Responses.superArmorTag) ? "（已持有）" : "（未持有）");
             foreach (var kind in new[] { CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge })
