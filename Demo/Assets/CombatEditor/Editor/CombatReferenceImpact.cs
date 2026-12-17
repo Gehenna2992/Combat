@@ -52,7 +52,7 @@ namespace CombatEditor.Authoring
     {
         static readonly Regex ArrayIndex = new Regex(@"(?:^|\.)(\w+)\.Array\.data\[(\d+)\]", RegexOptions.Compiled);
         static readonly HashSet<string> ActionFields = new HashSet<string>(StringComparer.Ordinal)
-        { "targetId", "entryActionId", "exitActionId", "releaseActionId", "exhaustedActionId", "maximumActionId", "actionId" };
+        { "targetId", "entryActionId", "exitActionId", "releaseActionId", "exhaustedActionId", "maximumActionId", "actionId", "armorBreakActionId" };
 
         sealed class Inventory
         {

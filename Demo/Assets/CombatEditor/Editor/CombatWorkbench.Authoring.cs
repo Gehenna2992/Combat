@@ -71,6 +71,7 @@ namespace CombatEditor.Authoring
             foreach(var window in copy.windows??new List<CombatWindow>())if(window!=null)
             {
                 window.id=Guid.NewGuid().ToString("N");
+                if(window.defense!=null&&window.defense.armorBreakActionId==source.id)window.defense.armorBreakActionId=copy.id;
                 foreach(var rule in window.damageRules??new List<CombatAbilityDamageRule>())if(rule!=null){rule.id=Guid.NewGuid().ToString("N");if(rule.requiredAbilityId==source.skill?.abilityId)rule.requiredAbilityId="";}
                 foreach(var rule in window.effectRules??new List<CombatHitEffectRule>())if(rule!=null)
                 {

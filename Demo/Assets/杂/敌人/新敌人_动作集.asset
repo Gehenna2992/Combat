@@ -1775,52 +1775,31 @@ MonoBehaviour:
       - outcome: 2
         feedback: {fileID: 11400000, guid: b2dc0dc8d67947a681f8a40acc31416c, type: 2}
       damageRules: []
-      effectRules: []
+      effectRules:
+      - id: f3c6a17db7ee4aadb5bb4db8c08a75bf
+        displayName: "\u654C\u4EBA\u6301\u6709 Buff \u65F6\u65BD\u52A0"
+        trigger: 0
+        frequency: 0
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 11400000, guid: b2dc0dc8d67947a681f8a40acc31416c, type: 2}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 713653d55fb64da4bb007638a73e349d
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 4.416667
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -1828,15 +1807,22 @@ MonoBehaviour:
     audioCues:
     - id: fe51edeb7b614754ab2b8b026fa9711d
       name: "\u65B0\u97F3\u6548"
-      start: 1.5500001
+      start: 1.5666667
       clip: {fileID: 8300000, guid: f8970d40009e1444abcf1d6c1ae8cf5e, type: 3}
-      volume: 0.8
+      volume: 1
       repeatOnLoop: 1
       buffBranches: []
     - id: 8e9843da19504e03b67dc11df2707644
       name: "\u65B0\u97F3\u6548"
       start: 0.86666673
       clip: {fileID: 8300000, guid: 8612f6f32c680c749ac38018432882e2, type: 3}
+      volume: 0.8
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 11be1b29de7a4fb5a0aee8afeae966e2
+      name: "\u65B0\u97F3\u6548"
+      start: 1.7833334
+      clip: {fileID: 8300000, guid: 6856932a289694f4ebdb01bc4f92c8df, type: 3}
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
@@ -4133,52 +4119,31 @@ MonoBehaviour:
       - outcome: 2
         feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       damageRules: []
-      effectRules: []
+      effectRules:
+      - id: 2c4afb8f52ab43ac93fe275b52f7275a
+        displayName: "\u547D\u4E2D\u540E\u5F71\u54CD\u654C\u4EBA"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 0
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: c9f2ff3d1189405db5d7274086113382
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 5.9500003
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -4188,12 +4153,12 @@ MonoBehaviour:
       name: "\u65B0\u97F3\u6548"
       start: 2.2166667
       clip: {fileID: 8300000, guid: bae4d0527630842479bbf53199319a78, type: 3}
-      volume: 1
+      volume: 0.9
       repeatOnLoop: 1
       buffBranches: []
     - id: b3d752e9550f4867bed8ba6cc7097a6d
       name: "\u65B0\u97F3\u6548"
-      start: 0.43333337
+      start: 0.40000004
       clip: {fileID: 8300000, guid: b7c4ba4bab7ed5745954210c28f351dc, type: 3}
       volume: 1
       repeatOnLoop: 1
@@ -7129,8 +7094,33 @@ MonoBehaviour:
       outcomeFeedbacks:
       - outcome: 2
         feedback: {fileID: 0}
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
+      effectRules:
+      - id: ec01c9fc3e494140995565612ccf3f26
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
@@ -7173,9 +7163,34 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
+      effectRules:
+      - id: 69918b3dc70c4d05981e3de4fedddde5
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
@@ -7218,59 +7233,61 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 8d8260c1b9a849fa98c9d89fd4ac2a1c
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 7.6166673
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: dabba9fc3f3e4606b0fd5c1b51af6fa1
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: 80f77ae97c93454a92600811f3267e80
+      name: "\u65B0\u97F3\u6548"
+      start: 0.8333334
+      clip: {fileID: 8300000, guid: 859544a09962fbf4682ed76b25dcff73, type: 3}
+      volume: 0.9
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 79662bb63b6c44a0b1f0bc1caba1af56
+      name: "\u65B0\u97F3\u6548"
+      start: 2.1000001
+      clip: {fileID: 8300000, guid: 1b141e3efc120d144ad1f6b7ee8d3a3d, type: 3}
+      volume: 0.9
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 8b38ad9032d5436f8ed1e279fa7be174
+      name: "\u65B0\u97F3\u6548"
+      start: 4.016667
+      clip: {fileID: 8300000, guid: dfb1e4e4f61f81541884f184e0e611aa, type: 3}
+      volume: 0.9
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions: []
@@ -9740,9 +9757,34 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
+      effectRules:
+      - id: d7e3bde0fc4a4f4ca9fb5c1873074b4b
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
@@ -9785,59 +9827,68 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 21103736cd5c4a0496b531375d562486
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 6.4500003
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: f6da9b63964a4248bcd4272e72eae11f
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: f166e39e01114fb68db882d5b63eaf4c
+      name: "\u65B0\u97F3\u6548"
+      start: 0.8833334
+      clip: {fileID: 8300000, guid: d5f454217d2785e47999becb814de86a, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 9199ee013e81474db54ba984159806ed
+      name: "\u65B0\u97F3\u6548"
+      start: 1.1666667
+      clip: {fileID: 8300000, guid: c2a05b0cd89774044bc460d4aa11bda6, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 990e4fe2eaa342c9b05c0ba9d5b45f4a
+      name: "\u65B0\u97F3\u6548"
+      start: 3.1000001
+      clip: {fileID: 8300000, guid: 1859ad2a118e5f54fa094c0617bd6575, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: f099bce60080493fa3de9c8e53d64c64
+      name: "\u65B0\u97F3\u6548"
+      start: 2.3666668
+      clip: {fileID: 8300000, guid: 3ec6c76a04232814195fa3ef7a0041ea, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions: []
@@ -11947,59 +11998,61 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 0136f74b093842da9470f4fda2c353ba
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 5.4500003
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: 6547c5275d3444c296a9a4b3926ed9d0
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: 90b4525c44a445eca6baf5fe6ad477a8
+      name: "\u65B0\u97F3\u6548"
+      start: 1.2833334
+      clip: {fileID: 8300000, guid: 2978e40626f3e5d4789c712c73aeda74, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 67b79a9b63384060a0049885cc403a99
+      name: "\u65B0\u97F3\u6548"
+      start: 1.6833334
+      clip: {fileID: 8300000, guid: 105218e9147c2a34094c298936ae8cfe, type: 3}
+      volume: 0.85
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 966341edc9064a01a89803ad26013ca8
+      name: "\u65B0\u97F3\u6548"
+      start: 4.266667
+      clip: {fileID: 8300000, guid: 13dc6d6a91639e84ba567d057f56761c, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions:
@@ -13776,59 +13829,54 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 5db2fcd8cc17418a9ed6fdf31db8a69e
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 4.416667
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: 6e58af6c7d504967afc3d6b99b526bbb
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: b18d1b4d0aee4ea9b9f81d5a1ba84096
+      name: "\u65B0\u97F3\u6548"
+      start: 0.73333335
+      clip: {fileID: 8300000, guid: 2978e40626f3e5d4789c712c73aeda74, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: fb71287d28e048c092dc159a555e3501
+      name: "\u65B0\u97F3\u6548"
+      start: 2.8000002
+      clip: {fileID: 8300000, guid: 13dc6d6a91639e84ba567d057f56761c, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions: []
@@ -15968,59 +16016,61 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 0f387957cc0f42fa80ae0ac4009f5c8e
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 5.55
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: 97f7a3bf8ba34639a3a5a13fede222ba
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
     buffCues: []
-    audioCues: []
+    audioCues:
+    - id: 7d61e3d3a747454f8a18c2e380bf3244
+      name: "\u65B0\u97F3\u6548"
+      start: 1.95
+      clip: {fileID: 8300000, guid: 75c871b7ef3c47f4aacee1297d2b009f, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 7141e68c1c4c46dc986f4614359e1f46
+      name: "\u65B0\u97F3\u6548"
+      start: 2.2
+      clip: {fileID: 8300000, guid: 60be5d4116012e5468d95616ef517162, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 908db96eb2c6498fa4b138a6706ab176
+      name: "\u65B0\u97F3\u6548"
+      start: 0.95000005
+      clip: {fileID: 8300000, guid: 209c60661466f7945b2194ae784ac712, type: 3}
+      volume: 1
+      repeatOnLoop: 1
+      buffBranches: []
     effectCues: []
     cameraShots: []
     transitions: []
@@ -18046,53 +18096,34 @@ MonoBehaviour:
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
-      outcomeFeedbacks: []
+      outcomeFeedbacks:
+      - outcome: 0
+        feedback: {fileID: 11400000, guid: d52f031fcf634300a08d5e08ef7f71e6, type: 2}
       damageRules: []
-      effectRules: []
-      feedback: {fileID: 0}
-      buffBranches: []
-      requireBuffBranch: 0
-    - id: 70481247732848808544cd4a75700e45
-      displayName: "\u9738\u4F53\u7A97\u53E3"
-      kind: 5
-      start: 0
-      end: 5.216667
-      center: {x: 0, y: 1, z: 1}
-      radius: 0.6
-      detection:
-        shape: 0
-        attachment: 0
-        bone: 18
-        transformPath: 
-        height: 1.2
-        size: {x: 1, y: 1, z: 1}
-        rotationOffset: {x: 0, y: 0, z: 0}
-        sweep: 0
-        maxSweepDistance: 3
-        repeatInterval: 0
-      damage: 10
-      blockable: 1
-      parryable: 1
-      attack:
-        strength: 0
-        poiseDamage: 0
-        guardDamage: 0
-        forceGuardBreak: 0
-        bypassSuperArmor: 0
-        skipHitReaction: 0
-        knockbackDistance: 0
-      defense:
-        angle: 120
-        blockedDamageMultiplier: 0
-        resourceMultiplier: 1
-        maximumStrength: 2
-        parryAttackerStun: 0.2
-        perfectDodgeThreatRadius: 0
-      impactDirection: 0
-      impactAngle: 0
-      outcomeFeedbacks: []
-      damageRules: []
-      effectRules: []
+      effectRules:
+      - id: f119f5ad430345de940bc4c85fcac138
+        displayName: "\u654C\u4EBA\u6301\u6709\u6307\u5B9A Buff \u65F6"
+        trigger: 0
+        frequency: 1
+        conditions:
+        - kind: 5
+          subject: 1
+          key: 4cb653487d324fc0afea0ad217364bd6
+          comparison: 3
+          value: 0
+          expected: 1
+          useStackRange: 0
+          minimumStacks: 0
+          maximumStacks: 0
+        applications:
+        - effectId: 4cb653487d324fc0afea0ad217364bd6
+          target: 1
+          buffOperation: 2
+          stackCount: 1
+          durationOverride: 0
+        requiredAbilityId: 
+        attributeChanges: []
+        opportunities: []
       feedback: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
@@ -18101,8 +18132,15 @@ MonoBehaviour:
     audioCues:
     - id: da41540c5319446ba3344b0bd7534401
       name: "\u65B0\u97F3\u6548"
-      start: 2.0500002
-      clip: {fileID: 8300000, guid: 8b07950c5365ecf4e9771a5e738ca32a, type: 3}
+      start: 1.6333334
+      clip: {fileID: 8300000, guid: acb5ff50d56b1dc4a8d75ccf8ffd4364, type: 3}
+      volume: 0.9
+      repeatOnLoop: 1
+      buffBranches: []
+    - id: 9e0800f192bf487a867052d8110252bd
+      name: "\u65B0\u97F3\u6548"
+      start: 0.85
+      clip: {fileID: 8300000, guid: eced37cbc7ab2b14cad2e23f5c6654fc, type: 3}
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
@@ -18110,7 +18148,7 @@ MonoBehaviour:
     cameraShots: []
     transitions: []
   - id: 175ef64ec28d471ea657ea091a830c9c
-    displayName: "\u654C\u4EBA\u53D7\u51FB"
+    displayName: "\u654C\u4EBA\u91CD\u53D7\u51FB"
     aliases: action
     module: "\u57FA\u7840\u52A8\u4F5C"
     clip: {fileID: 5472030925048748658, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
@@ -19257,6 +19295,200 @@ MonoBehaviour:
       - time: 2.95
         position: {x: 0, y: 0, z: -1.3739954}
         yaw: 0
+    tracking:
+      enabled: 0
+      start: 0
+      end: 0.3
+      rotate: 1
+      maxTurnDegrees: 90
+      turnSpeed: 720
+      approach: 1
+      stopDistance: 1
+      maxCorrectionDistance: 1.5
+      correctionSpeed: 6
+    syncMarkers: []
+    windows: []
+    interruptWindows: []
+    buffCues: []
+    audioCues: []
+    effectCues: []
+    cameraShots: []
+    transitions: []
+  - id: ede0407df3ad4739b6315f33c0ae0260
+    displayName: "\u8F7B\u5FAE\u53D7\u51FB\u540E\u5411"
+    aliases: action
+    module: "\u57FA\u7840\u52A8\u4F5C"
+    clip: {fileID: -1619107392158304538, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+    mask: {fileID: 0}
+    clipStart: 0
+    duration: 1.5000001
+    playbackSpeed: 1.2
+    skill:
+      enabled: 0
+      abilityId: 
+      cooldown: 0
+      costs: []
+      conditions: []
+    comboGroupId: 
+    comboStage: 1
+    comboRecordMode: 0
+    comboRecordTime: 0
+    comboMemoryPolicy: 2
+    comboResumePolicy: 0
+    comboResumeStart: 0
+    comboResumeEnd: 0.8
+    inheritSharedTransitions: 1
+    disabledSharedTransitionIds: []
+    sustain:
+      enabled: 0
+      inputKey: guard
+      mode: 0
+      playback: 0
+      start: 0.2
+      end: 0.6
+      initialSeconds: 0.3
+      extensionSeconds: 0.15
+      maximumSeconds: 0
+      resourcePerSecond: 0
+      releaseActionId: 
+      exhaustedActionId: 
+      maximumActionId: 
+      exitBlendSeconds: 0.12
+      chargeLevels: []
+    displacement: {x: 0, y: 0, z: 0}
+    turnDegrees: 0
+    movementCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    motionSource: 2
+    rootMotion:
+      clip: {fileID: 0}
+      clipStart: 0
+      duration: 0
+      sampleRate: 60
+      samples: []
+      poseCompensationVersion: 0
+      motionRootPath: 
+      poseCompensationPaths: []
+      poseCompensationSamples: []
+    tracking:
+      enabled: 0
+      start: 0
+      end: 0.3
+      rotate: 1
+      maxTurnDegrees: 90
+      turnSpeed: 720
+      approach: 1
+      stopDistance: 1
+      maxCorrectionDistance: 1.5
+      correctionSpeed: 6
+    syncMarkers: []
+    windows: []
+    interruptWindows: []
+    buffCues: []
+    audioCues: []
+    effectCues: []
+    cameraShots: []
+    transitions: []
+  - id: 4af8b208075e4fd1a7a99501a6a75e5e
+    displayName: "\u8F7B\u5FAE\u53D7\u51FB\u524D\u5411"
+    aliases: action
+    module: "\u57FA\u7840\u52A8\u4F5C"
+    clip: {fileID: -5574844906148275638, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+    mask: {fileID: 0}
+    clipStart: 0
+    duration: 1.5000001
+    playbackSpeed: 1.2
+    skill:
+      enabled: 0
+      abilityId: 
+      cooldown: 0
+      costs: []
+      conditions: []
+    comboGroupId: 
+    comboStage: 1
+    comboRecordMode: 0
+    comboRecordTime: 0
+    comboMemoryPolicy: 2
+    comboResumePolicy: 0
+    comboResumeStart: 0
+    comboResumeEnd: 0.8
+    inheritSharedTransitions: 1
+    disabledSharedTransitionIds: []
+    sustain:
+      enabled: 0
+      inputKey: guard
+      mode: 0
+      playback: 0
+      start: 0.2
+      end: 0.6
+      initialSeconds: 0.3
+      extensionSeconds: 0.15
+      maximumSeconds: 0
+      resourcePerSecond: 0
+      releaseActionId: 
+      exhaustedActionId: 
+      maximumActionId: 
+      exitBlendSeconds: 0.12
+      chargeLevels: []
+    displacement: {x: 0, y: 0, z: 0}
+    turnDegrees: 0
+    movementCurve:
+      serializedVersion: 2
+      m_Curve:
+      - serializedVersion: 3
+        time: 0
+        value: 0
+        inSlope: 0
+        outSlope: 1
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      - serializedVersion: 3
+        time: 1
+        value: 1
+        inSlope: 1
+        outSlope: 0
+        tangentMode: 0
+        weightedMode: 0
+        inWeight: 0
+        outWeight: 0
+      m_PreInfinity: 2
+      m_PostInfinity: 2
+      m_RotationOrder: 4
+    motionSource: 2
+    rootMotion:
+      clip: {fileID: 0}
+      clipStart: 0
+      duration: 0
+      sampleRate: 60
+      samples: []
+      poseCompensationVersion: 0
+      motionRootPath: 
+      poseCompensationPaths: []
+      poseCompensationSamples: []
     tracking:
       enabled: 0
       start: 0

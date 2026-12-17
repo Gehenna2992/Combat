@@ -25,6 +25,17 @@ namespace CombatEditor
         }
         readonly Dictionary<(long, string), CueEffectPlayback> cueEffects = new Dictionary<(long, string), CueEffectPlayback>();
         readonly List<CueAudioPlayback> cueSounds = new List<CueAudioPlayback>();
+        readonly List<(Transform visual, CombatImpactPlacement placement)> followingImpacts = new();
+        Transform[] impactBones;
+
+        CombatImpactPlacement ResolveImpact(CombatHitResult result)
+        {
+            var profile = result.feedback;
+            if (profile == null || (!profile.impactPrefab && !profile.bloodPrefab)) return default;
+            if (profile.impactAttachment == CombatImpactAttachment.NearestBone)
+                impactBones ??= CombatImpactPlacement.CollectBones(transform, animator);
+            return new CombatImpactPlacement(profile, result.point, result.normal, transform, impactBones);
+        }
 
         void PlayCueAudio(CombatActionInstance instance, CombatAudioCue cue)
         {
@@ -61,6 +72,12 @@ namespace CombatEditor
         {
             // Animator poses and any external locomotion updates have finished before following a mount.
             UpdateCueEffects();
+            for (int i = followingImpacts.Count - 1; i >= 0; i--)
+            {
+                var (visual, placement) = followingImpacts[i];
+                if (!visual || !placement.anchor) followingImpacts.RemoveAt(i);
+                else visual.position = placement.Position;
+            }
             for (int index = cueSounds.Count - 1; index >= 0; index--)
             {
                 var playback = cueSounds[index];

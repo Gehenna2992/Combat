@@ -129,8 +129,16 @@ namespace CombatEditor
     {
         public string effectId;
         public CombatEffectTarget target;
+        public CombatBuffCueResult buffOperation = CombatBuffCueResult.Apply;
         [Min(1)] public int stackCount = 1;
         public float durationOverride;
+        internal bool RemoveFrom(CombatEffectSystem recipient) => buffOperation switch
+        {
+            CombatBuffCueResult.Reduce => recipient.ReduceEffectStacks(effectId, Math.Max(1, stackCount)) > 0,
+            CombatBuffCueResult.Clear => recipient.RemoveEffects(effectId) > 0,
+            _ => false
+        };
+
         public CombatEffectApplication Copy()
         {
             var result = (CombatEffectApplication)MemberwiseClone();

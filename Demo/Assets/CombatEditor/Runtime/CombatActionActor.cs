@@ -126,6 +126,8 @@ namespace CombatEditor
             if (Runner != null) Runner.ApplyFormPresentation = null;
             if (Runner != null) { Runner.Stop("角色禁用"); Runner.Inputs.Clear(); Runner.Started -= PlayAnimation; Runner.Ended -= EndAnimation; Runner.SampleHit -= QueryHit; Runner.Motion -= Move; Runner.AudioCue -= PlayCueAudio; Runner.EffectCueStarted -= QueueCueEffect; Runner.EffectCueEnded -= EndCueEffect; }
             ClearCuePresentation();
+            followingImpacts.Clear();
+            impactBones = null;
             if (Runner != null) { suspendedHealth = health; Runner.Effects.Clear(); }
             animationDriver?.Dispose();
             if (locomotionController != null) locomotionController.Changed -= ReportLocomotion;
@@ -415,7 +417,8 @@ namespace CombatEditor
             var controller = GetComponent<CharacterController>();
             if (controller && controller.enabled) controller.Move(displacement); else transform.position += displacement;
         }
-        void ApplyFeedback(CombatActionActor victim, CombatHitResult result, CombatActionRunner sourceRunner, CombatActionInstance instance)
+        void ApplyFeedback(CombatActionActor victim, CombatHitResult result, CombatImpactPlacement placement,
+            CombatActionRunner sourceRunner, CombatActionInstance instance)
         {
             var profile = result.feedback;
             if (profile == null)
@@ -438,8 +441,8 @@ namespace CombatEditor
             else if (needsShake && PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, result.windowId,
                     "命中镜头震动未生效：打击反馈已配置震动，但角色未绑定镜头震动组件。", CombatRuntimeDiagnosticSeverity.Warning);
-            Spawn(profile.impactPrefab, profile, result, sourceRunner, instance, "命中特效", result.impactAngle);
-            if (CombatHitResolver.IsConfirmedHit(result.outcome)) Spawn(profile.bloodPrefab, profile, result, sourceRunner, instance, "血效");
+            Spawn(profile.impactPrefab, victim, placement, result, sourceRunner, instance, "命中特效", result.impactAngle);
+            if (CombatHitResolver.IsConfirmedHit(result.outcome)) Spawn(profile.bloodPrefab, victim, placement, result, sourceRunner, instance, "血效");
             else if (profile.bloodPrefab && PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, result.windowId,
                     "本次未生成血效：" + CombatText.Outcome(result.outcome) + "；血效仅在确认命中或破防时生成。");
@@ -452,12 +455,14 @@ namespace CombatEditor
                         "；位置 " + result.point + "；受击角色「" + (victim ? victim.name : "已销毁") + "」。");
             }
         }
-        void Spawn(GameObject prefab, HitFeedbackSnapshot profile, CombatHitResult result,
+        void Spawn(GameObject prefab, CombatActionActor victim, CombatImpactPlacement placement, CombatHitResult result,
             CombatActionRunner sourceRunner, CombatActionInstance instance, string effectKind, float? impactAngle = null)
         {
             if (!prefab) return;
-            var rotation = profile.alignToNormal ? Quaternion.LookRotation(result.normal) : Quaternion.identity;
-            var effect = Instantiate(prefab, result.point + rotation * profile.impactOffset, rotation);
+            var profile = result.feedback;
+            var effect = Instantiate(prefab, placement.Position, placement.rotation);
+            if (effect && victim && victim.isActiveAndEnabled && placement.anchor)
+                victim.followingImpacts.Add((effect.transform, placement));
             CombatImpactSlash.Apply(effect, impactAngle);
             Destroy(effect, Mathf.Max(.01f, profile.effectLifetime));
             if (effect && PresentationDiagnosticsEnabled(sourceRunner))

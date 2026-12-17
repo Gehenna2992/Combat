@@ -14,6 +14,7 @@ namespace CombatEditor.Authoring
         {
             public GameObject visual, actor;
             public CombatEffectCue cue;
+            public CombatImpactPlacement impact;
             public CombatActionInstance instance;
             public ParticleSystem[] particles;
             public CombatBladeSweep[] bladeSweeps;
@@ -45,6 +46,7 @@ namespace CombatEditor.Authoring
         readonly Queue<Action> presentationPending = new Queue<Action>();
         readonly HashSet<string> presentationWarnings = new HashSet<string>();
         CombatSandbox presentationWorld;
+        Transform[] playerImpactBones, targetImpactBones;
         CombatPreviewAudio presentationAudio;
         HitFeedbackSnapshot shake;
         float shakeElapsed;
@@ -85,6 +87,7 @@ namespace CombatEditor.Authoring
             presentationBindings.Clear();
             if (presentationWorld != null) presentationWorld.ResolvedContact -= OnPresentationContact;
             presentationWorld = null; presentationPending.Clear();
+            playerImpactBones = targetImpactBones = null;
             foreach (var effect in presentationEffects) if (effect.visual) UnityEngine.Object.DestroyImmediate(effect.visual);
             presentationEffects.Clear(); presentationAudio?.Stop(); shake = null; shakeElapsed = 0;
             manualShake = false; presentationWarnings.Clear();
@@ -233,9 +236,11 @@ namespace CombatEditor.Authoring
                     if (trail.emitting) trail.AddPositions(item.positions.ToArray());
                 }
         }
-        static void FollowCue(PreviewEffect effect)
+        static void FollowVisual(PreviewEffect effect)
         {
-            if (!effect.visual || !effect.actor || effect.cue?.follow != true) return;
+            if (!effect.visual) return;
+            if (effect.impact.anchor) { effect.visual.transform.position = effect.impact.Position; return; }
+            if (!effect.actor || effect.cue?.follow != true) return;
             if (CombatEffectPlacement.TryResolve(effect.actor.transform, effect.actor.GetComponentInChildren<Animator>(),
                 effect.cue, out var position, out var rotation, out _)) effect.visual.transform.SetPositionAndRotation(position, rotation);
         }
@@ -274,7 +279,7 @@ namespace CombatEditor.Authoring
         {
             foreach (var effect in presentationEffects)
             {
-                FollowCue(effect);
+                FollowVisual(effect);
                 float elapsed = effect.instance?.Elapsed ?? effect.elapsed + delta;
                 float step = Mathf.Max(0, elapsed - effect.elapsed); effect.elapsed = elapsed;
                 SimulateVisual(effect, step * (effect.instance?.Definition.playbackSpeed ?? 1));
@@ -285,14 +290,30 @@ namespace CombatEditor.Authoring
             FlushPresentation(); presentationAudio?.Tick();
         }
         void OnPresentationContact(CombatSandbox.Actor source, CombatSandbox.Actor victim, CombatHitResult result)
-        { if (result.feedback != null) presentationPending.Enqueue(() => PlayFeedback(result.feedback, result.point + actorOffset, result.normal,
-            false, CombatHitResolver.IsConfirmedHit(result.outcome), result.impactAngle)); }
+        {
+            if (result.feedback == null) return;
+            var actor = victim == World.player ? player : target;
+            var placement = ResolveImpact(result.feedback, result.point + actorOffset, result.normal, actor);
+            presentationPending.Enqueue(() => PlayFeedback(result.feedback, placement,
+                false, CombatHitResolver.IsConfirmedHit(result.outcome), result.impactAngle));
+        }
+        CombatImpactPlacement ResolveImpact(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, GameObject victim)
+        {
+            ref var bones = ref (victim == player ? ref playerImpactBones : ref targetImpactBones);
+            if (victim && profile.impactAttachment == CombatImpactAttachment.NearestBone)
+                bones ??= CombatImpactPlacement.CollectBones(victim.transform, victim.GetComponentInChildren<Animator>());
+            return new CombatImpactPlacement(profile, point, normal, victim ? victim.transform : null, bones);
+        }
         public void PlayFeedback(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, bool manual = false, bool blood = true, float? impactAngle = null)
         {
             if (profile == null || renderer == null) return;
+            var placement = ResolveImpact(profile, point, normal, enemyDefinition ? player : target);
+            PlayFeedback(profile, placement, manual, blood, impactAngle);
+        }
+        void PlayFeedback(HitFeedbackSnapshot profile, CombatImpactPlacement placement, bool manual, bool blood, float? impactAngle)
+        {
             if (manual) StopFeedbackAudition();
             shake = profile; shakeElapsed = 0; manualShake = manual;
-            var rotation = profile.alignToNormal && normal.sqrMagnitude > .00001f ? Quaternion.LookRotation(normal) : Quaternion.identity;
             Spawn(profile.impactPrefab, impactAngle);
             if (blood) Spawn(profile.bloodPrefab, null);
             PlayAudio(profile.sound, profile.volume, manual);
@@ -300,7 +321,8 @@ namespace CombatEditor.Authoring
             void Spawn(GameObject prefab, float? angle)
             {
                 if (!prefab) return;
-                var effect = SpawnVisual(prefab, point + rotation * profile.impactOffset, rotation, impactAngle: angle);
+                var effect = SpawnVisual(prefab, placement.Position, placement.rotation, impactAngle: angle);
+                effect.impact = placement;
                 effect.lifetime = profile.effectLifetime; effect.manual = manual;
             }
         }
@@ -318,7 +340,7 @@ namespace CombatEditor.Authoring
         {
             bool pending = presentationPending.Count > 0;
             FlushPresentation();
-            foreach (var effect in presentationEffects) FollowCue(effect);
+            foreach (var effect in presentationEffects) FollowVisual(effect);
             presentationAudio?.Tick();
             bool active = presentationEffects.Any(effect => effect.manual) ||
                 manualShake && shake != null && shakeElapsed < shake.shakeDuration;
@@ -359,7 +381,7 @@ namespace CombatEditor.Authoring
                 if (next <= current || ++samples > 1200) next = time;
                 Sample(next);
                 foreach (var effect in presentationEffects) if (effect.cue != null)
-                { FollowCue(effect); SimulateVisual(effect, next - current); }
+                { FollowVisual(effect); SimulateVisual(effect, next - current); }
                 current = next;
             }
             Sample(time);

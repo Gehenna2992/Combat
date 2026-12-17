@@ -79,11 +79,18 @@ namespace CombatEditor
         {
             if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { Stop("生命耗尽"); return; }
             if (role == CombatReactionRole.Defender && (hit.reactionSuppressed || hit.skipHitReaction)) return;
+            bool armorBreak = role == CombatReactionRole.Defender && hit.armor.broken;
+            if (armorBreak && !string.IsNullOrEmpty(hit.armor.breakActionId))
+            {
+                if (ForceReaction(hit.armor.breakActionId, out var failure)) return;
+                Log("破霸响应未启动，尝试普通受击：" + failure);
+            }
             var rule = Responses.Select(role, hit);
             if (!string.IsNullOrEmpty(rule?.actionId))
             {
                 if (!ForceReaction(rule.actionId, out var reason, rule.blendSeconds)) Log("受击响应未启动：" + reason);
             }
+            else if (armorBreak) Stop("霸体被击破");
             else if (role == CombatReactionRole.Attacker && hit.outcome == HitOutcome.Parried) Stop("攻击被弹反");
             else if (role == CombatReactionRole.Defender && hit.outcome == HitOutcome.GuardBroken) Stop("格挡被击破");
             if (role == CombatReactionRole.Attacker && hit.outcome == HitOutcome.Parried) Stun(hit.parryAttackerStun);

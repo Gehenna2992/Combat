@@ -54,6 +54,7 @@ namespace CombatEditor.Authoring
             ["attackerHitstop"]="攻击方卡肉（秒）", ["victimHitstop"]="受击方卡肉（秒）", ["shakeDuration"]="镜头震动时长（秒）",
             ["shakeAmplitude"]="镜头震动幅度（米）", ["shakeFrequency"]="镜头震动频率（赫兹）", ["shakeEnvelope"]="镜头震动衰减",
             ["impactPrefab"]="受击特效预制体", ["bloodPrefab"]="飙血预制体", ["impactOffset"]="接触点局部偏移",
+            ["impactAttachment"]="特效挂载方式",
             ["alignToNormal"]="沿接触法线生成", ["effectLifetime"]="特效寿命（秒）", ["sound"]="命中音效", ["volume"]="音量",
             ["actionSet"]="动作集", ["animator"]="动画组件", ["playerInput"]="读取玩家输入", ["health"]="生命值",
             ["resource"]="动作资源", ["initialHealth"]="初始生命值", ["hitLayers"]="命中检测层", ["feedbackCamera"]="反馈镜头",
@@ -78,7 +79,7 @@ namespace CombatEditor.Authoring
             ["durationOverride"]="覆盖持续时间（秒）", ["buffCues"]="时间轴 Buff",
             ["requiredAbilityId"]="限定技能链",
             ["damageRules"]="本命中窗口条件强化", ["multiplier"]="伤害倍率", ["skill"]="动作启动配置", ["abilityId"]="绑定技能身份",
-            ["effectRules"]="命中结果与效果规则", ["trigger"]="触发结果", ["frequency"]="触发次数", ["applications"]="施加的 Buff",
+            ["effectRules"]="命中结果与效果规则", ["trigger"]="触发结果", ["frequency"]="触发次数", ["applications"]="Buff 操作",
             ["stateRules"]="状态规则", ["attributeChanges"]="直接属性变化", ["opportunities"]="动作机会", ["choices"]="可执行动作",
             ["fireOnInitialMatch"]="初始已满足时也执行", ["teamDefinition"]="队伍配置", ["memberId"]="执行角色", ["members"]="队伍成员",
             ["initialMemberId"]="初始受控成员", ["allowRoleSwitch"]="允许换人", ["switchCooldown"]="换人间隔（秒）",
@@ -90,6 +91,7 @@ namespace CombatEditor.Authoring
             ["guardDamage"]="格挡资源冲击", ["forceGuardBreak"]="命中格挡时强制破防", ["bypassSuperArmor"]="无视霸体与韧性保护", ["skipHitReaction"]="跳过普通受击动作",
             ["knockbackDistance"]="击退距离（米）", ["angle"]="防御覆盖角度（度）", ["blockedDamageMultiplier"]="格挡后承受伤害比例",
             ["resourceMultiplier"]="格挡资源消耗倍率", ["maximumStrength"]="最高攻击强度", ["minimumStrength"]="最低攻击强度",
+            ["armorMode"]="霸体类型", ["armorHitLimit"]="破霸所需命中次数", ["armorPoise"]="窗口独立韧性", ["armorBreakActionId"]="破霸响应",
             ["parryAttackerStun"]="弹反后攻击方硬直（秒）", ["perfectDodgeThreatRadius"]="完美闪避额外威胁范围（米）",
             ["impactDirection"]="方向模式", ["impactAngle"]="画面角度（°）",
             ["outcomeFeedbacks"]="按命中结果覆盖反馈", ["outcome"]="命中结果", ["role"]="响应角色",
@@ -168,10 +170,10 @@ namespace CombatEditor.Authoring
             }
             if (name == "id" || name == "schemaVersion") { using (new EditorGUI.DisabledScope(true)) EditorGUILayout.PropertyField(property, new GUIContent(Label(name),Label(name))); return; }
             if ((name == "targetId" || name == "entryActionId" || name=="exitActionId" ||
-                name=="releaseActionId" || name=="exhaustedActionId" || name=="maximumActionId" || name=="actionId") && set)
+                name=="releaseActionId" || name=="exhaustedActionId" || name=="maximumActionId" || name=="actionId" || name=="armorBreakActionId") && set)
             {
                 bool sustainExit=name=="releaseActionId"||name=="exhaustedActionId"||name=="maximumActionId";
-                var labels = new List<string> { sustainExit?"播放当前动作的退出段":"未指定" }; var ids = new List<string> { "" };var search=new List<string>{"none"};
+                var labels = new List<string> { sustainExit?"播放当前动作的退出段":name=="armorBreakActionId"?"正常受击（按角色响应）":"未指定" }; var ids = new List<string> { "" };var search=new List<string>{"none"};
                 foreach (var action in CollectActionReferenceChoices(property,set)) if(!ids.Contains(action.id))
                 { labels.Add(action.displayName + "（" + action.module + "）"); ids.Add(action.id);search.Add(action.displayName+" "+action.aliases+" "+action.module+" "+action.id); }
                 DrawIdPopup(property,labels,ids,search); return;
@@ -571,6 +573,7 @@ namespace CombatEditor.Authoring
                 case "shape":return new[]{"球体","胶囊体","盒体"};
                 case "priority":return property.enumNames.Contains("Direction")?new[]{"输入方向优先","距离最近优先"}:property.enumDisplayNames;
                 case "attachment":return new[]{"角色根节点","人形骨骼","模型节点／武器"};
+                case "impactAttachment":return new[]{"世界空间","跟随受击角色","跟随受击骨骼"};
                 case "bone":return CombatWorkbench.BoneLabels.Concat(new[]{"无效骨骼"}).ToArray();
                 case "motionSource":return new[]{"策划位移曲线","动画根运动（烘焙）","保持位置与朝向"};
                 case "syncMode":return new[]{"指定目标起点","同步标记对齐"};
@@ -588,6 +591,7 @@ namespace CombatEditor.Authoring
                 case "impactDirection":return new[]{"自动跟随命中框","横向","竖向","自定义角度","预制体原方向"};
                 case "direction":return property.enumNames.Contains("Front")?new[]{"任意方向","正面","背面","左侧","右侧"}:new[]{"任意方向","无方向","向前","向后","向左","向右","左前","右前","左后","右后"};
                 case "strength":case "minimumStrength":case "maximumStrength":return new[]{"轻击","重击","击飞"};
+                case "armorMode":return new[]{"无限霸体","次数霸体","韧性霸体"};
                 case "role":return new[]{"防守方","攻击方"};
                 case "outcome":return new[]{"普通命中","格挡成功","弹反成功","闪避成功","完美闪避成功","破防"};
                 case "subject":return new[]{"自身","目标"};
@@ -735,6 +739,7 @@ namespace CombatEditor.Authoring
         {
             bool action=parent.FindPropertyRelative("clipStart")!=null&&parent.FindPropertyRelative("skill")!=null;
             bool buffCue = parent.FindPropertyRelative("triggerResult") != null;
+            bool buffResult = parent.FindPropertyRelative("buffOperation") != null;
             var result = CombatBuffCueResult.Apply;
             if(action)
             {
@@ -751,8 +756,9 @@ namespace CombatEditor.Authoring
             {
                 if (SerializedProperty.EqualContents(iterator, end)) break;
                 if(action&&(iterator.name=="skill"))continue;
-                if (buffCue)
+                if (buffCue || buffResult)
                 {
+                    if (iterator.name == "buffOperation") { result = CombatAbilityGUI.DrawBuffOperation(iterator.Copy()); continue; }
                     if (iterator.name == "triggerResult") { result = CombatAbilityGUI.DrawBuffCueResult(parent); continue; }
                     if (iterator.name == "stackCount")
                     {
@@ -760,7 +766,8 @@ namespace CombatEditor.Authoring
                             CombatAbilityGUI.DrawStackCount(iterator.Copy(), result == CombatBuffCueResult.Reduce);
                         continue;
                     }
-                    if (iterator.name == "duration" && (result != CombatBuffCueResult.Apply ||
+                    if (buffResult && iterator.name == "durationOverride" && result != CombatBuffCueResult.Apply) continue;
+                    if (buffCue && iterator.name == "duration" && (result != CombatBuffCueResult.Apply ||
                         parent.FindPropertyRelative("mode").intValue == (int)CombatBuffCueMode.ConditionRange)) continue;
                 }
                 Draw(iterator.Copy(), set);

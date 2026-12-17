@@ -116,10 +116,10 @@ namespace CombatEditor.Authoring
             rule.serializedObject.ApplyModifiedProperties();
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("修改属性"), false, () => Add("attributeChanges"));
-            menu.AddItem(new GUIContent("施加 Buff"), false, () => Add("applications"));
+            AddBuffResultMenu(menu, operation => Add("applications", operation));
             menu.AddItem(new GUIContent("开放动作机会"), false, () => Add("opportunities"));
             menu.ShowAsContext();
-            void Add(string collection)
+            void Add(string collection, CombatBuffCueResult operation = CombatBuffCueResult.Apply)
             {
                 if (!owner) return;
                 var serialized = new SerializedObject(owner); serialized.Update();
@@ -127,7 +127,7 @@ namespace CombatEditor.Authoring
                 if (index < 0) return;
                 var resolved = serialized.FindProperty("stateRules").GetArrayElementAtIndex(index).FindPropertyRelative(collection); if (resolved == null) return;
                 if (collection == "attributeChanges") AddAttributeChange(resolved, CombatEffectTarget.Self);
-                else if (collection == "applications") AddEffectApplication(resolved, CombatEffectTarget.Self);
+                else if (collection == "applications") AddEffectApplication(resolved, CombatEffectTarget.Self, operation);
                 else AddOpportunity(resolved);
                 resolved.isExpanded = true;
                 Undo.SetCurrentGroupName("添加状态规则结果"); serialized.ApplyModifiedProperties();
@@ -143,10 +143,25 @@ namespace CombatEditor.Authoring
             item.FindPropertyRelative("magnitude").floatValue = 0;
             item.isExpanded = true; array.isExpanded = true;
         }
-        public static void AddEffectApplication(SerializedProperty array, CombatEffectTarget target)
+        static readonly string[] BuffOperationLabels = { "施加 Buff", "减少 Buff 层数", "移除 Buff（全部层数）" };
+        internal static void AddBuffResultMenu(GenericMenu menu, Action<CombatBuffCueResult> add)
+        {
+            foreach (CombatBuffCueResult operation in Enum.GetValues(typeof(CombatBuffCueResult)))
+                menu.AddItem(new GUIContent(BuffOperationLabels[(int)operation]), false, () => add(operation));
+        }
+        internal static CombatBuffCueResult DrawBuffOperation(SerializedProperty operation)
+        {
+            int selected = EditorGUILayout.Popup("Buff 操作", operation.intValue, BuffOperationLabels);
+            if (selected >= 0 && selected < BuffOperationLabels.Length && selected != operation.intValue)
+                operation.intValue = selected;
+            return (CombatBuffCueResult)operation.intValue;
+        }
+        public static void AddEffectApplication(SerializedProperty array, CombatEffectTarget target,
+            CombatBuffCueResult operation = CombatBuffCueResult.Apply)
         {
             var item = array.GetArrayElementAtIndex(array.arraySize++);
             item.FindPropertyRelative("target").intValue = (int)target;
+            item.FindPropertyRelative("buffOperation").intValue = (int)operation;
             item.FindPropertyRelative("effectId").stringValue = "";
             item.FindPropertyRelative("stackCount").intValue = 1;
             item.FindPropertyRelative("durationOverride").floatValue = 0;
@@ -226,31 +241,46 @@ namespace CombatEditor.Authoring
         public static void DrawEffectApplications(SerializedProperty array, CombatAbilityLibrary library, bool selfOnly)
         {
             if (array == null || array.arraySize == 0) return;
-            array.isExpanded = EditorGUILayout.Foldout(array.isExpanded, "施加 Buff（" + array.arraySize + "）", true);
-            if (!array.isExpanded) return;
-            using (new CombatInspectorIndentScope())
             for (int i = 0; i < array.arraySize; i++)
             {
                 var item = array.GetArrayElementAtIndex(i);
                 using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     if (RowHeader("Buff 结果 " + (i + 1), array, i)) break;
+                    var operation = DrawBuffOperation(item.FindPropertyRelative("buffOperation"));
                     DrawResultTarget(item.FindPropertyRelative("target"), selfOnly);
                     DrawEffectReference(item.FindPropertyRelative("effectId"), library, "Buff 定义");
                     var effect = library?.FindEffect(item.FindPropertyRelative("effectId").stringValue);
+                    var stacks = item.FindPropertyRelative("stackCount");
+                    if (operation != CombatBuffCueResult.Apply)
+                    {
+                        if (effect?.durationMode == CombatEffectDurationMode.Instant)
+                            EditorGUILayout.HelpBox("瞬时效果没有可以减少或移除的层数。", MessageType.Warning);
+                        else if (operation == CombatBuffCueResult.Reduce)
+                        {
+                            DrawStackCount(stacks, true);
+                            EditorGUILayout.LabelField("先扣最早施加的层数，减至零时移除。剩余层数保留原时长。", EditorStyles.wordWrappedMiniLabel);
+                        }
+                        else EditorGUILayout.LabelField("移除该对象身上所有来源的指定 Buff，其他 Buff 不受影响。", EditorStyles.wordWrappedMiniLabel);
+                        continue;
+                    }
                     var duration = item.FindPropertyRelative("durationOverride");
                     if (effect?.durationMode == CombatEffectDurationMode.Instant)
                     {
-                        EditorGUILayout.LabelField("持续方式", "立即执行");
+                        EditorGUILayout.LabelField("瞬时效果立即执行一次，不保留层数。", EditorStyles.wordWrappedMiniLabel);
                         if (duration.floatValue != 0 && GUILayout.Button("清除无效时长覆盖")) duration.floatValue = 0;
                     }
                     else
                     {
-                        DrawStackCount(item.FindPropertyRelative("stackCount"));
+                        DrawStackCount(stacks);
+                        if (effect != null && stacks.intValue > effect.maxStacks)
+                            EditorGUILayout.HelpBox("该 Buff 每个来源最多 " + effect.maxStacks + " 层，超出的层数不会生效。", MessageType.Info);
+                        if (effect?.stackPolicy == CombatEffectStackPolicy.Refresh)
+                            EditorGUILayout.LabelField("同一来源重复施加时只刷新时长。若要逐次叠层，请在 Buff 定义中选择“增加层数并刷新时间”。", EditorStyles.wordWrappedMiniLabel);
                         bool custom = duration.floatValue != 0;
                         bool next = EditorGUILayout.Toggle("自定义持续时间", custom);
                         if (next != custom) duration.floatValue = next ? Mathf.Max(.01f, effect?.duration ?? 1) : 0;
-                        if (next) Field(item, "durationOverride", "持续时间（秒）", "大于零覆盖默认时长；-1 表示直到显式移除");
+                        if (next) Field(item, "durationOverride", "持续时间（秒）", "填正数覆盖默认时长，填 0 沿用 Buff 定义。");
                         else EditorGUILayout.LabelField("持续时间", effect == null ? "沿用 Buff 定义" : effect.durationMode == CombatEffectDurationMode.Infinite ? "直到移除" : effect.duration.ToString("0.###") + " 秒");
                     }
                 }
@@ -398,10 +428,9 @@ namespace CombatEditor.Authoring
                     Field(item, "stackPolicy");
                 }
                 if (item.FindPropertyRelative("maxStacks").intValue < 1 ||
-                    duration.enumValueIndex != (int)CombatEffectDurationMode.Instant &&
-                    item.FindPropertyRelative("stackPolicy").enumValueIndex == (int)CombatEffectStackPolicy.Stack)
+                    duration.enumValueIndex != (int)CombatEffectDurationMode.Instant)
                 {
-                    Field(item, "maxStacks");
+                    Field(item, "maxStacks", "层数上限", "每个来源的层数上限，首次施加多层也受此限制。");
                     onField?.Invoke("maxStacks");
                 }
                 DrawBuffForm(item.FindPropertyRelative("formChange"), set);
@@ -681,8 +710,7 @@ namespace CombatEditor.Authoring
         public static void DrawConditions(SerializedProperty array, CombatAbilityLibrary library, bool removal, bool strengthening=false, bool buffTrigger=false, bool hitResult=false, bool noTarget=false, bool opportunity=false, CombatAbilityLibrary opportunityTargetLibrary=null, CombatActionSet inputSet=null)
         {
             bool activation = !removal && !strengthening && !buffTrigger && !hitResult && !opportunity && !inputSet;
-            bool timelineBuff = buffTrigger && !hitResult;
-            if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":timelineBuff?"没有额外触发条件。":buffTrigger?"没有额外施加条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
+            if (array.arraySize == 0) EditorGUILayout.LabelField(removal ? "未配置提前移除条件。" : strengthening?"空条件表示始终强化。":buffTrigger?"没有额外触发条件。":opportunity?"没有额外可用条件。":"没有额外启动条件。", EditorStyles.miniLabel);
             for (int i = 0; i < array.arraySize; i++)
             {
                 var item = array.GetArrayElementAtIndex(i);
@@ -753,10 +781,10 @@ namespace CombatEditor.Authoring
                     }
                     else if (value == CombatConditionKind.HitConfirmed)
                         EditorGUILayout.LabelField(opportunity ? "检查候选执行角色当前动作是否已确认普通命中；候选处于空闲时视为未命中。" : buffTrigger ? "检查当前动作是否已确认普通命中；命中结果规则会在本次结算确认后检查。" : strengthening ? "检查当前动作此前是否已有普通命中；本次正在结算的命中还未记入。" : "检查启动前的上一动作是否已确认命中；从空闲启动时视为未命中。", EditorStyles.wordWrappedMiniLabel);
-                    Field(item, "expected", "期望条件成立", "取消勾选表示要求该判断不成立。所有条件同时满足才"+(removal?"提前移除 Buff":strengthening?"使用这条伤害倍率":opportunity?"允许此候选动作":timelineBuff?"执行 Buff 的触发结果":buffTrigger?"施加 Buff":"允许技能启动"));
+                    Field(item, "expected", "期望条件成立", "取消勾选表示要求该判断不成立。所有条件同时满足才"+(removal?"提前移除 Buff":strengthening?"使用这条伤害倍率":opportunity?"允许此候选动作":hitResult?"执行本条规则":buffTrigger?"执行 Buff 的触发结果":"允许技能启动"));
                 }
             }
-            if (GUILayout.Button(removal ? "＋ 添加提前移除条件" : strengthening?"＋ 添加强化条件":opportunity?"＋ 添加可用条件":timelineBuff?"＋ 添加触发条件":buffTrigger?"＋ 添加施加条件":"＋ 添加启动条件"))
+            if (GUILayout.Button(removal ? "＋ 添加提前移除条件" : strengthening?"＋ 添加强化条件":opportunity?"＋ 添加可用条件":buffTrigger?"＋ 添加触发条件":"＋ 添加启动条件"))
             {
                 int index = array.arraySize++; var item = array.GetArrayElementAtIndex(index);
                 item.FindPropertyRelative("kind").enumValueIndex = (int)CombatConditionKind.Tag;

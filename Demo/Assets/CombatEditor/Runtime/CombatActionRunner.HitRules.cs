@@ -76,7 +76,13 @@ namespace CombatEditor
                 {
                     if (Current != instance) return;
                     var recipient = application.target == CombatEffectTarget.Self ? Effects : targetEffects;
-                    if (recipient == null) { Log(rule.displayName + "失败：没有实际命中敌人可接收 Buff", CombatRuntimeTopic.Buff); continue; }
+                    if (recipient == null) { Log(rule.displayName + "失败：没有实际接触目标可执行 Buff 操作", CombatRuntimeTopic.Buff); continue; }
+                    if (application.buffOperation != CombatBuffCueResult.Apply)
+                    {
+                        // A no-op removal alone must not consume a once-per-action or once-per-target rule.
+                        applied |= application.RemoveFrom(recipient);
+                        continue;
+                    }
                     if (ApplySourceEffect(recipient, application.effectId, this, application.durationOverride, application.stackCount, out var reason) == 0)
                         Log(rule.displayName + "失败：" + reason, CombatRuntimeTopic.Buff);
                     else applied = true;

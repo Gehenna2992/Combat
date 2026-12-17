@@ -575,7 +575,13 @@ namespace CombatEditor.Authoring
             if(window.kind == CombatWindowKind.Parry)
                 return "弹反角度 " + (defense?.angle ?? 120).ToString("0.###") + "° · 攻击方硬直 " + (defense?.parryAttackerStun ?? .2f).ToString("0.###") + " 秒";
             if(window.kind == CombatWindowKind.SuperArmor)
-                return "普通受击照常扣血，窗口内保持当前动作。动作退出时自动解除。";
+            {
+                string mode = defense?.armorMode == CombatArmorMode.HitCount ? "第 " + defense.armorHitLimit + " 次命中破霸" :
+                    defense?.armorMode == CombatArmorMode.Poise ? "独立韧性 " + defense.armorPoise.ToString("0.###") : "无限霸体";
+                return "最高承受 " + StrengthLabel(defense?.maximumStrength ?? CombatAttackStrength.Launch) + " · " + mode +
+                    "\n" + (string.IsNullOrEmpty(defense?.armorBreakActionId) ? "破霸时按角色受击响应处理" : "破霸时播放指定动作") +
+                    "。每次进入窗口重新计算。";
+            }
             if(window.kind == CombatWindowKind.PerfectDodge)
                 return "额外威胁范围 " + (defense?.perfectDodgeThreatRadius ?? 0).ToString("0.###") + " 米\n需要同时持有无敌，并处于真实攻击威胁范围；同一攻击窗口只判定一次。";
             return "";

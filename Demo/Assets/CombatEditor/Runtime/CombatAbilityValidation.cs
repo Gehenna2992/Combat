@@ -333,7 +333,7 @@ namespace CombatEditor
                 ValidateApplications(rule.applications, library, errors, name);
                 foreach (var application in rule.applications ?? new List<CombatEffectApplication>())
                     if (application != null && application.target != CombatEffectTarget.Self)
-                        errors.Add(name + "状态规则只能对自身施加 Buff");
+                        errors.Add(name + "状态规则只能操作自身 Buff");
                 ValidateAttributeChanges(rule.attributeChanges, attributes, errors, name, true);
                 foreach (var opportunity in rule.opportunities ?? new List<CombatActionOpportunity>())
                     CombatOpportunityValidation.ValidateDefinition(opportunity, errors, name);
@@ -412,10 +412,20 @@ namespace CombatEditor
             if (applications == null) { errors.Add(name + "状态效果列表不能为空"); return; }
             foreach (var application in applications)
             {
-                if (application == null) { errors.Add(name + "存在空状态效果施加配置"); continue; }
+                if (application == null) { errors.Add(name + "存在空 Buff 操作"); continue; }
                 var effect = library ? library.FindEffect(application.effectId) : null;
                 if (effect == null) errors.Add(name + "状态效果不存在：" + application.effectId);
                 if (!Enum.IsDefined(typeof(CombatEffectTarget), application.target)) errors.Add(name + "状态效果目标无效");
+                if (!Enum.IsDefined(typeof(CombatBuffCueResult), application.buffOperation))
+                { errors.Add(name + "Buff 操作无效"); continue; }
+                if (application.buffOperation != CombatBuffCueResult.Apply)
+                {
+                    if (effect?.durationMode == CombatEffectDurationMode.Instant)
+                        errors.Add(name + "瞬时效果没有可以减少或移除的层数");
+                    if (application.buffOperation == CombatBuffCueResult.Reduce && application.stackCount < 1)
+                        errors.Add(name + "减少层数至少为 1");
+                    continue;
+                }
                 if (!CombatValidation.Finite(application.durationOverride) || application.durationOverride < 0)
                     errors.Add(name + "效果持续时间必须是有限非负数，零表示沿用效果定义");
                 if (effect != null && effect.durationMode == CombatEffectDurationMode.Instant && application.durationOverride > 0)

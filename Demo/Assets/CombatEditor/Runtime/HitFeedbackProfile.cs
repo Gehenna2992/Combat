@@ -2,6 +2,8 @@ using UnityEngine;
 
 namespace CombatEditor
 {
+    public enum CombatImpactAttachment { World = 0, VictimRoot = 1, NearestBone = 2 }
+
     [CreateAssetMenu(menuName = "战斗编辑器/镜头与反馈/打击反馈", fileName = "新打击反馈")]
     public sealed class HitFeedbackProfile : ScriptableObject
     {
@@ -15,6 +17,7 @@ namespace CombatEditor
         public AnimationCurve shakeEnvelope = AnimationCurve.EaseInOut(0, 1, 1, 0);
         public GameObject impactPrefab;
         public GameObject bloodPrefab;
+        public CombatImpactAttachment impactAttachment;
         public Vector3 impactOffset;
         public bool alignToNormal = true;
         public float effectLifetime = 2;
@@ -27,6 +30,7 @@ namespace CombatEditor
     {
         public readonly float attackerHitstop, victimHitstop, shakeDuration, shakeAmplitude, shakeFrequency;
         public readonly GameObject impactPrefab, bloodPrefab;
+        public readonly CombatImpactAttachment impactAttachment;
         public readonly Vector3 impactOffset;
         public readonly bool alignToNormal;
         public readonly float effectLifetime, volume;
@@ -37,6 +41,7 @@ namespace CombatEditor
             attackerHitstop = profile.attackerHitstop; victimHitstop = profile.victimHitstop;
             shakeDuration = profile.shakeDuration; shakeAmplitude = profile.shakeAmplitude; shakeFrequency = profile.shakeFrequency;
             impactPrefab = profile.impactPrefab; bloodPrefab = profile.bloodPrefab; impactOffset = profile.impactOffset;
+            impactAttachment = profile.impactAttachment;
             alignToNormal = profile.alignToNormal; effectLifetime = profile.effectLifetime; sound = profile.sound; volume = profile.volume;
             envelope = new AnimationCurve(profile.shakeEnvelope.keys)
             { preWrapMode = profile.shakeEnvelope.preWrapMode, postWrapMode = profile.shakeEnvelope.postWrapMode };

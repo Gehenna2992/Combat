@@ -120,5 +120,27 @@ MonoBehaviour:
       moduleId: 
       locomotion: {fileID: 0}
       weaponMountPath: 
+  - id: d91cc04ddbdf438dbf5a863edecc9f77
+    displayName: "\u6613\u4F24"
+    aliases: buff effect
+    durationMode: 1
+    duration: 5
+    maxStacks: 1
+    clearOnConfirmedHit: 0
+    stackPolicy: 1
+    modifiers:
+    - attributeId: damageTakenMultiplier
+      operation: 1
+      magnitude: 1.2
+    periodicModifiers: []
+    period: 1
+    grantedTags: []
+    removalConditions: []
+    formChange:
+      enabled: 0
+      switchModule: 0
+      moduleId: 
+      locomotion: {fileID: 0}
+      weaponMountPath: 
   abilities: []
   stateRules: []

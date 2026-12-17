@@ -10,15 +10,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: f0e617d14d8d497588fde255623d7f0b, type: 3}
-  m_Name: "\u901A\u7528 \u547D\u4E2D\u53CD\u9988"
+  m_Name: "\u654C\u4EBA\u8F7B \u6253\u51FB\u53CD\u9988"
   m_EditorClassIdentifier: 
-  displayName: "\u901A\u7528 \u547D\u4E2D\u53CD\u9988"
+  displayName: "\u8F7B \u547D\u4E2D\u53CD\u9988"
   aliases: hit feedback hitstop blood shake
-  attackerHitstop: 0.06
-  victimHitstop: 0.09
-  shakeDuration: 0.15
-  shakeAmplitude: 0.08
-  shakeFrequency: 24
+  attackerHitstop: 0.04
+  victimHitstop: 0.07
+  shakeDuration: 0.1
+  shakeAmplitude: 0.03
+  shakeFrequency: 10
   shakeEnvelope:
     serializedVersion: 2
     m_Curve:
@@ -43,10 +43,11 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  impactPrefab: {fileID: 824470027102153368, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+  impactPrefab: {fileID: 7885931061967156173, guid: 24a1b49132f46684682c4cbe74880eae, type: 3}
   bloodPrefab: {fileID: 0}
-  impactOffset: {x: 0, y: 0, z: 0.09}
+  impactAttachment: 2
+  impactOffset: {x: 0, y: 0, z: 0}
   alignToNormal: 1
-  effectLifetime: 0.55
+  effectLifetime: 0.65
   sound: {fileID: 0}
   volume: 0.7

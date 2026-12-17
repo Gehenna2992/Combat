@@ -86,7 +86,7 @@ namespace CombatEditor.Authoring
                 using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                 {
                     EditorGUILayout.LabelField("命中结果与效果（"+rules.arraySize+" 条规则）", EditorStyles.boldLabel);
-                    EditorGUILayout.LabelField(new GUIContent("按结果与条件修改属性、施加 Buff 或开放动作机会。", "每条规则独立配置触发结果、次数与条件。同一次结果先检查所有规则的条件，再执行结果，因此同次属性变化或新加 Buff 不会改变其他规则的判断。"), EditorStyles.wordWrappedMiniLabel,GUILayout.MinWidth(0),GUILayout.ExpandWidth(true));
+                    EditorGUILayout.LabelField(new GUIContent("可对自身或本次接触敌人施加、减层或移除 Buff，也可修改属性或开放动作机会。", "同一次接触先检查所有规则的条件，再依次执行结果。同一规则内的 Buff 操作按列表顺序执行。"), EditorStyles.wordWrappedMiniLabel,GUILayout.MinWidth(0),GUILayout.ExpandWidth(true));
                     DrawHitEffectRules(rules);
                 }
             }
@@ -117,7 +117,7 @@ namespace CombatEditor.Authoring
         void DrawHitEffectRules(SerializedProperty rules)
         {
             if(rules.arraySize == 0)
-                EditorGUILayout.LabelField(new GUIContent("尚未添加规则。请从下方选择触发结果与施加对象。", "可命中后强化自身、影响每个接触的敌人，或检查敌人已有 Buff 后施加另一效果。"), EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("点击「添加规则」选择触发结果，再设置 Buff 操作、作用对象和层数。", EditorStyles.wordWrappedMiniLabel);
             for(int i=0;i<rules.arraySize;i++)
             {
                 var rule = rules.GetArrayElementAtIndex(i);
@@ -146,10 +146,10 @@ namespace CombatEditor.Authoring
                         bool miss=trigger.enumValueIndex==(int)CombatHitEffectTrigger.Miss;
                         var frequency=rule.FindPropertyRelative("frequency");
                         frequency.enumValueIndex = EditorGUILayout.Popup(new GUIContent("触发次数", "本动作一次适合命中后强化自身；每个敌人一次适合范围攻击；每次结果允许多段叠层或刷新"), frequency.enumValueIndex, new[]{"本动作一次","每个敌人一次","每次符合结果"});
-                        if(miss) EditorGUILayout.LabelField(new GUIContent("窗口完整结束且未有效命中时执行，只能影响自身。", "没有普通命中或破防时执行。格挡、弹反或闪避属于未有效命中；打断、跳过窗口不触发。此时没有本次接触敌人，条件只能检查自身，Buff 只能施加给自身。"), EditorStyles.wordWrappedMiniLabel);
+                        if(miss) EditorGUILayout.LabelField(new GUIContent("窗口完整结束且未有效命中时执行，只能影响自身。", "没有普通命中或破防时执行。格挡、弹反或闪避属于未有效命中。打断或跳过窗口不触发。此时只能检查自身条件、操作自身 Buff。"), EditorStyles.wordWrappedMiniLabel);
                         else EditorGUILayout.LabelField(new GUIContent("条件中的“目标”指本次实际接触的敌人。", "范围攻击对每个接触的敌人分别检查条件。“普通命中”与“造成破防”分别触发，不含格挡、弹反与闪避；这些防御结果使用各自的触发选项。"),EditorStyles.wordWrappedMiniLabel);
                         var conditions=rule.FindPropertyRelative("conditions");
-                        conditions.isExpanded=EditorGUILayout.Foldout(conditions.isExpanded,conditions.arraySize==0?"施加条件 · 无条件":"施加条件（"+conditions.arraySize+"，全部满足）",true);
+                        conditions.isExpanded=EditorGUILayout.Foldout(conditions.isExpanded,conditions.arraySize==0?"触发条件 · 无条件":"触发条件（"+conditions.arraySize+"，全部满足）",true);
                         if(conditions.isExpanded)CombatAbilityGUI.DrawConditions(conditions,set.abilityLibrary,false,false,true,true,miss);
                         CombatAbilityGUI.DrawAttributeChanges(rule.FindPropertyRelative("attributeChanges"),set.abilityLibrary,miss);
                         CombatAbilityGUI.DrawEffectApplications(rule.FindPropertyRelative("applications"),set.abilityLibrary,miss);
@@ -170,8 +170,8 @@ namespace CombatEditor.Authoring
         {
             var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId;
             var menu=new GenericMenu();
-            Add("普通命中/强化自身",CombatHitEffectTrigger.Hit,CombatEffectTarget.Self,false);
-            Add("普通命中/影响每个敌人",CombatHitEffectTrigger.Hit,CombatEffectTarget.Target,false);
+            Add("普通命中/操作自身 Buff",CombatHitEffectTrigger.Hit,CombatEffectTarget.Self,false);
+            Add("普通命中/操作每个敌人的 Buff",CombatHitEffectTrigger.Hit,CombatEffectTarget.Target,false);
             Add("普通命中/敌人持有指定 Buff 时",CombatHitEffectTrigger.Hit,CombatEffectTarget.Target,true);
             Add("普通命中/自定义属性或动作机会",CombatHitEffectTrigger.Hit,CombatEffectTarget.Target,false,false);
             Add("窗口结束未有效命中/影响自身",CombatHitEffectTrigger.Miss,CombatEffectTarget.Self,false);
@@ -201,7 +201,7 @@ namespace CombatEditor.Authoring
             for(int i=0;i<rules.arraySize;i++)rules.GetArrayElementAtIndex(i).isExpanded=false;
             int index=rules.arraySize++;var rule=rules.GetArrayElementAtIndex(index);
             rule.FindPropertyRelative("id").stringValue=Guid.NewGuid().ToString("N");
-            rule.FindPropertyRelative("displayName").stringValue=requireBuff?"敌人持有 Buff 时施加":trigger==CombatHitEffectTrigger.Miss?"未命中后影响自身":
+            rule.FindPropertyRelative("displayName").stringValue=requireBuff?"敌人持有指定 Buff 时":trigger==CombatHitEffectTrigger.Miss?"未命中后影响自身":
                 (trigger==CombatHitEffectTrigger.Hit?"命中后":trigger==CombatHitEffectTrigger.GuardBroken?"破防后":trigger==CombatHitEffectTrigger.Blocked?"攻击被格挡后":"攻击被弹反后")+(target==CombatEffectTarget.Self?"影响自身":"影响敌人");
             rule.FindPropertyRelative("trigger").enumValueIndex=(int)trigger;
             rule.FindPropertyRelative("frequency").enumValueIndex=(int)(target==CombatEffectTarget.Self?CombatHitEffectFrequency.OncePerAction:CombatHitEffectFrequency.OncePerTarget);
@@ -228,10 +228,10 @@ namespace CombatEditor.Authoring
             rule.serializedObject.ApplyModifiedProperties();
             var menu=new GenericMenu();
             menu.AddItem(new GUIContent("修改属性"),false,()=>Add("attributeChanges"));
-            menu.AddItem(new GUIContent("施加 Buff"),false,()=>Add("applications"));
+            CombatAbilityGUI.AddBuffResultMenu(menu,operation=>Add("applications",operation));
             menu.AddItem(new GUIContent("开放动作机会"),false,()=>Add("opportunities"));
             menu.ShowAsContext();
-            void Add(string collection)
+            void Add(string collection,CombatBuffCueResult operation=CombatBuffCueResult.Apply)
             {
                 if(!TryResolveHitWindow(owner,actionId,windowId,out var window))return;
                 int actionIndex=owner.actions.FindIndex(value=>value!=null&&value.id==actionId),windowIndex=owner.actions[actionIndex].windows.IndexOf(window);
@@ -242,7 +242,7 @@ namespace CombatEditor.Authoring
                 var results=item.FindPropertyRelative(collection);if(results==null)return;
                 var target=CombatEffectTarget.Self;
                 if(collection=="attributeChanges")CombatAbilityGUI.AddAttributeChange(results,target);
-                else if(collection=="applications")CombatAbilityGUI.AddEffectApplication(results,target);
+                else if(collection=="applications")CombatAbilityGUI.AddEffectApplication(results,target,operation);
                 else CombatAbilityGUI.AddOpportunity(results);
                 item.isExpanded=true;Undo.SetCurrentGroupName("添加命中结果");serialized.ApplyModifiedProperties();
                 EditorUtility.SetDirty(owner);ChineseInspector.NotifyReferenceChanged(owner);detail?.MarkDirtyRepaint();

@@ -106,6 +106,16 @@ namespace CombatEditor
                 .Append("　霸体窗口：").Append(States.Has(CombatWindowKind.SuperArmor) ? "有效" : "未开放")
                 .Append("　霸体标签：").Append(string.IsNullOrEmpty(Responses.superArmorTag) ? "未配置" : Responses.superArmorTag)
                 .Append(Effects.HasTag(Responses.superArmorTag) ? "（已持有）" : "（未持有）");
+            foreach (var window in States.ActiveArmor)
+            {
+                var settings = window.settings;
+                text.Append("\n").Append(window.name).Append("　最高强度：").Append(StrengthDiagnosticText(settings.maximumStrength));
+                if (settings.armorMode == CombatArmorMode.HitCount)
+                    text.Append("　距离破霸还需命中 ").Append(window.hitsLeft).Append(" 次");
+                else if (settings.armorMode == CombatArmorMode.Poise)
+                    text.Append("　窗口韧性：").Append(Number(window.poiseLeft)).Append("／").Append(Number(settings.armorPoise));
+                else text.Append("　无限霸体");
+            }
             foreach (var kind in new[] { CombatWindowKind.Block, CombatWindowKind.Parry, CombatWindowKind.PerfectDodge })
             {
                 string name = kind == CombatWindowKind.Block ? "格挡" : kind == CombatWindowKind.Parry ? "弹反" : "完美闪避";

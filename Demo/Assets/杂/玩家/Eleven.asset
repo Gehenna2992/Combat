@@ -416,7 +416,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
-        skipHitReaction: 1
+        skipHitReaction: 0
         knockbackDistance: 0
       defense:
         angle: 120
@@ -2677,7 +2677,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
-        skipHitReaction: 1
+        skipHitReaction: 0
         knockbackDistance: 0
       defense:
         angle: 120
@@ -5318,7 +5318,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
-        skipHitReaction: 1
+        skipHitReaction: 0
         knockbackDistance: 0
       defense:
         angle: 120
@@ -8948,7 +8948,7 @@ MonoBehaviour:
     audioCues:
     - id: 382754613acc4179a9759f08141d955f
       name: "\u65B0\u97F3\u6548"
-      start: 0.116666675
+      start: 0.050000004
       clip: {fileID: 8300000, guid: 20c105836d1a108488bdaa27394f4630, type: 3}
       volume: 1
       repeatOnLoop: 1
@@ -9556,7 +9556,7 @@ MonoBehaviour:
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
-        skipHitReaction: 1
+        skipHitReaction: 0
         knockbackDistance: 0
       defense:
         angle: 120
@@ -14189,7 +14189,19 @@ MonoBehaviour:
       name: "\u65B0\u7279\u6548"
       start: 0
       end: 0.15
-      prefab: {fileID: 824470027102153368, guid: fd453ca3eb4257b408a06248d3040759, type: 3}
+      prefab: {fileID: 1476188787959397077, guid: ba78ca064da08ac419c49cfeb724be26, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+      positionOffset: {x: -0.7354539, y: -0.00000015590183, z: 0.0000002447025}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    - id: 20ea87e828ad473492a0e55d2f38e717
+      name: "\u65B0\u7279\u6548"
+      start: 0
+      end: 0.15
+      prefab: {fileID: 7885931061967156173, guid: 24a1b49132f46684682c4cbe74880eae, type: 3}
       attachment: 2
       bone: 18
       transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
@@ -14820,8 +14832,8 @@ MonoBehaviour:
     module: "\u7279\u6B8A\u52A8\u4F5C"
     clip: {fileID: 7400000, guid: d6cba016445ecf748bae1425ca63e2ee, type: 2}
     mask: {fileID: 0}
-    clipStart: 0
-    duration: 1
+    clipStart: 0.3
+    duration: 1.1666667
     playbackSpeed: 0.5
     skill:
       enabled: 0
@@ -14835,8 +14847,8 @@ MonoBehaviour:
     comboRecordTime: 0
     comboMemoryPolicy: 1
     comboResumePolicy: 2
-    comboResumeStart: 0
-    comboResumeEnd: 1
+    comboResumeStart: 0.6166667
+    comboResumeEnd: 1.1666667
     inheritSharedTransitions: 1
     disabledSharedTransitionIds: []
     sustain:
@@ -14914,8 +14926,8 @@ MonoBehaviour:
       triggerResult: 0
       stackCount: 1
       mode: 4
-      start: 0
-      end: 1
+      start: 0.6166667
+      end: 1.1666667
       duration: 0
       clearOnTrigger: 0
       requiredAbilityId: 
@@ -14937,7 +14949,31 @@ MonoBehaviour:
       volume: 0.8
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: a11bce4cb088434099b77e28fe866a5d
+      name: "\u65B0\u7279\u6548"
+      start: 0
+      end: 0.15
+      prefab: {fileID: 1476188787959397077, guid: ba78ca064da08ac419c49cfeb724be26, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+      positionOffset: {x: -0.7354539, y: -0.00000015590183, z: 0.0000002447025}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    - id: 0f9926e8d5914e6bb33b19deef64cdd8
+      name: "\u65B0\u7279\u6548"
+      start: 0
+      end: 0.15
+      prefab: {fileID: 7885931061967156173, guid: 24a1b49132f46684682c4cbe74880eae, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+      positionOffset: {x: -0.7354539, y: -0.00000015590183, z: 0.0000002447025}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots:
     - id: a27a16d9a2754bc7999b2eceb4c9e5ec
       displayName: "\u6F14\u51FA\u955C\u5934"

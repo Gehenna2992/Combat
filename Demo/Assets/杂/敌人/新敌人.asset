@@ -19,5 +19,5 @@ MonoBehaviour:
   autoFollowPlayer: 1
   autoFollowStopDistance: 2.2
   autoFollowFallbackSpeed: 3
-  initialHealth: 300
+  initialHealth: 500
   initialResource: 100

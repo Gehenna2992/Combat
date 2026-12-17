@@ -5,6 +5,7 @@ using UnityEngine;
 namespace CombatEditor
 {
     public enum CombatAttackStrength { Light, Heavy, Launch }
+    public enum CombatArmorMode { Unlimited, HitCount, Poise }
     public enum CombatHitDirection { Any, Front, Back, Left, Right }
     public enum CombatReactionRole { Defender, Attacker }
 
@@ -28,6 +29,10 @@ namespace CombatEditor
         public float blockedDamageMultiplier;
         public float resourceMultiplier = 1;
         public CombatAttackStrength maximumStrength = CombatAttackStrength.Launch;
+        public CombatArmorMode armorMode;
+        public int armorHitLimit = 3;
+        public float armorPoise = 100;
+        public string armorBreakActionId;
         public float parryAttackerStun = .2f;
         public float perfectDodgeThreatRadius;
         public CombatDefenseParameters Copy() => (CombatDefenseParameters)MemberwiseClone();
@@ -119,7 +124,7 @@ namespace CombatEditor
             }
         }
 
-        public static void ValidateWindow(CombatWindow window, List<string> errors, string name)
+        public static void ValidateWindow(CombatWindow window, List<string> errors, string name, HashSet<string> actionIds = null)
         {
             if (window.kind == CombatWindowKind.Hit)
             {
@@ -135,6 +140,19 @@ namespace CombatEditor
                     { errors.Add(name + "结果反馈类型无效或重复"); continue; }
                     CombatValidation.ValidateFeedback(entry.feedback, errors);
                 }
+            }
+            else if (window.kind == CombatWindowKind.SuperArmor)
+            {
+                var armor = window.defense;
+                if (armor == null) { errors.Add(name + "缺少霸体参数"); return; }
+                if (!Enum.IsDefined(typeof(CombatAttackStrength), armor.maximumStrength) ||
+                    !Enum.IsDefined(typeof(CombatArmorMode), armor.armorMode)) errors.Add(name + "霸体强度或类型无效");
+                if (armor.armorMode == CombatArmorMode.HitCount && armor.armorHitLimit < 1)
+                    errors.Add(name + "破霸所需命中次数必须至少为 1");
+                if (armor.armorMode == CombatArmorMode.Poise && (!CombatValidation.Finite(armor.armorPoise) || armor.armorPoise <= 0))
+                    errors.Add(name + "窗口独立韧性必须是大于零的有限数值");
+                if (!string.IsNullOrEmpty(armor.armorBreakActionId) && actionIds != null && !actionIds.Contains(armor.armorBreakActionId))
+                    errors.Add(name + "指定的破霸响应动作不存在");
             }
             else if (window.kind == CombatWindowKind.Block || window.kind == CombatWindowKind.Parry || window.kind == CombatWindowKind.PerfectDodge)
             {

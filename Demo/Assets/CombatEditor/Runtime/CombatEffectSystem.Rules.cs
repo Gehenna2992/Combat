@@ -297,6 +297,11 @@ namespace CombatEditor
                             }
                             foreach (var application in rule.definition.applications)
                             {
+                                if (application.buffOperation != CombatBuffCueResult.Apply)
+                                {
+                                    successful |= application.RemoveFrom(this);
+                                    continue;
+                                }
                                 if (Apply(application.effectId, rule, application.durationOverride, this, application.stackCount, out string reason) > 0)
                                     successful = true;
                                 else RecordStateRuleFailure(rule, reason);

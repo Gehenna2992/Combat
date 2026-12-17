@@ -104,11 +104,23 @@ namespace CombatEditor.Authoring
                 var definition = library?.FindEffect(id); int target = application.FindPropertyRelative("target").intValue;
                 string who = target == (int)CombatEffectTarget.Self ? "自身" : target == (int)CombatEffectTarget.Target ? "本次接触敌人" : "无效对象";
                 if (trigger == (int)CombatHitEffectTrigger.Miss && target == (int)CombatEffectTarget.Target) who = "无效对象：未命中没有本次敌人";
+                int stacks = Math.Max(1, application.FindPropertyRelative("stackCount").intValue);
+                string buff = "“" + Reference(definition?.displayName, id, "Buff") + "”";
+                var operation = (CombatBuffCueResult)application.FindPropertyRelative("buffOperation").intValue;
+                if (operation == CombatBuffCueResult.Reduce)
+                {
+                    effects.Add(who + "的" + buff + "减少 " + stacks + " 层");
+                    continue;
+                }
+                if (operation == CombatBuffCueResult.Clear)
+                {
+                    effects.Add("移除" + who + "的" + buff + "（全部层数）");
+                    continue;
+                }
                 float duration = application.FindPropertyRelative("durationOverride").floatValue;
                 string lifetime = Lifetime(definition, duration);
-                int stacks = Math.Max(1, application.FindPropertyRelative("stackCount").intValue);
                 string amount = definition?.durationMode == CombatEffectDurationMode.Instant ? "" : stacks + " 层";
-                effects.Add("给" + who + "施加" + amount + "“" + Reference(definition?.displayName, id, "Buff") + "”（" + lifetime + "）");
+                effects.Add("给" + who + "施加" + amount + buff + "（" + lifetime + "）");
             }
             var changes=rule.FindPropertyRelative("attributeChanges");
             for(int i=0;changes!=null&&i<changes.arraySize;i++)

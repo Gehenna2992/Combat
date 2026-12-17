@@ -233,7 +233,30 @@ namespace CombatEditor.Authoring
                     EditorGUILayout.LabelField(new GUIContent("配合无敌 Buff 使用，受到攻击威胁时判定。","需要同时持有无敌状态，并有实际攻击进入命中范围或扩展威胁范围。无敌由 Buff 轨道配置。"),EditorStyles.wordWrappedMiniLabel);
                 });
             else if(kind==CombatWindowKind.SuperArmor)
-                EditorGUILayout.HelpBox("窗口内仍会受伤，普通受击不会打断动作或造成击退。动作结束或提前退出时解除霸体。勾选“无视霸体与韧性保护”的攻击可以穿透。",MessageType.Info);
+                InspectorSection("霸体能力",()=>
+                {
+                    var strength=defense.FindPropertyRelative("maximumStrength");
+                    strength.enumValueIndex=EditorGUILayout.Popup(new GUIContent("可承受攻击强度","超过所选强度的普通命中会立即破霸。"),
+                        strength.enumValueIndex,new[]{"仅轻击","轻击、重击","轻击、重击、击飞"});
+                    DrawFields(defense,"armorMode");
+                    var mode=(CombatArmorMode)defense.FindPropertyRelative("armorMode").intValue;
+                    if(mode==CombatArmorMode.HitCount)
+                    {
+                        DrawFields(defense,"armorHitLimit");
+                        int limit=defense.FindPropertyRelative("armorHitLimit").intValue;
+                        if(limit<1)EditorGUILayout.HelpBox("破霸所需命中次数至少为 1。",MessageType.Warning);
+                        else EditorGUILayout.LabelField("第 "+limit+" 次普通命中时破霸。多段攻击按实际命中次数计算。",EditorStyles.wordWrappedMiniLabel);
+                    }
+                    else if(mode==CombatArmorMode.Poise)
+                    {
+                        DrawFields(defense,"armorPoise");
+                        float poise=defense.FindPropertyRelative("armorPoise").floatValue;
+                        if(!CombatValidation.Finite(poise)||poise<=0)EditorGUILayout.HelpBox("窗口独立韧性必须大于 0。",MessageType.Warning);
+                        else EditorGUILayout.LabelField("按攻击方命中窗口的“韧性削减”扣除，降至零时破霸。削减为 0 时不消耗。窗口韧性独立计算，期间不恢复。",EditorStyles.wordWrappedMiniLabel);
+                    }
+                    DrawFields(defense,"armorBreakActionId");
+                    EditorGUILayout.HelpBox("超过强度上限会立即破霸。默认按角色受击响应切换动作，无匹配规则时直接打断。\n每次进入窗口重置保护。霸体期间照常扣血。“无视霸体与韧性保护”可直接穿透。",MessageType.Info);
+                });
         }
 
         void DrawHitFeedback(SerializedProperty window,SerializedObject owner)
@@ -339,7 +362,15 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.Space(5);EditorGUILayout.LabelField("受击与血效",EditorStyles.miniBoldLabel);
                 DrawFields(feedback,"impactPrefab","bloodPrefab");
                 if(feedback.FindProperty("impactPrefab").objectReferenceValue||feedback.FindProperty("bloodPrefab").objectReferenceValue)
+                {
+                    DrawFields(feedback,"impactAttachment");
+                    var mode=(CombatImpactAttachment)feedback.FindProperty("impactAttachment").intValue;
+                    if(mode==CombatImpactAttachment.NearestBone)
+                        EditorGUILayout.LabelField("吸附到离接触点最近的身体骨骼。没有可用骨骼时跟随角色。",EditorStyles.wordWrappedMiniLabel);
+                    if(mode!=CombatImpactAttachment.World)
+                        EditorGUILayout.LabelField("需要跟随的粒子使用本地模拟空间。已发射的世界空间粒子会独立飞散。",EditorStyles.wordWrappedMiniLabel);
                     DrawFields(feedback,"impactOffset","alignToNormal","effectLifetime");
+                }
                 if(feedback.ApplyModifiedProperties()){ChineseInspector.NotifyReferenceChanged(profile);Validate();Seek(Mathf.Min(scrub.value,Selected.duration));}
             }
         }

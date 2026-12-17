@@ -1,0 +1,70 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d2fb7fafab5b4abdbd39d3818f931cba, type: 3}
+  m_Name: "\u65B0\u654C\u4EBA \u52A8\u4F5C\u96C6 \u53D7\u51FB\u54CD\u5E94"
+  m_EditorClassIdentifier: 
+  displayName: "\u65B0\u654C\u4EBA \u52A8\u4F5C\u96C6 \u53D7\u51FB\u54CD\u5E94"
+  aliases: reaction response defense poise super armor
+  initialPoise: 0
+  poiseRecoveryPerSecond: 0
+  superArmorTag: state.superArmor
+  rules:
+  - id: 2110463a9923457691a004cdd40c67c1
+    displayName: "\u88AB\u5F39\u53CD"
+    role: 1
+    outcome: 2
+    direction: 0
+    minimumStrength: 1
+    maximumStrength: 2
+    actionId: 175ef64ec28d471ea657ea091a830c9c
+    priority: 0
+    blendSeconds: 0.12
+  - id: fa44f9b0a700493eb37b46fa3bcfaf6d
+    displayName: "\u53D7\u51FB\u524D"
+    role: 0
+    outcome: 0
+    direction: 1
+    minimumStrength: 0
+    maximumStrength: 0
+    actionId: 4af8b208075e4fd1a7a99501a6a75e5e
+    priority: 0
+    blendSeconds: 0.12
+  - id: d4ccff8ef4064165b4487b8069306350
+    displayName: "\u53D7\u51FB\u540E"
+    role: 0
+    outcome: 0
+    direction: 2
+    minimumStrength: 0
+    maximumStrength: 0
+    actionId: ede0407df3ad4739b6315f33c0ae0260
+    priority: 0
+    blendSeconds: 0.12
+  - id: c8eb42036388407fb816f9518b6f35b0
+    displayName: "\u4FA7\u9762\u8F7B\u53D7\u51FB"
+    role: 0
+    outcome: 0
+    direction: 0
+    minimumStrength: 0
+    maximumStrength: 0
+    actionId: 4af8b208075e4fd1a7a99501a6a75e5e
+    priority: -1
+    blendSeconds: 0.12
+  - id: 699ca2a18b22423f87ce2fa2a618cae1
+    displayName: "\u91CD\u53D7\u51FB"
+    role: 0
+    outcome: 0
+    direction: 0
+    minimumStrength: 1
+    maximumStrength: 1
+    actionId: 175ef64ec28d471ea657ea091a830c9c
+    priority: 0
+    blendSeconds: 0.12

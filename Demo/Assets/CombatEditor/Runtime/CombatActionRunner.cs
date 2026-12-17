@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace CombatEditor
 {
-    public sealed class CombatStateLeases
+    public sealed partial class CombatStateLeases
     {
         readonly Dictionary<CombatWindowKind, HashSet<long>> owners = new Dictionary<CombatWindowKind, HashSet<long>>();
         readonly Dictionary<CombatWindowKind, SortedDictionary<long, CombatWindow>> windows = new Dictionary<CombatWindowKind, SortedDictionary<long, CombatWindow>>();
@@ -14,16 +14,22 @@ namespace CombatEditor
         public void Acquire(CombatWindowKind kind, long token, CombatWindow window)
         {
             if (!owners.TryGetValue(kind, out var set)) owners.Add(kind, set = new HashSet<long>());
-            set.Add(token);
+            bool added = set.Add(token);
+            if (kind == CombatWindowKind.SuperArmor && added)
+                armor.Add(token, new ArmorWindow(token, window));
             if (!windows.TryGetValue(kind, out var entries)) windows.Add(kind, entries = new SortedDictionary<long, CombatWindow>());
             entries[token] = window;
         }
         public void Release(CombatWindowKind kind, long token)
-        { if (owners.TryGetValue(kind, out var set)) set.Remove(token); if (windows.TryGetValue(kind, out var entries)) entries.Remove(token); }
+        {
+            if (owners.TryGetValue(kind, out var set)) set.Remove(token);
+            if (windows.TryGetValue(kind, out var entries)) entries.Remove(token);
+            if (kind == CombatWindowKind.SuperArmor) armor.Remove(token);
+        }
         public bool Has(CombatWindowKind kind) => owners.TryGetValue(kind, out var set) && set.Count > 0;
         public IEnumerable<CombatWindow> Windows(CombatWindowKind kind)
             => windows.TryGetValue(kind, out var entries) ? entries.Reverse().Select(pair => pair.Value) : Enumerable.Empty<CombatWindow>();
-        public void Clear() { owners.Clear(); windows.Clear(); }
+        public void Clear() { owners.Clear(); windows.Clear(); armor.Clear(); }
     }
 
     public sealed class CombatActionInstance

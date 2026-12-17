@@ -111,7 +111,7 @@ namespace CombatEditor
                         !Finite(window.center.x) || !Finite(window.center.y) || !Finite(window.center.z)) errors.Add(name + "命中范围或伤害无效");
                     if (!Enum.IsDefined(typeof(CombatWindowKind), window.kind)) errors.Add(name + "窗口类型无效");
                     ValidateFeedback(window.feedback, errors);
-                    CombatDefenseValidation.ValidateWindow(window, errors, name + window.displayName + "：");
+                    CombatDefenseValidation.ValidateWindow(window, errors, name + window.displayName + "：", ids);
                     CombatHitGeometry.Validate(window, errors, name + window.displayName + "：");
                     if (window.kind == CombatWindowKind.Hit && window.requireBuffBranch &&
                         window.buffBranches?.Exists(branch => branch?.enabled == true) != true)
@@ -260,6 +260,8 @@ namespace CombatEditor
                 profile.shakeAmplitude, profile.shakeFrequency, profile.effectLifetime, profile.volume })
                 if (!Finite(value) || value < 0) { errors.Add(profile.displayName + "：反馈参数存在非法数值"); break; }
             if (profile.effectLifetime <= 0) errors.Add(profile.displayName + "：特效寿命必须大于零");
+            if (!System.Enum.IsDefined(typeof(CombatImpactAttachment), profile.impactAttachment))
+                errors.Add(profile.displayName + "：特效挂载方式无效");
             if (profile.volume > 1 || !Finite(profile.impactOffset.x) || !Finite(profile.impactOffset.y) || !Finite(profile.impactOffset.z))
                 errors.Add(profile.displayName + "：音量或特效偏移无效");
             if (profile.shakeEnvelope == null) errors.Add(profile.displayName + "：缺少镜头震动衰减曲线");

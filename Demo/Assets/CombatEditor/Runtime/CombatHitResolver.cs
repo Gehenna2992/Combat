@@ -18,13 +18,15 @@ namespace CombatEditor
         public readonly CombatHitDirection direction, attackerDirection;
         public readonly float resourceDamage, poiseDamage, parryAttackerStun, knockbackDistance;
         public readonly bool poiseBroken, reactionSuppressed, threatOnly, skipHitReaction;
+        public readonly CombatStateLeases.ArmorResult armor;
         public readonly string reason;
         public CombatHitResult(HitOutcome outcome, float damage, Vector3 point, Vector3 normal,
             long attackSerial, string windowId, double contactTime, HitFeedbackSnapshot feedback,
             CombatAttackStrength strength = CombatAttackStrength.Light, CombatHitDirection direction = CombatHitDirection.Front,
             CombatHitDirection attackerDirection = CombatHitDirection.Front, float resourceDamage = 0, float poiseDamage = 0,
             bool poiseBroken = false, bool reactionSuppressed = false, float parryAttackerStun = 0,
-            float knockbackDistance = 0, bool threatOnly = false, string reason = "", int contactIndex = 0, bool skipHitReaction = false, float? impactAngle = null)
+            float knockbackDistance = 0, bool threatOnly = false, string reason = "", int contactIndex = 0, bool skipHitReaction = false,
+            float? impactAngle = null, CombatStateLeases.ArmorResult armor = default)
         {
             this.outcome = outcome; this.damage = damage; this.point = point; this.normal = normal;
             this.attackSerial = attackSerial; this.windowId = windowId; this.contactTime = contactTime; this.feedback = feedback;
@@ -34,6 +36,7 @@ namespace CombatEditor
             this.reactionSuppressed = reactionSuppressed; this.parryAttackerStun = parryAttackerStun;
             this.knockbackDistance = knockbackDistance; this.threatOnly = threatOnly; this.reason = reason;
             this.skipHitReaction = skipHitReaction;
+            this.armor = armor;
         }
     }
     public static class CombatHitResolver
@@ -130,19 +133,20 @@ namespace CombatEditor
             bool enabledPoise = responses?.initialPoise > 0;
             float poiseDamage = IsConfirmedHit(outcome) && enabledPoise ? Mathf.Min(poise, parameters.poiseDamage) : 0;
             bool broken = IsConfirmedHit(outcome) && enabledPoise && parameters.poiseDamage > 0 && parameters.poiseDamage >= poise;
-            bool armorWindow = defense.Has(CombatWindowKind.SuperArmor);
+            var armor = outcome == HitOutcome.Hit ? defense.ResolveArmor(parameters) : default;
             bool armorTag = !string.IsNullOrEmpty(responses?.superArmorTag) && victim?.HasTag(responses.superArmorTag) == true;
+            // A window break must react on this hit even when character poise is still positive.
             bool suppressed = outcome == HitOutcome.Hit && !parameters.bypassSuperArmor &&
-                (armorWindow || !broken && (armorTag || enabledPoise && poise > 0));
+                (armor.held || !armor.broken && !broken && (armorTag || enabledPoise && poise > 0));
             bool skipHitReaction = outcome == HitOutcome.Hit && parameters.skipHitReaction;
             if (broken) reason += "；韧性被击破";
-            if (suppressed)
-                reason += armorWindow ? "；霸体窗口保持当前动作" : armorTag ? "；霸体标签保持当前动作" : "；韧性未被击破，保持当前动作";
+            if (armor.held || armor.broken) reason += "；" + armor.reason;
+            else if (suppressed) reason += armorTag ? "；霸体标签保持当前动作" : "；韧性未被击破，保持当前动作";
             if (skipHitReaction) reason += "；命中窗口设置为跳过普通受击动作";
             return new CombatHitResult(outcome, damage, point, normal, serial, attack.id, contactTime, Feedback(attack, outcome),
                 parameters.strength, Direction(angle), Direction(attackerAngle), resourceDamage, poiseDamage, broken, suppressed,
                 parryStun, IsConfirmedHit(outcome) && !suppressed ? parameters.knockbackDistance : 0, threatOnly, reason, contactIndex, skipHitReaction,
-                CombatImpactMotion.Angle(attack, impactTravel));
+                CombatImpactMotion.Angle(attack, impactTravel), armor);
         }
         static float Attribute(CombatEffectSystem effects, string key) => effects != null && effects.TryGetAttribute(key, out float value) ? value : 1;
         static float Saturate(double value) => double.IsNaN(value) || value <= 0 ? 0 : (float)Math.Min(float.MaxValue, value);
@@ -173,6 +177,7 @@ namespace CombatEditor
         {
             var sourceAction = attacker?.Current;
             var victimAction = defender.Current;
+            defender.States.CommitArmor(hit.armor);
             defender.CommitHitResources(hit);
             // Observe only contacts that passed deduplication. Capture original actions before
             // authored effects and response callbacks can replace either participant.
