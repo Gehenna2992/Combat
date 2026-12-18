@@ -6,6 +6,7 @@ Shader "Combat/Blade Air Distortion"
         _RadialBlur ("Radial Blur (pixels at 1080p)", Range(0, 36)) = 24
         _Opacity ("Blend Strength", Range(0, 1)) = 0.96
         _AirEdgeContrast ("Air Edge Contrast", Range(0, 0.4)) = 0.2
+        [HideInInspector] _SweepOpacity ("Sweep Opacity", Range(0, 1)) = 1
     }
 
     SubShader
@@ -29,6 +30,7 @@ Shader "Combat/Blade Air Distortion"
                 float _RadialBlur;
                 half _Opacity;
                 half _AirEdgeContrast;
+                half _SweepOpacity;
             CBUFFER_END
 
             struct Attributes
@@ -101,7 +103,7 @@ Shader "Combat/Blade Air Distortion"
                 scene *= 1.0h - edgeStrength * wake;
                 scene += 0.25h * edgeStrength * compression;
 
-                return half4(scene, _Opacity * envelope);
+                return half4(scene, _Opacity * _SweepOpacity * envelope);
             }
             ENDHLSL
         }

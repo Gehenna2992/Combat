@@ -14,7 +14,17 @@ namespace CombatEditor
         public bool playerInput;
         [SerializeField] float initialHealth = 100;
         float? suspendedHealth;
+        bool simulationHealthLocked;
         public CombatEffectSystem Effects => Runner?.Effects;
+        public bool SimulationHealthLocked
+        {
+            get => simulationHealthLocked;
+            internal set
+            {
+                simulationHealthLocked = value;
+                if (Effects != null) Effects.SimulationHealthLocked = value;
+            }
+        }
         public float health
         {
             get => Effects?.GetBase(CombatAttributeKeys.Health) ?? suspendedHealth ?? initialHealth;
@@ -87,10 +97,11 @@ namespace CombatEditor
                 Runner = new CombatActionRunner(actionSet, initialHealth);
                 using (Runner.Effects.DeferStateRules())
                 {
+                    Runner.Effects.SimulationHealthLocked = simulationHealthLocked;
                     Runner.Context.Self = this;
                     InitializeTargeting();
                     Runner.SetResource(resource);
-                    if (suspendedHealth.HasValue) Runner.Effects.SetBase(CombatAttributeKeys.Health, suspendedHealth.Value);
+                    if (suspendedHealth.HasValue) Runner.Effects.SetSimulationHealth(suspendedHealth.Value);
                     Runner.Context.Target = ResolveConditionTarget();
                     if (actionSet.inputProfile) inputAdapter = new CombatInputAdapter(actionSet.inputProfile, Runner.Inputs);
                     Runner.Started += PlayAnimation;
@@ -399,12 +410,12 @@ namespace CombatEditor
                 animationDriver.Evaluate(seconds, instance);
             }
         }
-        public void Receive(CombatHitResult result) => Receive(result, null, null);
-        bool Receive(CombatHitResult result, CombatActionRunner sourceRunner, Action afterDamage)
+        public void Receive(CombatHitResult result) => Receive(result, null, -result.normal, null);
+        bool Receive(CombatHitResult result, CombatActionRunner sourceRunner, Vector3 knockbackDirection, Action afterDamage)
         {
             if (!IsDeployed) return false;
             var victimRunner = Runner;
-            if (victimRunner == null || !CombatHitResolver.Commit(result, sourceRunner, victimRunner, afterDamage, ApplyKnockback)) return false;
+            if (!CombatHitResolver.Commit(result, sourceRunner, victimRunner, knockbackDirection, afterDamage, ApplyKnockback)) return false;
             LastHit = result;
             victimRunner.EnemyBrain?.NotifyContact(result, false);
             sourceRunner?.EnemyBrain?.NotifyContact(result, true);

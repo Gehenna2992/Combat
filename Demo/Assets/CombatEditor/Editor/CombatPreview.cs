@@ -636,7 +636,7 @@ namespace CombatEditor.Authoring
             EndCameraShotPlacement();
             CancelNavigation();
             CancelEffectHandle();ClearPresentation();presentationAudio?.Dispose();presentationAudio=null;
-            editedEffect=null;effectChanged=null;effectEditMode=CombatEffectEditMode.None;
+            editedEffect=null;effectEditIdentity=null;effectChanged=null;effectEditMode=CombatEffectEditMode.None;
             ClearEnemyPreview();
             World?.Dispose();World=null;Simulating=false;
             DisposeHitPreview();

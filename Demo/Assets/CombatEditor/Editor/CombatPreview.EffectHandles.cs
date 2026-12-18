@@ -69,7 +69,7 @@ namespace CombatEditor.Authoring
                 transition != null || !TryGetEffectAnchor(editedEffect, out var anchor, out _))
             { CancelEffectHandle(); return; }
             var camera = renderer.camera;
-            var fixedEffect = !editedEffect.follow ? presentationEffects.FirstOrDefault(effect => effect.cue == editedEffect) : null;
+            var fixedEffect = !editedEffect.follow ? presentationEffects.FirstOrDefault(effect => effect.cue?.id == editedEffect.id) : null;
             var matrix = fixedEffect?.anchorMatrix ?? anchor.localToWorldMatrix;
             var basis = fixedEffect?.anchorRotation ?? anchor.rotation;
             var position = matrix.MultiplyPoint3x4(editedEffect.positionOffset);

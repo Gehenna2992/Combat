@@ -13,6 +13,8 @@ namespace CombatEditor.Authoring
         internal UnityEngine.Object Asset;
         internal CombatActionSet Assembly;
         internal string PropertyPath, Label, ActionId, ItemId, NodeId, DefinitionId, ComboGroupId;
+        internal string BuffBranchId;
+        internal int HitPage = -1;
         internal CombatTimelineItem ItemKind = CombatTimelineItem.Action;
         internal CombatAbilityCategory DefinitionCategory;
         internal bool IsDefinition;
@@ -32,7 +34,7 @@ namespace CombatEditor.Authoring
                 CombatComboGroupWindow.Open(comboOwner, ComboGroupId, ItemId,
                     PropertyPath.EndsWith(".targetId", StringComparison.Ordinal) ? nameof(ActionTransition.targetId) : null);
             else if (Asset is CombatActionSet actions && !string.IsNullOrEmpty(ActionId))
-                CombatWorkbench.LocateTimelineReference(actions, ActionId, ItemKind, ItemId);
+                CombatWorkbench.LocateTimelineReference(actions, ActionId, ItemKind, ItemId, BuffBranchId, HitPage);
             else if (Asset is CombatActionSet actionsOverview)
                 CombatWorkbench.Open(actionsOverview);
             else if (Asset is CombatEnemyDefinition enemy)
@@ -167,10 +169,32 @@ namespace CombatEditor.Authoring
                 if (actions.reactionProfile) shared.Add("受击响应");
                 if (actions.inputProfile) shared.Add("输入配置");
                 if (actions.modules?.Any(item => item) == true) shared.Add("战斗模组及其来源动作集");
-                if (actions.actions?.Any(action => action?.windows?.Any(window => window != null && (window.feedback || window.outcomeFeedbacks?.Any(item => item != null && item.feedback) == true)) == true) == true) shared.Add("打击反馈");
+                if (actions.actions?.Any(action => action?.windows?.Any(window => HitFeedbackAssets(window).Any()) == true) == true) shared.Add("打击反馈");
                 if (actions.actions?.Any(action => action != null && (action.clip || action.mask || action.effectCues?.Any(item => item != null && item.prefab) == true || action.audioCues?.Any(item => item != null && item.clip) == true)) == true) shared.Add("动画、音效或特效资源");
             }
             return "已独立复制：敌人、动作集和行为树。" + (shared.Count == 0 ? "当前没有其他共享配置。" : "仍共享：" + string.Join("、", shared) + "。修改这些共享资产会影响其他引用方；需要单独调整时先创建独立副本。");
+        }
+
+        internal static IEnumerable<HitFeedbackProfile> HitFeedbackAssets(CombatWindow window)
+        {
+            if (window == null) yield break;
+            foreach (var profile in Profiles(window)) yield return profile;
+            if (window.buffBranches == null) yield break;
+            foreach (var branch in window.buffBranches)
+            {
+                if (branch == null) continue;
+                if (branch.feedback) yield return branch.feedback;
+                foreach (var profile in Profiles(branch.settings)) yield return profile;
+            }
+
+            static IEnumerable<HitFeedbackProfile> Profiles(CombatHitSettings settings)
+            {
+                if (settings == null) yield break;
+                if (settings.feedback) yield return settings.feedback;
+                if (settings.outcomeFeedbacks == null) yield break;
+                foreach (var item in settings.outcomeFeedbacks)
+                    if (item != null && item.feedback) yield return item.feedback;
+            }
         }
 
         static void ScanAssembly(CombatActionSet root, List<CombatAction> actions, Func<UnityEngine.Object, SerializedProperty, bool> matches, List<CombatReferenceLocation> result)
@@ -298,6 +322,12 @@ namespace CombatEditor.Authoring
                     result.DefinitionCategory = collection == "attributes" ? CombatAbilityCategory.Attribute : collection == "effects" ? CombatAbilityCategory.Effect : collection == "abilities" ? CombatAbilityCategory.Ability : CombatAbilityCategory.StateRule;
                 }
                 else if (collection == "windows") { result.ItemKind = CombatTimelineItem.Window; result.ItemId = stableId; }
+                else if (collection == "buffBranches" && result.ItemKind == CombatTimelineItem.Window)
+                {
+                    result.BuffBranchId = stableId;
+                    result.HitPage = property.propertyPath.Contains(".effectRules.") ? 1 :
+                        property.name == "feedback" || property.name == "hitSoundOverride" ? 2 : 0;
+                }
                 else if (collection == "transitions") { result.ItemKind = CombatTimelineItem.Transition; result.ItemId = stableId; }
                 else if (collection == "interruptWindows") { result.ItemKind = CombatTimelineItem.InterruptWindow; result.ItemId = stableId; }
                 else if (collection == "buffCues") { result.ItemKind = CombatTimelineItem.Buff; result.ItemId = stableId; }

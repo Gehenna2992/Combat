@@ -22,11 +22,13 @@ namespace CombatEditor.Authoring
         [SerializeField] GameObject playerPrefab;
         [SerializeField] CombatEnemyDefinition enemyDefinition;
         [SerializeField] GameObject enemyPrefab;
+        [SerializeField] bool startWithConfiguredEnemy = true;
+        [SerializeField] bool lockHealthOnSpawn;
         [SerializeField] float targetDistance = 2, lightIntensity = 1;
         [SerializeField] bool ownsSession;
         [SerializeField] bool captureOnStart;
         [SerializeField] bool showDebug;
-        [SerializeField] bool showEnvironment = true, showEnemySpawn, showPosition = true, showBuffs;
+        [SerializeField] bool showEnvironment = true, showEnemySpawn, showPosition = true;
         [SerializeField] bool showCamera;
         [SerializeField] string buffFilter = "";
         [SerializeField] string command = "\\CharactorInfo";
@@ -73,7 +75,7 @@ namespace CombatEditor.Authoring
         }
 
         public static void Open(CombatActionSet set, GameObject prefab, CombatEnemyDefinition enemy = null,
-            GameObject opponentPrefab = null, float distance = 2, float intensity = 1)
+            GameObject opponentPrefab = null, float distance = 2, float intensity = 1, bool startWithConfiguredEnemy = true)
         {
             var window = Resources.FindObjectsOfTypeAll<CombatSimulationWindow>().FirstOrDefault();
             if (!window) window = CreateInstance<CombatSimulationWindow>();
@@ -88,6 +90,7 @@ namespace CombatEditor.Authoring
             }
             window.playerSet = set; window.playerPrefab = prefab; window.enemyDefinition = enemy;
             window.enemyPrefab = opponentPrefab; window.targetDistance = distance; window.lightIntensity = intensity;
+            window.startWithConfiguredEnemy = startWithConfiguredEnemy;
             window.titleContent = new GUIContent("Play 模拟");
             window.Show(); CombatWindowControls.Restore(window); window.Focus();
             window.LoadBuffChoices();
@@ -98,7 +101,8 @@ namespace CombatEditor.Authoring
         void StartSession()
         {
             captureOnStart = true;
-            if (CombatSimulationSession.Start(playerSet, playerPrefab, enemyDefinition, enemyPrefab, targetDistance, lightIntensity)) ownsSession = true;
+            if (CombatSimulationSession.Start(playerSet, playerPrefab, startWithConfiguredEnemy ? enemyDefinition : null,
+                startWithConfiguredEnemy ? enemyPrefab : null, targetDistance, lightIntensity)) ownsSession = true;
             else captureOnStart = false;
         }
 
@@ -481,93 +485,155 @@ namespace CombatEditor.Authoring
 
         void DrawDebugContents()
         {
-            debugScroll = EditorGUILayout.BeginScrollView(debugScroll);
-            GUILayout.Space(8);
-            EditorGUILayout.LabelField("调试工具", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("仅改变本次运行状态，重置后清除。", EditorStyles.wordWrappedMiniLabel);
-            var host = CombatSimulationHost.Active;
-            showActorSetup = EditorGUILayout.Foldout(showActorSetup, "角色配置", true);
-            if (showActorSetup)
+            using (var scroll = new EditorGUILayout.ScrollViewScope(debugScroll))
             {
-                using (new EditorGUI.DisabledScope(CombatSimulationSession.IsActive || CombatSimulationSession.IsStarting))
-                    playerPrefab = (GameObject)EditorGUILayout.ObjectField("角色 Prefab", playerPrefab, typeof(GameObject), false);
-                EditorGUILayout.LabelField(CombatSimulationSession.IsActive ? "结束模拟后可更换角色 Prefab。" : "未指定 Prefab 时使用临时训练角色。", EditorStyles.wordWrappedMiniLabel);
-            }
-            using (new EditorGUI.DisabledScope(!host))
-            {
-                GUILayout.Space(6);
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                debugScroll = scroll.scrollPosition;
+                GUILayout.Space(8);
+                var host = CombatSimulationHost.Active;
+                using (new EditorGUI.DisabledScope(!host))
                 {
-                    showEnvironment = EditorGUILayout.Foldout(showEnvironment, "场地", true, EditorStyles.foldoutHeader);
-                    if (showEnvironment)
+                    DrawSpawnControls(host);
+                    GUILayout.Space(4);
+                    DrawTargetControls(host);
+                    GUILayout.Space(4);
+                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
                     {
-                        EditorGUI.BeginChangeCheck();
-                        float intensity = EditorGUILayout.Slider(new GUIContent("光源强度", "主光与补光同步调整；1 为标准强度，0 关闭灯光。暂停时也即时生效。"),
-                            host ? host.LightIntensity : lightIntensity, 0, 8);
-                        if (EditorGUI.EndChangeCheck() && host) host.SetLightIntensity(intensity);
-                        if (GUILayout.Button("恢复启动强度") && host) host.SetLightIntensity(lightIntensity);
-                    }
-                }
-                GUILayout.Space(4);
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                {
-                    DrawCameraDebug(host);
-                    showEnemySpawn = EditorGUILayout.Foldout(showEnemySpawn, "生成敌人", true, EditorStyles.foldoutHeader);
-                    if (showEnemySpawn)
-                    {
-                        enemyDefinition = (CombatEnemyDefinition)EditorGUILayout.ObjectField("敌人配置", enemyDefinition, typeof(CombatEnemyDefinition), false);
-                        enemyPrefab = (GameObject)EditorGUILayout.ObjectField("敌人 Prefab", enemyPrefab, typeof(GameObject), false);
-                        EditorGUI.BeginChangeCheck();
-                        float distance = EditorGUILayout.Slider(new GUIContent("生成距离", "以玩家为中心摆放新敌人，单位为米；也用于“放到玩家前方”。不会移动已有敌人。"),
-                            host ? host.targetDistance : targetDistance, .5f, 20);
-                        if (EditorGUI.EndChangeCheck() && host) host.targetDistance = distance;
-                        if (!enemyDefinition) EditorGUILayout.LabelField("未指定配置时，生成待机训练目标。", EditorStyles.wordWrappedMiniLabel);
-                        if (GUILayout.Button(enemyDefinition ? "生成敌人" : "生成待机训练目标"))
+                        DrawCameraDebug(host);
+                        showEnvironment = EditorGUILayout.Foldout(showEnvironment, "场地", true, EditorStyles.foldoutHeader);
+                        if (showEnvironment)
                         {
-                            var spawned = host.SpawnEnemy(enemyDefinition, enemyPrefab);
-                            if (spawned) { targetId = spawned.GetInstanceID(); Report(spawned, "已生成敌人「" + spawned.name + "」。"); }
-                            else Report(null, "敌人生成失败，请检查敌人配置。", CombatRuntimeDiagnosticSeverity.Warning);
+                            EditorGUI.BeginChangeCheck();
+                            float intensity = EditorGUILayout.Slider(new GUIContent("光源强度", "主光与补光同步调整；1 为标准强度，0 关闭灯光。暂停时也即时生效。"),
+                                host ? host.LightIntensity : lightIntensity, 0, 8);
+                            if (EditorGUI.EndChangeCheck() && host) host.SetLightIntensity(intensity);
+                            if (GUILayout.Button("恢复启动强度") && host) host.SetLightIntensity(lightIntensity);
                         }
                     }
                 }
                 GUILayout.Space(4);
-                using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+                showActorSetup = EditorGUILayout.Foldout(showActorSetup, "角色配置", true);
+                if (showActorSetup)
                 {
-                EditorGUILayout.LabelField("操作对象", EditorStyles.boldLabel);
-                var actors = Actors();
-                int index = Array.FindIndex(actors, actor => actor.GetInstanceID() == targetId);
-                if (index < 0 && actors.Length > 0) index = 0;
-                if (actors.Length > 0)
-                {
-                    int picked = EditorGUILayout.Popup("角色", index, actors.Select(actor => ActorName(actor, host)).ToArray());
-                    var target = actors[Mathf.Clamp(picked, 0, actors.Length - 1)]; targetId = target.GetInstanceID();
-                    EditorGUILayout.LabelField("生命值", target.health.ToString("0.##"));
-                    EditorGUILayout.LabelField("当前动作", target.Runner?.Current?.Definition.displayName ?? "待机");
-                    DrawActorPosition(target, host);
-                    if (target != host.Player)
-                    {
-                        bool idle = host.IsEnemyIdle(target);
-                        bool nextIdle;
-                        bool hasBrain = target.Runner?.EnemyBrain != null;
-                        using (new EditorGUI.DisabledScope(!hasBrain))
-                            nextIdle = EditorGUILayout.Toggle("待机（停止 AI）", idle);
-                        if (!hasBrain) EditorGUILayout.LabelField("此目标没有行为树，保持待机。", EditorStyles.wordWrappedMiniLabel);
-                        if (nextIdle != idle) { host.SetEnemyIdle(target, nextIdle); Report(target, nextIdle ? "已切换为待机。" : "已恢复 AI 决策。"); }
-                        if (GUILayout.Button("移除此敌人")) { host.RemoveEnemy(target); targetId = host.Player ? host.Player.GetInstanceID() : 0; GUIUtility.ExitGUI(); }
-                    }
-                    GUILayout.Space(6);
-                    showBuffs = EditorGUILayout.Foldout(showBuffs, "Buff", true, EditorStyles.foldoutHeader);
-                    if (showBuffs) DrawBuffs(target, host);
-                }
-                else EditorGUILayout.LabelField("角色正在初始化…", EditorStyles.wordWrappedLabel);
+                    using (new EditorGUI.DisabledScope(CombatSimulationSession.IsActive || CombatSimulationSession.IsStarting))
+                        playerPrefab = (GameObject)EditorGUILayout.ObjectField("角色 Prefab", playerPrefab, typeof(GameObject), false);
+                    EditorGUILayout.LabelField(CombatSimulationSession.IsActive ? "结束模拟后可更换角色 Prefab。" : "未指定 Prefab 时使用临时训练角色。", EditorStyles.wordWrappedMiniLabel);
                 }
             }
             if (!string.IsNullOrEmpty(operationMessage))
-            {
-                GUILayout.Space(8); EditorGUILayout.HelpBox(operationMessage, operationSeverity == CombatRuntimeDiagnosticSeverity.Error
+                EditorGUILayout.HelpBox(operationMessage, operationSeverity == CombatRuntimeDiagnosticSeverity.Error
                     ? MessageType.Error : operationSeverity == CombatRuntimeDiagnosticSeverity.Warning ? MessageType.Warning : MessageType.Info);
+        }
+
+        void DrawSpawnControls(CombatSimulationHost host)
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                using (new EditorGUI.DisabledScope(!host || !host.Player))
+                {
+                    if (GUILayout.Button(new GUIContent("生成敌人", "使用生成设置的敌人配置和 Prefab。")))
+                        SelectSpawnedTarget(host.SpawnEnemy(enemyDefinition, enemyPrefab, lockHealthOnSpawn), "敌人生成失败，请检查敌人配置与 Console。");
+                    if (GUILayout.Button(new GUIContent("生成木桩", "使用生成设置的敌人模型和动作集，保持待机并播放配置的受击动作。")))
+                        SelectSpawnedTarget(host.SpawnTrainingDummy(enemyDefinition, enemyPrefab, lockHealthOnSpawn),
+                            "木桩生成失败，请检查敌人配置与 Console。");
+                }
+                lockHealthOnSpawn = EditorGUILayout.ToggleLeft(new GUIContent("生成时锁血", "新生成的敌人和木桩会锁定生命值，并保留命中与受击反馈。"), lockHealthOnSpawn);
+                showEnemySpawn = EditorGUILayout.Foldout(showEnemySpawn, "生成设置", true);
+                if (!showEnemySpawn) return;
+                enemyDefinition = (CombatEnemyDefinition)EditorGUILayout.ObjectField("敌人配置", enemyDefinition, typeof(CombatEnemyDefinition), false);
+                enemyPrefab = (GameObject)EditorGUILayout.ObjectField("敌人模型 / Prefab", enemyPrefab, typeof(GameObject), false);
+                EditorGUI.BeginChangeCheck();
+                float distance = EditorGUILayout.Slider(new GUIContent("生成距离", "敌人和木桩距玩家的距离（米），也用于“放到玩家前方”。"),
+                    host ? host.targetDistance : targetDistance, .5f, 20);
+                if (EditorGUI.EndChangeCheck() && host) host.targetDistance = distance;
+                if (!enemyDefinition) EditorGUILayout.LabelField("选择敌人配置可使用该敌人的动作集和受击动画。", EditorStyles.wordWrappedMiniLabel);
             }
-            EditorGUILayout.EndScrollView();
+        }
+
+        void SelectSpawnedTarget(CombatActionActor spawned, string failureMessage)
+        {
+            if (spawned)
+            {
+                targetId = spawned.GetInstanceID();
+                Report(spawned, "已生成「" + spawned.name + "」。");
+            }
+            else Report(null, failureMessage, CombatRuntimeDiagnosticSeverity.Warning);
+            GUIUtility.ExitGUI();
+        }
+
+        void DrawTargetControls(CombatSimulationHost host)
+        {
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField("操作对象", EditorStyles.boldLabel);
+                var actors = Actors();
+                if (actors.Length == 0)
+                {
+                    EditorGUILayout.LabelField(host ? "角色正在初始化…" : "启动模拟后可选择角色。", EditorStyles.wordWrappedLabel);
+                    return;
+                }
+
+                int index = Math.Max(0, Array.FindIndex(actors, actor => actor.GetInstanceID() == targetId));
+                int picked = EditorGUILayout.Popup("角色", index, actors.Select(actor => ActorName(actor, host)).ToArray());
+                var target = actors[Mathf.Clamp(picked, 0, actors.Length - 1)];
+                targetId = target.GetInstanceID();
+                if (picked != index) GUIUtility.ExitGUI();
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    using (new EditorGUI.DisabledScope(target == host.Player))
+                        if (GUILayout.Button("移除选中"))
+                        {
+                            string name = target.name;
+                            host.RemoveEnemy(target);
+                            var next = host.Enemies.FirstOrDefault(actor => actor) ?? host.Player;
+                            targetId = next ? next.GetInstanceID() : 0;
+                            Report(host.Player, "已移除「" + name + "」。");
+                            GUIUtility.ExitGUI();
+                        }
+                    using (new EditorGUI.DisabledScope(host.Enemies.Count == 0))
+                        if (GUILayout.Button(new GUIContent("清空敌人", "移除当前模拟中的所有敌人和木桩。")))
+                        {
+                            host.ClearEnemies();
+                            targetId = host.Player ? host.Player.GetInstanceID() : 0;
+                            Report(host.Player, "已清空敌人和木桩。");
+                            GUIUtility.ExitGUI();
+                        }
+                }
+
+                GUILayout.Space(6);
+                DrawActorHealth(target, host);
+                EditorGUILayout.LabelField("当前动作", target.Runner?.Current?.Definition.displayName ?? "待机");
+                if (target != host.Player)
+                {
+                    bool idle = host.IsEnemyIdle(target);
+                    bool nextIdle;
+                    bool hasBrain = target.Runner?.EnemyBrain != null;
+                    using (new EditorGUI.DisabledScope(!hasBrain))
+                        nextIdle = EditorGUILayout.Toggle("待机（停止 AI）", idle);
+                    if (!hasBrain) EditorGUILayout.LabelField("此目标没有行为树，保持待机。", EditorStyles.wordWrappedMiniLabel);
+                    if (nextIdle != idle) { host.SetEnemyIdle(target, nextIdle); Report(target, nextIdle ? "已切换为待机。" : "已恢复 AI 决策。"); }
+                }
+                GUILayout.Space(6);
+                EditorGUILayout.LabelField("Buff", EditorStyles.boldLabel);
+                DrawBuffs(target, host);
+                GUILayout.Space(6);
+                DrawActorPosition(target, host);
+            }
+        }
+
+        void DrawActorHealth(CombatActionActor target, CombatSimulationHost host)
+        {
+            using (new EditorGUI.DisabledScope(target.Effects == null))
+            {
+                EditorGUI.BeginChangeCheck();
+                float health = EditorGUILayout.DelayedFloatField(new GUIContent("生命值", "输入数值并按 Enter 应用，可在锁血时手动修改。"), target.health);
+                if (EditorGUI.EndChangeCheck() && !host.TrySetActorHealth(target, health))
+                    Report(target, "生命值修改失败，请输入有效数值。", CombatRuntimeDiagnosticSeverity.Warning);
+
+                EditorGUI.BeginChangeCheck();
+                bool locked = EditorGUILayout.ToggleLeft(new GUIContent("锁血（保留受击）", "冻结当前生命值，仍可触发已配置的受击动画、击退和 Buff。"), target.SimulationHealthLocked);
+                if (EditorGUI.EndChangeCheck()) host.SetActorHealthLocked(target, locked);
+            }
         }
 
         void ReadActorPose(CombatActionActor target, CombatSimulationHost host)
@@ -717,19 +783,25 @@ namespace CombatEditor.Authoring
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                buffFilter = EditorGUILayout.TextField(new GUIContent("搜索", "按中文名称、英文别名或库名称搜索"), buffFilter);
-                if (GUILayout.Button("↻", GUILayout.Width(25))) LoadBuffChoices();
+                EditorGUI.BeginChangeCheck();
+                buffFilter = EditorGUILayout.TextField(new GUIContent("搜索 Buff", "按中文名称、英文别名或库名称搜索"), buffFilter);
+                if (EditorGUI.EndChangeCheck()) buffChoice = 0;
+                if (GUILayout.Button(new GUIContent("↻", "刷新项目 Buff 列表"), GUILayout.Width(25))) LoadBuffChoices();
             }
             var matches = buffs.Where(item => MatchWords(item.searchable, buffFilter)).ToList();
             buffChoice = Mathf.Clamp(buffChoice, 0, Math.Max(0, matches.Count - 1));
-            if (matches.Count > 0)
+            var labels = matches.Count > 0 ? matches.Select(item => item.label).ToArray()
+                : new[] { buffs.Count == 0 ? "项目的技能与状态库中没有 Buff" : "没有匹配的 Buff" };
+            using (new EditorGUI.DisabledScope(matches.Count == 0))
+                buffChoice = EditorGUILayout.Popup("状态效果", buffChoice, labels);
+            using (new EditorGUI.DisabledScope(matches.Count == 0 || target.Effects == null))
             {
-                buffChoice = EditorGUILayout.Popup("状态效果", buffChoice, matches.Select(item => item.label).ToArray());
-                using (new EditorGUI.DisabledScope(target.Effects == null))
-                    if (GUILayout.Button("施加到「" + target.name + "」"))
-                        ApplyDebugBuff(target, host, matches[buffChoice].definition);
+                if (GUILayout.Button("对选中角色施加 Buff"))
+                {
+                    ApplyDebugBuff(target, host, matches[buffChoice].definition);
+                    GUIUtility.ExitGUI();
+                }
             }
-            else EditorGUILayout.LabelField(buffs.Count == 0 ? "项目中尚无 Buff，请在技能与状态库中创建。" : "没有匹配的 Buff。", EditorStyles.wordWrappedMiniLabel);
             GUILayout.Space(6);
             var snapshot = target.Effects?.GetSnapshot();
             if (snapshot == null || snapshot.Effects.Count == 0)
@@ -742,7 +814,12 @@ namespace CombatEditor.Authoring
                     var label = new GUIContent(effect.DisplayName + " ×" + effect.Stacks + " · " + time, "移除此运行中实例；不修改 Buff 定义。");
                     EditorGUILayout.LabelField(label, EditorStyles.wordWrappedMiniLabel);
                     if (GUILayout.Button("移除", GUILayout.Width(44)))
-                    { target.Effects.Remove(effect.Handle); Report(target, "已移除 Buff「" + effect.DisplayName + "」。"); GUIUtility.ExitGUI(); }
+                    {
+                        bool removed = target.Effects.Remove(effect.Handle);
+                        Report(target, removed ? "已移除「" + target.name + "」的 Buff「" + effect.DisplayName + "」。"
+                            : "「" + target.name + "」的 Buff「" + effect.DisplayName + "」已失效。");
+                        GUIUtility.ExitGUI();
+                    }
                 }
             }
         }
@@ -753,7 +830,8 @@ namespace CombatEditor.Authoring
             // Combat actions use their source runner as the stack owner.
             object owner = (object)(source ? source.Runner : null) ?? host;
             var handle = target.Effects.Apply(definition, owner, 0, source, out var reason);
-            Report(target, handle > 0 ? "已施加 Buff「" + definition.displayName + "」。" : "Buff 施加失败：" + reason,
+            string operation = "对「" + target.name + "」施加 Buff「" + definition.displayName + "」";
+            Report(target, handle > 0 ? operation + "成功。" : operation + "失败。" + reason,
                 handle > 0 ? CombatRuntimeDiagnosticSeverity.Information : CombatRuntimeDiagnosticSeverity.Warning);
         }
 

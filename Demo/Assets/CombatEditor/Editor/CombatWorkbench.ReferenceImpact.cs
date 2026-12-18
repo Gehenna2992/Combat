@@ -30,7 +30,7 @@ namespace CombatEditor.Authoring
             if (!cameraProfileViewing && !reactionProfileViewing && !targetSelectionViewing && !enemyOverviewViewing && string.IsNullOrEmpty(enemyNodeId) &&
                 hitInspectorPage == 2 && timeline?.SelectionKind == CombatTimelineItem.Window && timeline.SelectedWindow?.kind == CombatWindowKind.Hit)
             {
-                var hit = timeline.SelectedWindow;
+                var hit = SelectedHitConfiguration();
                 asset = feedbackEditorOutcome < 0 ? hit.feedback : hit.outcomeFeedbacks?.Find(item => item != null && (int)item.outcome == feedbackEditorOutcome)?.feedback;
             }
             if (!asset) return;
@@ -45,19 +45,23 @@ namespace CombatEditor.Authoring
                     CombatReferenceImpact.FindAssetReferences(asset), () => CombatReferenceImpact.FindAssetReferences(asset));
         }
 
-        internal static void LocateTimelineReference(CombatActionSet owner, string actionId, CombatTimelineItem kind, string itemId)
+        internal static void LocateTimelineReference(CombatActionSet owner, string actionId, CombatTimelineItem kind, string itemId,
+            string branchId = null, int hitPage = -1)
         {
             var window = GetWindow<CombatWorkbench>();
             if (window.combatPage == null) window.CreateGUI();
             window.SetWorkbenchPage(false); window.ApplyActionSet(owner, actionId); window.ShowEditorTab(true);
             switch (kind)
             {
-                case CombatTimelineItem.Window: window.timeline.SelectWindow(itemId); break;
+                case CombatTimelineItem.Window:
+                    if (string.IsNullOrEmpty(branchId) || !window.timeline.SelectBuffBranch(kind, itemId, branchId)) window.timeline.SelectWindow(itemId);
+                    if (hitPage >= 0) window.SetHitInspectorPage(hitPage);
+                    break;
                 case CombatTimelineItem.Transition: window.timeline.SelectTransition(itemId); break;
                 case CombatTimelineItem.InterruptWindow: window.timeline.SelectInterruptWindow(itemId); break;
                 case CombatTimelineItem.Buff: window.timeline.SelectBuff(itemId); break;
                 case CombatTimelineItem.Sustain: window.timeline.SelectSustain(); break;
-                case CombatTimelineItem.Tracking: window.timeline.SelectTracking(); break;
+                case CombatTimelineItem.Tracking: window.timeline.SelectTracking(itemId); break;
                 case CombatTimelineItem.Activation: window.timeline.SelectActivation(); break;
                 default: window.ShowActionOverview(); break;
             }

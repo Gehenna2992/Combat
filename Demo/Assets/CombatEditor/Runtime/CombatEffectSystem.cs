@@ -80,6 +80,7 @@ namespace CombatEditor
         bool checkingRemovals;
         public double Time { get; private set; }
         public long Version { get; private set; }
+        internal bool SimulationHealthLocked { get; set; }
         public int ActiveEffectCount => active.Count;
         public CombatRuntimeRecordBuffer RuntimeDiagnostics { get; } = new CombatRuntimeRecordBuffer();
         public bool HasEffect(string effectId)
@@ -116,10 +117,14 @@ namespace CombatEditor
         public string GetAttributeDisplayName(string attributeId)
             => attributeId != null && attributes.TryGetValue(attributeId, out var definition) ? definition.displayName : attributeId ?? "未指定属性";
 
-        public bool SetBase(string attributeId, float value)
+        public bool SetBase(string attributeId, float value) => SetBase(attributeId, value, false);
+
+        internal bool SetSimulationHealth(float value) => SetBase(CombatAttributeKeys.Health, value, true);
+
+        bool SetBase(string attributeId, float value, bool ignoreHealthLock)
         {
             if (!CombatValidation.Finite(value) || attributeId == null || !attributes.TryGetValue(attributeId, out var definition)) return false;
-            value = Clamp(value, definition);
+            value = ignoreHealthLock ? Clamp(value, definition) : ClampBaseChange(value, definition);
             if (bases[attributeId] != value)
             {
                 float previous = bases[attributeId]; bases[attributeId] = value;
@@ -393,7 +398,7 @@ namespace CombatEditor
             bool changed = false;
             foreach (var pair in totals)
             {
-                float next = Clamp((double)bases[pair.Key] - pair.Value, attributes[pair.Key]);
+                float next = ClampBaseChange((double)bases[pair.Key] - pair.Value, attributes[pair.Key]);
                 if (next == bases[pair.Key]) continue;
                 float previous = bases[pair.Key]; bases[pair.Key] = next; changed = true;
                 RecordAttribute(pair.Key, previous, next, "技能消耗");
@@ -506,7 +511,7 @@ namespace CombatEditor
                     case CombatAttributeOperation.Multiply: result = current * Math.Pow(modifier.magnitude, stacks); break;
                     default: result = modifier.magnitude; break;
                 }
-                float value = Clamp(result, attributes[modifier.attributeId]);
+                float value = ClampBaseChange(result, attributes[modifier.attributeId]);
                 if (value == bases[modifier.attributeId]) continue;
                 bases[modifier.attributeId] = value; changed = true;
                 if (RuntimeDiagnostics.Enabled)
@@ -627,6 +632,9 @@ namespace CombatEditor
             if (owner is UnityEngine.Object unityObject) return unityObject ? unityObject.name : "已销毁对象";
             return "外部持有者 #" + RuntimeHelpers.GetHashCode(owner);
         }
+
+        float ClampBaseChange(double value, CombatAttributeDefinition definition)
+            => SimulationHealthLocked && definition.id == CombatAttributeKeys.Health ? bases[definition.id] : Clamp(value, definition);
 
         static float Clamp(double value, CombatAttributeDefinition definition)
         {

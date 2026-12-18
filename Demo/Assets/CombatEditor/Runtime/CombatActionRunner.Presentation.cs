@@ -9,7 +9,7 @@ namespace CombatEditor
     {
         sealed class PresentationPlayback
         {
-            public readonly HashSet<string> sounds = new HashSet<string>();
+            public readonly Dictionary<string, bool> sounds = new Dictionary<string, bool>();
             // A null entry records an interval entered without an effect to play.
             public readonly Dictionary<string, CombatEffectCue> effects = new Dictionary<string, CombatEffectCue>();
         }
@@ -29,7 +29,7 @@ namespace CombatEditor
             presentationPlayback.Add(instance, playback);
             // Starting halfway through an action never replays sounds from its skipped portion.
             foreach (var cue in instance.Definition.audioCues)
-                if (cue.start < instance.Time - .00001f) playback.sounds.Add(cue.id);
+                if (cue.start < instance.Time - .00001f) playback.sounds[cue.id] = cue.repeatOnLoop;
             SamplePresentation(instance, instance.Time, instance.Time, true);
         }
 
@@ -65,10 +65,11 @@ namespace CombatEditor
                 var sustain = instance.Definition.sustain;
                 if (sustain?.enabled == true && instance.Phase == CombatActionPhase.Sustain && cue.start >= sustain.end) continue;
                 bool crossed = initialize ? Mathf.Abs(cue.start - time) < .00001f : previous < cue.start && time >= cue.start;
-                if (crossed && playback.sounds.Add(cue.id))
+                if (crossed && !playback.sounds.ContainsKey(cue.id))
                 {
                     var branch = SelectBuffBranch(cue.buffBranches);
                     var effective = branch == null ? cue : cue.ApplyBranch(branch);
+                    playback.sounds.Add(cue.id, effective.repeatOnLoop);
                     if (!effective.clip) continue;
                     if (DiagnosticEnabled(CombatRuntimeDiagnosticCategory.Feedback))
                         RecordPresentationDispatch(instance, cue.id, "时间轴音效调度：「" + effective.name + "」；实际播放由角色表现接收器处理。");
@@ -101,7 +102,8 @@ namespace CombatEditor
             if (!presentationPlayback.TryGetValue(instance, out var playback)) return;
             var sustain = instance.Definition.sustain;
             foreach (var cue in instance.Definition.audioCues)
-                if (cue.repeatOnLoop && cue.start >= sustain.start && cue.start < sustain.end) playback.sounds.Remove(cue.id);
+                if (cue.start >= sustain.start && cue.start < sustain.end &&
+                    playback.sounds.TryGetValue(cue.id, out bool repeat) && repeat) playback.sounds.Remove(cue.id);
             SamplePresentation(instance, instance.Time, instance.Time, true);
         }
 

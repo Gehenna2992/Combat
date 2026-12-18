@@ -122,13 +122,37 @@ namespace CombatEditor
                         foreach (var branch in window.buffBranches)
                         {
                             string label = name + window.displayName + "／" + (branch?.displayName ?? "Buff 分支") + "：";
+                            int branchStart = errors.Count;
                             if (window.kind != CombatWindowKind.Hit) errors.Add(label + "仅命中窗口支持 Buff 分支");
-                            if (!ValidateBuffBranch(branch, branchIds, set.abilityLibrary, errors, label)) continue;
+                            bool valid = ValidateBuffBranch(branch, branchIds, set.abilityLibrary, errors, label);
+                            if (branch != null) locations?.Bind(branchStart, errors.Count, action, branch);
+                            if (!valid || window.kind != CombatWindowKind.Hit) continue;
                             var effective = window.ApplyBranch(branch);
-                            CombatHitGeometry.Validate(effective, errors, label);
-                            if (!Finite(effective.radius) || effective.radius <= 0) errors.Add(label + "命中半径必须为有限正数");
-                            if (branch.overrideFeedback) ValidateFeedback(branch.feedback, errors);
-                            if (!Finite(effective.damage) || effective.damage < 0) errors.Add(label + "伤害必须为有限非负数");
+                            branchStart = errors.Count;
+                            bool attackOverride = branch.Overrides(CombatHitSettingsPage.Attack);
+                            if (attackOverride || branch.overrideRadius)
+                            {
+                                CombatHitGeometry.Validate(effective, errors, label);
+                                if (!Finite(effective.radius) || effective.radius <= 0) errors.Add(label + "命中半径必须为有限正数");
+                                if (!Finite(effective.center.x) || !Finite(effective.center.y) || !Finite(effective.center.z))
+                                    errors.Add(label + "命中位置必须为有限数值");
+                            }
+                            if ((attackOverride || branch.overrideDamage) && (!Finite(effective.damage) || effective.damage < 0))
+                                errors.Add(label + "伤害必须为有限非负数");
+                            if (attackOverride) CombatDefenseValidation.ValidateAttack(effective.attack, errors, label);
+                            locations?.Bind(branchStart, errors.Count, action, branch, nameof(CombatHitSettings.attack));
+
+                            branchStart = errors.Count;
+                            bool feedbackOverride = branch.Overrides(CombatHitSettingsPage.Feedback);
+                            if (feedbackOverride || branch.overrideFeedback) ValidateFeedback(effective.feedback, errors, label);
+                            if (feedbackOverride)
+                            {
+                                if (!Enum.IsDefined(typeof(CombatImpactDirection), effective.impactDirection) ||
+                                    effective.impactDirection == CombatImpactDirection.Custom && (!Finite(effective.impactAngle) || Mathf.Abs(effective.impactAngle) > 90))
+                                    errors.Add(label + "命中特效方向或角度无效");
+                                CombatDefenseValidation.ValidateOutcomeFeedback(effective, errors, label);
+                            }
+                            locations?.Bind(branchStart, errors.Count, action, branch, nameof(CombatHitSettings.feedback));
                         }
                     }
                     locations?.Bind(windowStart, errors.Count, action, window);
@@ -253,21 +277,22 @@ namespace CombatEditor
         }
         static string RangeField(float start, float duration) => !Finite(start) || start < 0 || start >= duration ? "start" : "end";
         static bool Range(float start, float end, float duration) => Finite(start) && Finite(end) && start >= 0 && end > start && end <= duration;
-        public static void ValidateFeedback(HitFeedbackProfile profile, List<string> errors)
+        public static void ValidateFeedback(HitFeedbackProfile profile, List<string> errors, string prefix = "")
         {
             if (!profile) return;
+            string label = prefix + profile.displayName + "：";
             foreach (float value in new[] { profile.attackerHitstop, profile.victimHitstop, profile.shakeDuration,
                 profile.shakeAmplitude, profile.shakeFrequency, profile.effectLifetime, profile.volume })
-                if (!Finite(value) || value < 0) { errors.Add(profile.displayName + "：反馈参数存在非法数值"); break; }
-            if (profile.effectLifetime <= 0) errors.Add(profile.displayName + "：特效寿命必须大于零");
+                if (!Finite(value) || value < 0) { errors.Add(label + "反馈参数存在非法数值"); break; }
+            if (profile.effectLifetime <= 0) errors.Add(label + "特效寿命必须大于零");
             if (!System.Enum.IsDefined(typeof(CombatImpactAttachment), profile.impactAttachment))
-                errors.Add(profile.displayName + "：特效挂载方式无效");
+                errors.Add(label + "特效挂载方式无效");
             if (profile.volume > 1 || !Finite(profile.impactOffset.x) || !Finite(profile.impactOffset.y) || !Finite(profile.impactOffset.z))
-                errors.Add(profile.displayName + "：音量或特效偏移无效");
-            if (profile.shakeEnvelope == null) errors.Add(profile.displayName + "：缺少镜头震动衰减曲线");
+                errors.Add(label + "音量或特效偏移无效");
+            if (profile.shakeEnvelope == null) errors.Add(label + "缺少镜头震动衰减曲线");
             else foreach (var key in profile.shakeEnvelope.keys)
                 if (!Finite(key.time) || !Finite(key.value) || !Finite(key.inTangent) || !Finite(key.outTangent))
-                    errors.Add(profile.displayName + "：镜头震动曲线存在非有限数值");
+                    errors.Add(label + "镜头震动曲线存在非有限数值");
         }
     }
 }

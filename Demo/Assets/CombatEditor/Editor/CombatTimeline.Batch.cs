@@ -56,7 +56,13 @@ namespace CombatEditor.Authoring
             }
             foreach (var item in action.syncMarkers ?? new List<CombatSyncMarker>()) if (item != null) Add(CombatTimelineItem.SyncMarker, item.id, SyncRow, item.time, item.time, item);
             if (HasSustain) Add(CombatTimelineItem.Sustain, null, SustainRow, action.sustain.start, action.sustain.end, action.sustain);
-            if (HasTracking) Add(CombatTimelineItem.Tracking, null, TrackingRow, action.tracking.start, action.tracking.end, action.tracking);
+            var trackingWindows = TrackingWindows;
+            var trackingLanes = TrackingLanes(trackingWindows);
+            for (int i = 0; i < trackingWindows.Count; i++)
+            {
+                var window = trackingWindows[i];
+                Add(CombatTimelineItem.Tracking, window.id, FirstTrackingRow + trackingLanes[i], window.start, window.end, window);
+            }
             if (HasRecord) Add(CombatTimelineItem.ComboRecordPoint, null, RecordRow, action.comboRecordTime, action.comboRecordTime, null);
             if (HasResume) Add(CombatTimelineItem.ComboResumeWindow, null, ResumeRow, action.comboResumeStart, action.comboResumeEnd, null);
             return result;
@@ -199,7 +205,10 @@ namespace CombatEditor.Authoring
                     break;
                 case CombatTimelineItem.SyncMarker: ((CombatSyncMarker)item.Value).time = range.x; break;
                 case CombatTimelineItem.Sustain: owner.sustain.start = range.x; owner.sustain.end = range.y; break;
-                case CombatTimelineItem.Tracking: owner.tracking.start = range.x; owner.tracking.end = range.y; break;
+                case CombatTimelineItem.Tracking:
+                    var tracking = (CombatAttackTracking)item.Value;
+                    tracking.start = range.x; tracking.end = range.y;
+                    break;
                 case CombatTimelineItem.ComboRecordPoint: owner.comboRecordTime = range.x; break;
                 case CombatTimelineItem.ComboResumeWindow: owner.comboResumeStart = range.x; owner.comboResumeEnd = range.y; break;
             }
@@ -221,22 +230,44 @@ namespace CombatEditor.Authoring
         {
             var copy = source.Copy();
             copy.id = id;
-            foreach (var rule in copy.damageRules ?? Enumerable.Empty<CombatAbilityDamageRule>())
-                if (rule != null) rule.id = Guid.NewGuid().ToString("N");
+            RegenerateHitRuleIds(copy.damageRules, copy.effectRules);
+            foreach (var branch in copy.buffBranches)
+            {
+                if (branch == null) continue;
+                branch.id = Guid.NewGuid().ToString("N");
+                RegenerateHitRuleIds(branch.settings?.damageRules, branch.settings?.effectRules);
+            }
+            return copy;
+        }
 
-            foreach (var rule in copy.effectRules ?? Enumerable.Empty<CombatHitEffectRule>())
+        internal static void RegenerateHitRuleIds(List<CombatAbilityDamageRule> damageRules, List<CombatHitEffectRule> effectRules,
+            CombatAction original = null, CombatAction duplicate = null)
+        {
+            foreach (var rule in damageRules ?? Enumerable.Empty<CombatAbilityDamageRule>())
             {
                 if (rule == null) continue;
                 rule.id = Guid.NewGuid().ToString("N");
+                if (original != null && rule.requiredAbilityId == original.skill?.abilityId) rule.requiredAbilityId = "";
+            }
+
+            foreach (var rule in effectRules ?? Enumerable.Empty<CombatHitEffectRule>())
+            {
+                if (rule == null) continue;
+                rule.id = Guid.NewGuid().ToString("N");
+                if (original != null && rule.requiredAbilityId == original.skill?.abilityId) rule.requiredAbilityId = "";
                 foreach (var opportunity in rule.opportunities ?? Enumerable.Empty<CombatActionOpportunity>())
                 {
                     if (opportunity == null) continue;
                     opportunity.id = Guid.NewGuid().ToString("N");
                     foreach (var choice in opportunity.choices ?? Enumerable.Empty<CombatOpportunityChoice>())
-                        if (choice != null) choice.id = Guid.NewGuid().ToString("N");
+                    {
+                        if (choice == null) continue;
+                        choice.id = Guid.NewGuid().ToString("N");
+                        if (duplicate != null && opportunity.recipient == CombatOpportunityRecipient.Self &&
+                            string.IsNullOrEmpty(choice.memberId) && choice.actionId == original.id) choice.actionId = duplicate.id;
+                    }
                 }
             }
-            return copy;
         }
 
         static TimelineEntry CopyEntry(TimelineEntry item)
@@ -255,7 +286,7 @@ namespace CombatEditor.Authoring
                 case CombatTimelineItem.CameraShot: var shot = ((CombatCameraShot)item.Value).Copy(); AssignNewCameraShotIds(shot, id); copy = shot; break;
                 case CombatTimelineItem.SyncMarker: var marker = ((CombatSyncMarker)item.Value).Copy(); marker.id = id; copy = marker; break;
                 case CombatTimelineItem.Sustain: copy = ((CombatSustainDefinition)item.Value).Copy(); break;
-                case CombatTimelineItem.Tracking: copy = ((CombatAttackTracking)item.Value).Copy(); break;
+                case CombatTimelineItem.Tracking: var tracking = ((CombatAttackTracking)item.Value).Copy(); tracking.id = id; copy = tracking; break;
             }
             return new TimelineEntry { Kind = item.Kind, Id = copy == null || item.Id == null ? null : id, Range = item.Range, Value = copy };
         }
@@ -313,11 +344,10 @@ namespace CombatEditor.Authoring
                 return !EntryIsPoint(item) && range.y <= range.x || item.Kind == CombatTimelineItem.Audio && range.x >= target.duration; }))
                 return BatchFailure("粘贴后的时间范围无效：请检查来源配置。");
             if (clipboard.Exists(item => item.Kind == CombatTimelineItem.Sustain) && target.sustain?.enabled == true ||
-                clipboard.Exists(item => item.Kind == CombatTimelineItem.Tracking) && target.tracking?.enabled == true ||
                 clipboard.Exists(item => item.Kind == CombatTimelineItem.ComboRecordPoint) && (string.IsNullOrEmpty(target.comboGroupId) || target.comboRecordMode == CombatComboRecordMode.TimelinePoint) ||
                 clipboard.Exists(item => item.Kind == CombatTimelineItem.ComboResumeWindow) && target.comboResumePolicy != CombatComboResumePolicy.Disabled &&
                     target.comboResumePolicy == CombatComboResumePolicy.Window)
-                return BatchFailure("目标动作已有对应追踪、维持段或连招窗口，或尚未加入连招组；请先处理冲突。");
+                return BatchFailure("目标动作已有对应维持段或连招窗口，或尚未加入连招组；请先处理冲突。");
             var copies = clipboard.ConvertAll(CopyEntry);
             Mutate("粘贴时间轴配置", () =>
             {
@@ -334,7 +364,7 @@ namespace CombatEditor.Authoring
                         case CombatTimelineItem.CameraShot: (target.cameraShots ??= new List<CombatCameraShot>()).Add((CombatCameraShot)item.Value); break;
                         case CombatTimelineItem.SyncMarker: (target.syncMarkers = target.syncMarkers ?? new List<CombatSyncMarker>()).Add((CombatSyncMarker)item.Value); break;
                         case CombatTimelineItem.Sustain: target.sustain = (CombatSustainDefinition)item.Value; break;
-                        case CombatTimelineItem.Tracking: target.tracking = (CombatAttackTracking)item.Value; break;
+                        case CombatTimelineItem.Tracking: (target.trackingWindows ??= new List<CombatAttackTracking>()).Add((CombatAttackTracking)item.Value); break;
                         case CombatTimelineItem.ComboRecordPoint: target.comboRecordMode = CombatComboRecordMode.TimelinePoint; break;
                         case CombatTimelineItem.ComboResumeWindow: target.comboResumePolicy = CombatComboResumePolicy.Window; break;
                     }
@@ -367,7 +397,7 @@ namespace CombatEditor.Authoring
                         case CombatTimelineItem.CameraShot: action.cameraShots.Remove((CombatCameraShot)item.Value); break;
                         case CombatTimelineItem.SyncMarker: action.syncMarkers.Remove((CombatSyncMarker)item.Value); break;
                         case CombatTimelineItem.Sustain: action.sustain.enabled = false; break;
-                        case CombatTimelineItem.Tracking: action.tracking.enabled = false; break;
+                        case CombatTimelineItem.Tracking: action.trackingWindows.Remove((CombatAttackTracking)item.Value); break;
                         case CombatTimelineItem.ComboRecordPoint: action.comboRecordMode = CombatComboRecordMode.Started; break;
                         case CombatTimelineItem.ComboResumeWindow: action.comboResumePolicy = CombatComboResumePolicy.Disabled; break;
                     }

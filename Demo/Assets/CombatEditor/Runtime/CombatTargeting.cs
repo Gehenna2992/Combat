@@ -23,6 +23,7 @@ namespace CombatEditor
     [Serializable]
     public sealed class CombatAttackTracking
     {
+        [HideInInspector] public string id = Guid.NewGuid().ToString("N");
         public bool enabled;
         public float start;
         public float end = .3f;
@@ -110,15 +111,36 @@ namespace CombatEditor
         }
     }
 
-    // Budgets belong to an action instance, including loops; rewinding animation never refunds them.
+    // Each window has its own budget for the lifetime of the action instance, including loops.
     public sealed class CombatTrackingSession
     {
+        readonly Dictionary<CombatAttackTracking, (float Correction, float Turn)> budgets =
+            new Dictionary<CombatAttackTracking, (float Correction, float Turn)>();
         float lastTime;
         public float UsedCorrection { get; private set; }
         public float UsedTurn { get; private set; }
         public string Reason { get; private set; } = "追踪尚未开始";
-        public void Reset(float actionTime = 0) { lastTime = actionTime; UsedCorrection = UsedTurn = 0; Reason = "追踪尚未开始"; }
+        public void Reset(float actionTime = 0)
+        {
+            budgets.Clear();
+            lastTime = actionTime;
+            UsedCorrection = UsedTurn = 0;
+            Reason = "追踪尚未开始";
+        }
         public void SetSampleTime(float actionTime) { lastTime = actionTime; }
+
+        internal void Apply(CombatAttackTracking settings, float previous, float actionTime, float seconds,
+            Vector3 origin, Quaternion rotation, Vector3? targetPosition, ref Vector3 world, ref float turn)
+        {
+            if (settings == null) { Reason = "当前不在攻击追踪区间"; return; }
+            if (seconds > 0 && actionTime > settings.start && targetPosition.HasValue)
+                world = ClampApproach(settings, origin, targetPosition.Value, world);
+            SetSampleTime(previous);
+            Update(settings, actionTime, seconds, origin + world, rotation * Quaternion.Euler(0, turn, 0),
+                targetPosition, out var correction, out float yaw);
+            world += correction;
+            turn += yaw;
+        }
 
         public void Update(CombatAttackTracking settings, float actionTime, float actionDelta,
             Vector3 origin, Quaternion rotation, Vector3? targetPosition, out Vector3 correction, out float yaw)
@@ -138,20 +160,27 @@ namespace CombatEditor
             Vector3 offset = targetPosition.Value - origin; offset.y = 0;
             float distance = offset.magnitude;
             if (distance < .0001f) { Reason = "已到达目标位置"; return; }
+            budgets.TryGetValue(settings, out var used);
             if (settings.rotate)
             {
                 var forward = rotation * Vector3.forward; forward.y = 0;
                 float desired = Vector3.SignedAngle(forward, offset, Vector3.up);
-                float limit = Mathf.Min(Mathf.Max(0, settings.maxTurnDegrees - UsedTurn), settings.turnSpeed * seconds);
-                yaw = Mathf.Clamp(desired, -limit, limit); UsedTurn += Mathf.Abs(yaw);
+                float limit = Mathf.Min(Mathf.Max(0, settings.maxTurnDegrees - used.Turn), settings.turnSpeed * seconds);
+                yaw = Mathf.Clamp(desired, -limit, limit);
+                float amountTurned = Mathf.Abs(yaw);
+                used.Turn += amountTurned;
+                UsedTurn += amountTurned;
             }
             if (settings.approach)
             {
-                float distanceBudget = Mathf.Max(0, settings.maxCorrectionDistance - UsedCorrection);
+                float distanceBudget = Mathf.Max(0, settings.maxCorrectionDistance - used.Correction);
                 float amountToMove = Mathf.Min(Mathf.Max(0, distance - settings.stopDistance), Mathf.Min(distanceBudget, settings.correctionSpeed * seconds));
-                correction = offset / distance * amountToMove; UsedCorrection += amountToMove;
+                correction = offset / distance * amountToMove;
+                used.Correction += amountToMove;
+                UsedCorrection += amountToMove;
             }
-            Reason = correction.sqrMagnitude > 0 || Mathf.Abs(yaw) > .0001f ? "按追踪区间与修正上限接近目标" : "已达到停靠距离或本动作修正上限";
+            budgets[settings] = used;
+            Reason = correction.sqrMagnitude > 0 || Mathf.Abs(yaw) > .0001f ? "按追踪区间与修正上限接近目标" : "已达到停靠距离或本段追踪修正上限";
         }
 
         public static Vector3 ClampApproach(CombatAttackTracking settings, Vector3 origin, Vector3 target, Vector3 authoredDelta)
@@ -176,13 +205,21 @@ namespace CombatEditor
         }
         public static void ValidateAction(CombatAction action, List<string> errors, string prefix)
         {
-            var tracking = action.tracking;
-            if (tracking == null || !tracking.enabled) return;
-            if (!CombatValidation.Finite(tracking.start) || !CombatValidation.Finite(tracking.end) || tracking.start < 0 || tracking.end <= tracking.start || tracking.end > action.duration)
-                errors.Add(prefix + "攻击追踪区间超出动作或起止无效");
-            if (!Nonnegative(tracking.maxTurnDegrees) || tracking.maxTurnDegrees > 180 || !Nonnegative(tracking.turnSpeed) ||
-                !Nonnegative(tracking.stopDistance) || !Nonnegative(tracking.maxCorrectionDistance) || !Nonnegative(tracking.correctionSpeed))
-                errors.Add(prefix + "攻击追踪的转向、停靠距离或接近修正上限无效");
+            if (action.trackingWindows == null) return;
+            var ids = new HashSet<string>();
+            for (int i = 0; i < action.trackingWindows.Count; i++)
+            {
+                var tracking = action.trackingWindows[i];
+                if (tracking?.enabled != true) continue;
+                string name = prefix + $"攻击追踪第 {i + 1} 段";
+                if (string.IsNullOrWhiteSpace(tracking.id) || !ids.Add(tracking.id))
+                    errors.Add(name + "标识缺失或重复");
+                if (!CombatValidation.Finite(tracking.start) || !CombatValidation.Finite(tracking.end) || tracking.start < 0 || tracking.end <= tracking.start || tracking.end > action.duration)
+                    errors.Add(name + "区间超出动作或起止无效");
+                if (!Nonnegative(tracking.maxTurnDegrees) || tracking.maxTurnDegrees > 180 || !Nonnegative(tracking.turnSpeed) ||
+                    !Nonnegative(tracking.stopDistance) || !Nonnegative(tracking.maxCorrectionDistance) || !Nonnegative(tracking.correctionSpeed))
+                    errors.Add(name + "的转向、停靠距离或接近修正上限无效");
+            }
         }
     }
 }

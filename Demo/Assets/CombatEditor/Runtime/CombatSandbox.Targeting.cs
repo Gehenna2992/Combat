@@ -36,11 +36,12 @@ namespace CombatEditor
         static void BeginSandboxTracking(Actor source, Actor victim, CombatActionInstance instance)
         {
             source.trackingInstance = instance;
-            source.trackingDiagnosticReason = null;
+            source.trackingDiagnostic = default;
             source.trackingSession.Reset(instance.Time);
             if (instance.IsReaction) return;
-            if (source.targetSelection.enabled || instance.Definition.tracking?.enabled == true) SelectSandboxTarget(source, victim);
-            if (instance.Definition.tracking?.enabled != true) return;
+            bool hasTracking = instance.Definition.HasAttackTracking;
+            if (source.targetSelection.enabled || hasTracking) SelectSandboxTarget(source, victim);
+            if (!hasTracking) return;
             source.runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, "tracking",
                 "攻击追踪：" + source.targetSelectionReason + (source.currentTarget != null ? "；追踪试打目标" : "；保持原动作轨迹"));
         }
@@ -48,13 +49,11 @@ namespace CombatEditor
         static void ApplyMotionWithTracking(Actor source, Actor victim, CombatActionInstance instance, Vector3 delta, float turn)
         {
             Vector3 world = source.rotation * delta;
-            var settings = instance.Definition.tracking;
-            if (settings?.enabled == true && !instance.IsReaction)
+            if (!instance.IsReaction && instance.Definition.HasAttackTracking)
             {
                 if (source.trackingInstance != instance) BeginSandboxTracking(source, victim, instance);
                 float previous = source.runner.MotionSampleStart;
-                source.trackingSession.SetSampleTime(previous);
-                float seconds = source.runner.MotionSampleDelta;
+                var settings = instance.Definition.ActiveTrackingWindow(previous);
                 Vector3? targetPosition = null;
                 var chosen = source.currentTarget;
                 if (chosen != null && chosen.health > 0)
@@ -67,17 +66,13 @@ namespace CombatEditor
                 source.targetSelectionReason = targetPosition.HasValue ? "保持本动作选定的目标" :
                     chosen == null ? "没有符合选敌限制的目标，保持原动作轨迹" :
                     chosen.health <= 0 ? "本动作目标已死亡，停止追踪" : "本动作目标已越距、越高或被遮挡，停止追踪";
-                bool active = seconds > 0 && instance.Time > settings.start && previous < settings.end;
-                if (targetPosition.HasValue && active)
-                    world = CombatTrackingSession.ClampApproach(settings, source.position, targetPosition.Value, world);
-                source.trackingSession.Update(settings, instance.Time, seconds, source.position + world,
-                    source.rotation * Quaternion.Euler(0, turn, 0), targetPosition, out var correction, out float yaw);
-                world += correction; turn += yaw;
-                string reason = source.targetSelectionReason + "；" + source.trackingSession.Reason;
-                if (source.trackingDiagnosticReason != reason)
+                source.trackingSession.Apply(settings, previous, instance.Time, source.runner.MotionSampleDelta, source.position,
+                    source.rotation, targetPosition, ref world, ref turn);
+                var diagnostic = (Id: settings?.id ?? "tracking", Reason: source.targetSelectionReason + "；" + source.trackingSession.Reason);
+                if (source.trackingDiagnostic != diagnostic)
                 {
-                    source.trackingDiagnosticReason = reason;
-                    source.runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, "tracking", "攻击追踪：" + reason);
+                    source.trackingDiagnostic = diagnostic;
+                    source.runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, diagnostic.Id, "攻击追踪：" + diagnostic.Reason);
                 }
             }
             source.position += world;

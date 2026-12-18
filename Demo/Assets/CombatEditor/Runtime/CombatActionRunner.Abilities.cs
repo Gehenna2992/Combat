@@ -49,7 +49,7 @@ namespace CombatEditor
             Effects.ActionRunner = this;
             Effects.StateRuleTriggeredWithContext += OnStateRuleTriggered;
             hasBuffCues = definitions.Values.Any(action => action.buffCues.Count > 0 || action.skill?.enabled == true ||
-                action.windows.Any(window => window.effectRules.Count > 0 || window.damageRules.Count > 0));
+                action.windows.Any(window => window.HasHitEffects || window.HasDamageRules));
             Context.Self = Effects;
             foreach (var source in set.abilityLibrary.abilities)
             {

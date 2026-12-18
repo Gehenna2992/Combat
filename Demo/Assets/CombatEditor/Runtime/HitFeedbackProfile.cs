@@ -34,18 +34,27 @@ namespace CombatEditor
         public readonly Vector3 impactOffset;
         public readonly bool alignToNormal;
         public readonly float effectLifetime, volume;
-        public readonly AudioClip sound;
+        public AudioClip sound { get; private set; }
         readonly AnimationCurve envelope;
-        public HitFeedbackSnapshot(HitFeedbackProfile profile)
+        public HitFeedbackSnapshot(HitFeedbackProfile profile, AudioClip soundOverride = null)
         {
             attackerHitstop = profile.attackerHitstop; victimHitstop = profile.victimHitstop;
             shakeDuration = profile.shakeDuration; shakeAmplitude = profile.shakeAmplitude; shakeFrequency = profile.shakeFrequency;
             impactPrefab = profile.impactPrefab; bloodPrefab = profile.bloodPrefab; impactOffset = profile.impactOffset;
             impactAttachment = profile.impactAttachment;
-            alignToNormal = profile.alignToNormal; effectLifetime = profile.effectLifetime; sound = profile.sound; volume = profile.volume;
+            alignToNormal = profile.alignToNormal; effectLifetime = profile.effectLifetime; volume = profile.volume;
+            sound = soundOverride ? soundOverride : profile.sound;
             envelope = new AnimationCurve(profile.shakeEnvelope.keys)
             { preWrapMode = profile.shakeEnvelope.preWrapMode, postWrapMode = profile.shakeEnvelope.postWrapMode };
         }
         public float EvaluateEnvelope(float time) => envelope.Evaluate(time);
+
+        internal HitFeedbackSnapshot WithSound(AudioClip clip)
+        {
+            if (sound == clip) return this;
+            var result = (HitFeedbackSnapshot)MemberwiseClone();
+            result.sound = clip;
+            return result;
+        }
     }
 }

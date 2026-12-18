@@ -31,8 +31,10 @@ namespace CombatEditor.Authoring
         readonly List<float> originalAudioTimes = new List<float>();
         readonly List<Vector2> originalEffects = new List<Vector2>();
         readonly Dictionary<string, int> originalEffectLanes = new Dictionary<string, int>();
+        readonly List<Vector2> originalTrackingRanges = new List<Vector2>();
+        readonly Dictionary<string, int> originalTrackingLanes = new Dictionary<string, int>();
         readonly List<float> originalMarkers = new List<float>();
-        Vector2 originalSustain, originalResume, originalTracking;
+        Vector2 originalSustain, originalResume;
         float originalRecord;
         public event Action<float> Scrubbed;
         public event Action Changed;
@@ -45,12 +47,14 @@ namespace CombatEditor.Authoring
         List<CombatBuffCue> Buffs => action?.buffCues?.FindAll(item => item != null) ?? new List<CombatBuffCue>();
         List<CombatAudioCue> Audios => action?.audioCues?.FindAll(item => item != null) ?? new List<CombatAudioCue>();
         List<CombatEffectCue> Effects => action?.effectCues?.FindAll(item => item != null) ?? new List<CombatEffectCue>();
+        List<CombatAttackTracking> TrackingWindows => action?.trackingWindows?.FindAll(item => item?.enabled == true) ?? new List<CombatAttackTracking>();
         public CombatBuffBranch SelectedBuffBranch => FindBuffBranch(track, trackId, buffBranchId);
         public CombatWindow SelectedWindow => action?.windows?.Find(item => item != null && item.id == trackId);
         public CombatInterruptWindow SelectedInterruptWindow => action?.interruptWindows?.Find(item => item != null && item.id == trackId);
         public CombatBuffCue SelectedBuff => action?.buffCues?.Find(item => item != null && item.id == trackId);
         public CombatAudioCue SelectedAudio => action?.audioCues?.Find(item => item != null && item.id == trackId);
         public CombatEffectCue SelectedEffect => action?.effectCues?.Find(item => item != null && item.id == trackId);
+        public CombatAttackTracking SelectedTracking => action?.trackingWindows?.Find(item => item?.enabled == true && item.id == trackId);
         static bool BuffIsPoint(CombatBuffCue buff) => buff != null && (buff.mode == CombatBuffCueMode.PointTimed || buff.mode == CombatBuffCueMode.ActionStart);
         static string BuffTrackLabel(CombatBuffCue buff)
         {
@@ -84,11 +88,14 @@ namespace CombatEditor.Authoring
             ActionComboGroup?.sharedTransitions?.Exists(item => item != null && item.id == trackId) == true;
         public CombatSyncMarker SelectedSyncMarker => action?.syncMarkers?.Find(item => item != null && item.id == trackId);
         public bool SelectSustain() => SelectBehavior(CombatTimelineItem.Sustain, HasSustain);
-        public bool SelectTracking() => SelectBehavior(CombatTimelineItem.Tracking, HasTracking);
+        public bool SelectTracking(string id = null)
+        {
+            id ??= action?.trackingWindows?.Find(item => item?.enabled == true)?.id;
+            return id != null && SelectItem(CombatTimelineItem.Tracking, id);
+        }
         public bool AddTrackingAtCursor()
         {
             if (!set || action == null) return false;
-            if (HasTracking) return SelectTracking();
             AddTracking(cursor); return true;
         }
         public bool SelectActivation() => SelectBehavior(CombatTimelineItem.Activation, HasActivation);
@@ -148,7 +155,7 @@ namespace CombatEditor.Authoring
                 int index = buffBranchEntries.FindIndex(IsSelectedBranch);
                 if (index >= 0) return BaseRowCount + index;
             }
-            int row = track == CombatTimelineItem.Tracking ? TrackingRow : track == CombatTimelineItem.Sustain ? SustainRow : track == CombatTimelineItem.ComboRecordPoint ? RecordRow : track == CombatTimelineItem.ComboResumeWindow ? ResumeRow : -1;
+            int row = track == CombatTimelineItem.Tracking ? TrackingRow(trackId) : track == CombatTimelineItem.Sustain ? SustainRow : track == CombatTimelineItem.ComboRecordPoint ? RecordRow : track == CombatTimelineItem.ComboResumeWindow ? ResumeRow : -1;
             if (track == CombatTimelineItem.Transition) { int index = EffectiveTransitions.FindIndex(item => item.id == trackId); if (index >= 0) row = FirstTransitionRow + index; }
             else if (track == CombatTimelineItem.InterruptWindow) { int index = InterruptWindows.FindIndex(item => item.id == trackId); if (index >= 0) row = FirstInterruptRow + index; }
             else if (track == CombatTimelineItem.Buff) { int index = Buffs.FindIndex(item => item.id == trackId); if (index >= 0) row = FirstBuffRow + index; }
@@ -191,7 +198,6 @@ namespace CombatEditor.Authoring
             if (Mathf.Abs(next - offset) > .01f) scroll.scrollOffset = new Vector2(scroll.scrollOffset.x, next);
         }
         bool HasSustain => action?.sustain?.enabled == true;
-        bool HasTracking => action?.tracking?.enabled == true;
         bool HasRecord => action != null && !string.IsNullOrEmpty(action.comboGroupId) && action.comboRecordMode == CombatComboRecordMode.TimelinePoint;
         bool HasResume => action != null && action.comboResumePolicy != CombatComboResumePolicy.Disabled &&
             action.comboResumePolicy == CombatComboResumePolicy.Window;
@@ -267,11 +273,20 @@ namespace CombatEditor.Authoring
         int FirstTransitionRow => FirstBuffRow + BuffRowCount + (HasSyncMarkers ? 1 : 0);
         int FirstInterruptRow => FirstTransitionRow + EffectiveTransitions.Count;
         int BehaviorRow => FirstInterruptRow + InterruptWindows.Count;
-        int TrackingRow => HasTracking ? BehaviorRow : -1;
-        int SustainRow => BehaviorRow + (HasTracking ? 1 : 0);
+        int FirstTrackingRow => BehaviorRow;
+        int TrackingRowCount => LaneCount(TrackingLanes(TrackingWindows));
+        int[] TrackingLanes(List<CombatAttackTracking> windows) => PackLanes(windows, item => item.id, item => item.start, item => item.end,
+            CombatTimelineItem.Tracking, originalTrackingLanes);
+        int TrackingRow(string id)
+        {
+            var windows = TrackingWindows;
+            int index = windows.FindIndex(item => item.id == id);
+            return index < 0 ? -1 : FirstTrackingRow + TrackingLanes(windows)[index];
+        }
+        int SustainRow => FirstTrackingRow + TrackingRowCount;
         int RecordRow => SustainRow + (HasSustain ? 1 : 0);
         int ResumeRow => RecordRow + (HasRecord ? 1 : 0);
-        int BaseRowCount => BehaviorRow + (HasTracking ? 1 : 0) + (HasSustain ? 1 : 0) + (HasRecord ? 1 : 0) + (HasResume ? 1 : 0);
+        int BaseRowCount => ResumeRow + (HasResume ? 1 : 0);
         public bool SelectTransition(string id)
         {
             if (action == null || !EffectiveTransitions.Exists(item => item.id == id)) return false;
@@ -343,7 +358,7 @@ namespace CombatEditor.Authoring
             : track == CombatTimelineItem.CameraShot ? SelectedCameraRange
             : track == CombatTimelineItem.SyncMarker && SelectedSyncMarker != null ? new Vector2(SelectedSyncMarker.time, SelectedSyncMarker.time)
             : track == CombatTimelineItem.Sustain && HasSustain ? new Vector2(action.sustain.start, action.sustain.end)
-            : track == CombatTimelineItem.Tracking && HasTracking ? new Vector2(action.tracking.start, action.tracking.end)
+            : track == CombatTimelineItem.Tracking && SelectedTracking != null ? new Vector2(SelectedTracking.start, SelectedTracking.end)
             : track == CombatTimelineItem.ComboRecordPoint && HasRecord ? new Vector2(action.comboRecordTime, action.comboRecordTime)
             : track == CombatTimelineItem.ComboResumeWindow && HasResume ? new Vector2(action.comboResumeStart, action.comboResumeEnd) : Vector2.zero;
         public CombatTimeline()
@@ -402,7 +417,7 @@ namespace CombatEditor.Authoring
                 track == CombatTimelineItem.CameraShot && SelectedCameraShot == null ||
                 track == CombatTimelineItem.Activation && !HasActivation ||
                 track == CombatTimelineItem.SyncMarker && SelectedSyncMarker == null ||
-                track == CombatTimelineItem.Sustain && !HasSustain || track == CombatTimelineItem.Tracking && !HasTracking || track == CombatTimelineItem.ComboRecordPoint && !HasRecord ||
+                track == CombatTimelineItem.Sustain && !HasSustain || track == CombatTimelineItem.Tracking && SelectedTracking == null || track == CombatTimelineItem.ComboRecordPoint && !HasRecord ||
                 track == CombatTimelineItem.ComboResumeWindow && !HasResume)
             { track = CombatTimelineItem.Action; trackId = null; }
             UpdateLabels(); canvas.MarkDirtyRepaint();
@@ -485,7 +500,17 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < interrupts.Count; i++)
                 AddRowLabel("打断 " + interrupts[i].displayName, FirstInterruptRow + i, "打断-" + interrupts[i].id);
             if (HasSustain) { AddRowLabel("持续维持", SustainRow, "持续维持"); AddBarLabel(action.sustain.playback == CombatSustainPlayback.Loop ? "循环维持" : "保持姿态", action.sustain.start, action.sustain.end, SustainRow); }
-            if (HasTracking) { AddRowLabel("攻击追踪", TrackingRow, "攻击追踪"); AddBarLabel("转向／接近目标", action.tracking.start, action.tracking.end, TrackingRow); }
+            var trackingWindows = TrackingWindows;
+            var trackingLanes = TrackingLanes(trackingWindows);
+            int trackingRowCount = LaneCount(trackingLanes);
+            for (int i = 0; i < trackingRowCount; i++)
+                AddRowLabel(i == 0 ? "攻击追踪" : "攻击追踪 " + (i + 1), FirstTrackingRow + i,
+                    i == 0 ? "攻击追踪" : "攻击追踪-" + (i + 1), i == 0 ? (Action)(() => AddTrackingAtCursor()) : null);
+            for (int i = 0; i < trackingWindows.Count; i++)
+            {
+                var window = trackingWindows[i];
+                AddBarLabel("转向／接近目标", window.start, window.end, FirstTrackingRow + trackingLanes[i]);
+            }
             if (HasRecord) { AddRowLabel("连招记录点", RecordRow, "连招记录点"); AddPointLabel("记录第 " + action.comboStage + " 段", action.comboRecordTime, RecordRow); }
             if (HasResume) { AddRowLabel("恢复连招", ResumeRow, "恢复连招"); AddBarLabel("允许攻击恢复连招", action.comboResumeStart, action.comboResumeEnd, ResumeRow); }
             float trimStart = dragging && track == CombatTimelineItem.Animation ? action.clipStart - originalClipStart : 0;
@@ -691,7 +716,14 @@ namespace CombatEditor.Authoring
                     IsWorkspaceSelected(CombatTimelineItem.InterruptWindow,window.id));
             }
             if (HasSustain) Bar(p, action.sustain.start, action.sustain.end, SustainRow, new Color(.44f,.35f,.66f), IsWorkspaceSelected(CombatTimelineItem.Sustain));
-            if (HasTracking) Bar(p, action.tracking.start, action.tracking.end, TrackingRow, new Color(.28f,.5f,.42f), IsWorkspaceSelected(CombatTimelineItem.Tracking));
+            var trackingWindows = TrackingWindows;
+            var trackingLanes = TrackingLanes(trackingWindows);
+            for (int i = 0; i < trackingWindows.Count; i++)
+            {
+                var window = trackingWindows[i];
+                Bar(p, window.start, window.end, FirstTrackingRow + trackingLanes[i], new Color(.28f,.5f,.42f),
+                    IsWorkspaceSelected(CombatTimelineItem.Tracking, window.id));
+            }
             if (HasRecord) Marker(p, action.comboRecordTime, IsWorkspaceSelected(CombatTimelineItem.ComboRecordPoint), RecordRow);
             if (HasResume) Bar(p, action.comboResumeStart, action.comboResumeEnd, ResumeRow, new Color(.45f,.39f,.20f), IsWorkspaceSelected(CombatTimelineItem.ComboResumeWindow));
             if (cursor >= viewStart && cursor <= viewStart + VisibleDuration)
@@ -825,7 +857,7 @@ namespace CombatEditor.Authoring
                     "\n只授权当前动作的打断时机；战斗动作沿用各自入口输入。拖动两端调整时间。";
             }
             if (HasSustain && Hit(point, action.sustain.start, action.sustain.end, SustainRow)) return "持续维持段：进入段 → 循环或保持姿态 → 退出段。";
-            if (HasTracking && Hit(point, action.tracking.start, action.tracking.end, TrackingRow)) return "攻击追踪：只在此区间转向或接近已选目标；拖动两端调整时间，点击编辑幅度与速度。";
+            if (HitTracking(point) != null) return "攻击追踪：只在此区间转向或接近已选目标；拖动两端调整时间，点击编辑幅度与速度。";
             if (HasRecord && Hit(point, action.comboRecordTime, action.comboRecordTime, RecordRow)) return "连招记录点：到达此时刻才记录本段普攻。";
             if (HasResume && Hit(point, action.comboResumeStart, action.comboResumeEnd, ResumeRow)) return "此窗口允许当前动作被恢复攻击打断；是否保留连招段数由记忆策略决定。";
             return "空白处拖动预览；右键添加 Buff、动作跳转、打断窗口或其他时间窗口。";
@@ -897,11 +929,20 @@ namespace CombatEditor.Authoring
                 track = CombatTimelineItem.InterruptWindow; trackId = window.id; originalStart = window.start; originalEnd = window.end;
             }
             if (HasSustain && Hit(point, action.sustain.start, action.sustain.end, SustainRow)) { track = CombatTimelineItem.Sustain; originalStart = action.sustain.start; originalEnd = action.sustain.end; }
-            if (HasTracking && Hit(point, action.tracking.start, action.tracking.end, TrackingRow)) { track = CombatTimelineItem.Tracking; originalStart = action.tracking.start; originalEnd = action.tracking.end; }
+            if (HitTracking(point) is CombatAttackTracking tracking)
+            { track = CombatTimelineItem.Tracking; trackId = tracking.id; originalStart = tracking.start; originalEnd = tracking.end; }
             if (HasRecord && Hit(point, action.comboRecordTime, action.comboRecordTime, RecordRow)) { track = CombatTimelineItem.ComboRecordPoint; originalStart = originalEnd = action.comboRecordTime; }
             if (HasResume && Hit(point, action.comboResumeStart, action.comboResumeEnd, ResumeRow)) { track = CombatTimelineItem.ComboResumeWindow; originalStart = action.comboResumeStart; originalEnd = action.comboResumeEnd; }
             UpdateLabels(); canvas.MarkDirtyRepaint(); RevealSelection(); SelectionChanged?.Invoke();
             ScrubCameraKeyframe();
+        }
+        CombatAttackTracking HitTracking(Vector2 point)
+        {
+            var windows = TrackingWindows;
+            var lanes = TrackingLanes(windows);
+            for (int i = windows.Count - 1; i >= 0; i--)
+                if (Hit(point, windows[i].start, windows[i].end, FirstTrackingRow + lanes[i])) return windows[i];
+            return null;
         }
         public void ClearSelection()
         {
@@ -1024,7 +1065,7 @@ namespace CombatEditor.Authoring
             if (track == CombatTimelineItem.CameraShot && SelectedCameraShot is CombatCameraShot shot) { shot.startTime = start; shot.endTime = end; }
             if (track == CombatTimelineItem.SyncMarker && SelectedSyncMarker != null) SelectedSyncMarker.time = start;
             if (track == CombatTimelineItem.Sustain && HasSustain) { action.sustain.start = start; action.sustain.end = end; }
-            if (track == CombatTimelineItem.Tracking && HasTracking) { action.tracking.start = start; action.tracking.end = end; }
+            if (track == CombatTimelineItem.Tracking && SelectedTracking is CombatAttackTracking tracking) { tracking.start = start; tracking.end = end; }
             if (track == CombatTimelineItem.ComboRecordPoint && HasRecord) action.comboRecordTime = start;
             if (track == CombatTimelineItem.ComboResumeWindow && HasResume) { action.comboResumeStart = start; action.comboResumeEnd = end; }
         }
@@ -1037,7 +1078,13 @@ namespace CombatEditor.Authoring
             if (action.effectCues != null) foreach (var cue in action.effectCues) originalEffects.Add(cue == null ? Vector2.zero : new Vector2(cue.start, cue.end));
             SnapshotCameraShots();
             originalSustain = action.sustain == null ? Vector2.zero : new Vector2(action.sustain.start, action.sustain.end);
-            originalTracking = action.tracking == null ? Vector2.zero : new Vector2(action.tracking.start, action.tracking.end);
+            originalTrackingRanges.Clear(); originalTrackingLanes.Clear();
+            var trackingWindows = TrackingWindows;
+            var trackingLanes = TrackingLanes(trackingWindows);
+            for (int i = 0; i < trackingWindows.Count; i++)
+                if (trackingWindows[i].id != null) originalTrackingLanes[trackingWindows[i].id] = trackingLanes[i];
+            if (action.trackingWindows != null) foreach (var window in action.trackingWindows)
+                originalTrackingRanges.Add(window == null ? Vector2.zero : new Vector2(window.start, window.end));
             originalResume = new Vector2(action.comboResumeStart, action.comboResumeEnd); originalRecord = action.comboRecordTime;
         }
         float MaxClipStart(float maximum) => action.clip ? Mathf.Min(maximum, Mathf.Max(0, action.clip.length - Frame)) : maximum;
@@ -1075,7 +1122,12 @@ namespace CombatEditor.Authoring
                 for (int i = 0; i < action.syncMarkers.Count && i < markers.Count; i++)
                     if (action.syncMarkers[i] != null) action.syncMarkers[i].time = Mathf.Clamp(markers[i], 0, action.duration);
             if (HasSustain) { var range = ClampRange(originalSustain); action.sustain.start = range.x; action.sustain.end = range.y; }
-            if (HasTracking) { var range = ClampRange(originalTracking); action.tracking.start = range.x; action.tracking.end = range.y; }
+            for (int i = 0; i < (action.trackingWindows?.Count ?? 0) && i < originalTrackingRanges.Count; i++)
+            {
+                var window = action.trackingWindows[i];
+                if (window?.enabled != true) continue;
+                var range = ClampRange(originalTrackingRanges[i]); window.start = range.x; window.end = range.y;
+            }
             if (HasResume) { var range = ClampRange(originalResume); action.comboResumeStart = range.x; action.comboResumeEnd = range.y; }
             action.comboRecordTime = Mathf.Clamp(originalRecord, 0, action.duration);
         }
@@ -1178,7 +1230,7 @@ namespace CombatEditor.Authoring
                     menu.AppendAction("转为本动作独立窗口", _ => { if (CurrentAction()) { track = kind; trackId = id; OverrideSelectedSharedTransition(); } });
                     menu.AppendAction("本动作禁用此共享窗口", _ => { if (CurrentAction()) { track = kind; trackId = id; DisableSelectedSharedTransition(); } });
                 }
-                else if (kind == CombatTimelineItem.Window || kind == CombatTimelineItem.Transition || kind == CombatTimelineItem.InterruptWindow || kind == CombatTimelineItem.SyncMarker || kind == CombatTimelineItem.Buff || kind == CombatTimelineItem.Audio || kind == CombatTimelineItem.Effect || kind == CombatTimelineItem.CameraShot)
+                else if (kind == CombatTimelineItem.Window || kind == CombatTimelineItem.Transition || kind == CombatTimelineItem.InterruptWindow || kind == CombatTimelineItem.SyncMarker || kind == CombatTimelineItem.Buff || kind == CombatTimelineItem.Audio || kind == CombatTimelineItem.Effect || kind == CombatTimelineItem.CameraShot || kind == CombatTimelineItem.Tracking)
                 {
                     menu.AppendAction("复制所选", _ => { if (CurrentAction()) { track = kind; trackId = id; cameraKeyframeId = null; DuplicateSelection(); } });
                     menu.AppendAction("删除所选", _ => { if (CurrentAction()) { track = kind; trackId = id; cameraKeyframeId = null; DeleteSelection(); } });
@@ -1187,7 +1239,7 @@ namespace CombatEditor.Authoring
                 }
                 if (kind == CombatTimelineItem.Activation && action.skill?.enabled == true)
                     menu.AppendAction("删除启动配置", _ => { if (CurrentAction()) RemoveActivation(); });
-                if (kind == CombatTimelineItem.Tracking || kind == CombatTimelineItem.Sustain || kind == CombatTimelineItem.ComboRecordPoint || kind == CombatTimelineItem.ComboResumeWindow)
+                if (kind == CombatTimelineItem.Sustain || kind == CombatTimelineItem.ComboRecordPoint || kind == CombatTimelineItem.ComboResumeWindow)
                     menu.AppendAction("删除所选", _ => { if (CurrentAction()) { track = kind; trackId = id; DeleteSelection(); } });
                 if (kind == CombatTimelineItem.CameraShot) AddCameraKeyframeMenu(menu, point, CurrentAction, id);
                 AddOverlappingSelectionMenu(menu, point, CurrentAction);
@@ -1206,7 +1258,7 @@ namespace CombatEditor.Authoring
                 menu.AppendAction("添加窗口/" + CombatText.WindowNames[i], _ => { if (CurrentAction()) AddWindow(windowKind, time); });
             }
             menu.AppendAction("添加窗口/打断", _ => { if (CurrentAction()) AddInterruptWindow(time); });
-            if (!HasTracking) menu.AppendAction("添加窗口/攻击追踪", _ => { if (CurrentAction()) AddTracking(time); });
+            menu.AppendAction("添加窗口/攻击追踪", _ => { if (CurrentAction()) AddTracking(time); });
             menu.AppendAction("添加窗口/演出镜头", _ => { if (CurrentAction()) AddCameraShot(time); });
             menu.AppendAction("添加窗口/Buff/时间点触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.PointTimed, time); });
             menu.AppendAction("添加窗口/Buff/区间触发", _ => { if (CurrentAction()) AddBuff(CombatBuffCueMode.ConditionRange, time); });
@@ -1473,7 +1525,7 @@ namespace CombatEditor.Authoring
             entry = default;
             return false;
         }
-        bool SelectBuffBranch(CombatTimelineItem kind, string parentId, string branchId)
+        internal bool SelectBuffBranch(CombatTimelineItem kind, string parentId, string branchId)
         {
             if (FindBuffBranch(kind, parentId, branchId) == null) return false;
             EndDrag(); ResetWorkspaceSelection();
@@ -1540,12 +1592,12 @@ namespace CombatEditor.Authoring
         }
         void AddTracking(float time)
         {
-            if (HasTracking) { SelectTracking(); return; }
             var range = NewRange(time);
             Mutate("添加攻击追踪", () =>
             {
-                action.tracking = action.tracking ?? new CombatAttackTracking(); action.tracking.enabled = true;
-                action.tracking.start = range.x; action.tracking.end = range.y; track = CombatTimelineItem.Tracking; trackId = null;
+                var window = new CombatAttackTracking { enabled = true, start = range.x, end = range.y };
+                (action.trackingWindows ??= new List<CombatAttackTracking>()).Add(window);
+                track = CombatTimelineItem.Tracking; trackId = window.id;
             });
         }
         void DuplicateSelection()
@@ -1581,6 +1633,11 @@ namespace CombatEditor.Authoring
             {
                 var copy = SelectedEffect.Copy(); copy.id = Guid.NewGuid().ToString("N"); copy.name = CueName(copy.name, "特效") + " 副本";
                 Mutate("复制特效", () => { action.effectCues.Add(copy); trackId = copy.id; });
+            }
+            else if (track == CombatTimelineItem.Tracking && SelectedTracking != null)
+            {
+                var copy = SelectedTracking.Copy(); copy.id = Guid.NewGuid().ToString("N");
+                Mutate("复制攻击追踪", () => { action.trackingWindows.Add(copy); trackId = copy.id; });
             }
             else if (track == CombatTimelineItem.CameraShot && SelectedCameraShot != null)
                 DuplicateCameraShot(SelectedCameraShot);
@@ -1628,8 +1685,8 @@ namespace CombatEditor.Authoring
                 Mutate("删除同步标记", () => { action.syncMarkers.Remove(SelectedSyncMarker); track = CombatTimelineItem.Action; trackId = null; });
             else if (track == CombatTimelineItem.Sustain && HasSustain)
                 Mutate("删除持续维持段", () => { action.sustain.enabled = false; track = CombatTimelineItem.Action; trackId = null; });
-            else if (track == CombatTimelineItem.Tracking && HasTracking)
-                Mutate("删除攻击追踪", () => { action.tracking.enabled = false; track = CombatTimelineItem.Action; trackId = null; });
+            else if (track == CombatTimelineItem.Tracking && SelectedTracking != null)
+                Mutate("删除攻击追踪", () => { action.trackingWindows.Remove(SelectedTracking); track = CombatTimelineItem.Action; trackId = null; });
             else if (track == CombatTimelineItem.ComboRecordPoint && HasRecord)
                 Mutate("删除连招记录点", () => { action.comboRecordMode = CombatComboRecordMode.Started; track = CombatTimelineItem.Action; trackId = null; });
             else if (track == CombatTimelineItem.ComboResumeWindow && HasResume)

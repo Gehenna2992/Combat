@@ -412,7 +412,7 @@ MonoBehaviour:
       parryable: 1
       attack:
         strength: 0
-        poiseDamage: 0
+        poiseDamage: 1
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
@@ -423,6 +423,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -430,7 +434,8 @@ MonoBehaviour:
       outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      hitSoundOverride: {fileID: 8300000, guid: 7c3aa7a263e20d7479e66db9c8edf27b, type: 3}
       buffBranches:
       - id: 60a73fc6b6644d4cb4d234031b7345e7
         displayName: 0buff
@@ -2673,7 +2678,7 @@ MonoBehaviour:
       parryable: 1
       attack:
         strength: 0
-        poiseDamage: 0
+        poiseDamage: 1
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
@@ -2684,6 +2689,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -2691,7 +2700,8 @@ MonoBehaviour:
       outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      hitSoundOverride: {fileID: 8300000, guid: 3b9332eb4e958754a9a2ce7ad8342188, type: 3}
       buffBranches:
       - id: 60a73fc6b6644d4cb4d234031b7345e7
         displayName: 0buff
@@ -5314,7 +5324,7 @@ MonoBehaviour:
       parryable: 1
       attack:
         strength: 0
-        poiseDamage: 0
+        poiseDamage: 1
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
@@ -5325,6 +5335,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -5332,7 +5346,8 @@ MonoBehaviour:
       outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      hitSoundOverride: {fileID: 8300000, guid: 2bd343f6c7192cb4f8f9bdf29a42cbe6, type: 3}
       buffBranches:
       - id: 60a73fc6b6644d4cb4d234031b7345e7
         displayName: 0buff
@@ -8887,6 +8902,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -8895,6 +8914,7 @@ MonoBehaviour:
       damageRules: []
       effectRules: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows:
@@ -9504,7 +9524,7 @@ MonoBehaviour:
       parryable: 1
       attack:
         strength: 1
-        poiseDamage: 0
+        poiseDamage: 1
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
@@ -9515,18 +9535,21 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
       impactAngle: 0
       outcomeFeedbacks:
-      - outcome: 0
-        feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
       - outcome: 5
         feedback: {fileID: 11400000, guid: 0688b08fb9e14bdc8a3b3d752fa51fa9, type: 2}
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      hitSoundOverride: {fileID: 8300000, guid: 2c9be03b70ed49348a8039fef366b1fc, type: 3}
       buffBranches: []
       requireBuffBranch: 0
     - id: a276cff3536d430a9670549165deee9d
@@ -9552,7 +9575,7 @@ MonoBehaviour:
       parryable: 1
       attack:
         strength: 0
-        poiseDamage: 0
+        poiseDamage: 1
         guardDamage: 0
         forceGuardBreak: 0
         bypassSuperArmor: 0
@@ -9563,6 +9586,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -9570,7 +9597,8 @@ MonoBehaviour:
       outcomeFeedbacks: []
       damageRules: []
       effectRules: []
-      feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      feedback: {fileID: 11400000, guid: c1f7b0c4dde1bbf49b19effa0cfb05ff, type: 2}
+      hitSoundOverride: {fileID: 8300000, guid: 2c9be03b70ed49348a8039fef366b1fc, type: 3}
       buffBranches:
       - id: 60a73fc6b6644d4cb4d234031b7345e7
         displayName: 0buff
@@ -13388,6 +13416,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -13396,6 +13428,7 @@ MonoBehaviour:
       damageRules: []
       effectRules: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -13420,8 +13453,8 @@ MonoBehaviour:
       displayName: "\u65B0\u52A8\u4F5C\u8DF3\u8F6C"
       targetId: fa5ea7acea1649319134e384c6c02aec
       targetModuleId: 
-      start: 1.6500001
-      end: 4.4333334
+      start: 1.6333334
+      end: 4.416667
       priority: 0
       bufferSeconds: 0.2
       preInput:

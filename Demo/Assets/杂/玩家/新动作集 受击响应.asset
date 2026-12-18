@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: "\u65B0\u52A8\u4F5C\u96C6 \u53D7\u51FB\u54CD\u5E94"
   aliases: reaction response defense poise super armor
   initialPoise: 0
-  poiseRecoveryPerSecond: 0
+  poiseRecoveryDelay: 2
   superArmorTag: state.superArmor
   rules:
   - id: 0b584241de744bc6b4cff6b4d9b9e73c

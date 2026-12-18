@@ -15,5 +15,6 @@ namespace CombatEditor
         [Min(.01f)] public float autoFollowFallbackSpeed = 3.5f;
         public float initialHealth = 100;
         public float initialResource = 100;
+        public CombatSimulationBodySettings simulationBody = new CombatSimulationBodySettings();
     }
 }

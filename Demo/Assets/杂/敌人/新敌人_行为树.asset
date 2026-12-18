@@ -282,7 +282,7 @@ MonoBehaviour:
   - id: 4129552270234136a43e2d3e8f3df5a6
     displayName: "\u6982\u7387\u9009\u62E9 Probability Selector"
     aliases: behavior node
-    position: {x: 121.84113, y: -508.67377}
+    position: {x: 115.97227, y: -492.24094}
     kind: 10
     children:
     - f12fd3cde95a4160aee7d9867d9b5b0c

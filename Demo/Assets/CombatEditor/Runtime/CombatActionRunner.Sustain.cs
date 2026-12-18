@@ -54,12 +54,14 @@ namespace CombatEditor
         {
             // Process authored effect boundaries in chronological order, including a frame that crosses several cues.
             var boundaries = new List<float>();
-            var tracking = instance.Definition.tracking;
-            if (tracking?.enabled == true)
-            {
-                if (tracking.start > instance.Time && tracking.start < next) boundaries.Add(tracking.start);
-                if (tracking.end > instance.Time && tracking.end < next) boundaries.Add(tracking.end);
-            }
+            bool hasTracking = instance.Definition.HasAttackTracking;
+            if (hasTracking)
+                foreach (var tracking in instance.Definition.trackingWindows)
+                {
+                    if (tracking?.enabled != true) continue;
+                    if (tracking.start > instance.Time && tracking.start < next) boundaries.Add(tracking.start);
+                    if (tracking.end > instance.Time && tracking.end < next) boundaries.Add(tracking.end);
+                }
             foreach (var cue in instance.Definition.buffCues)
             {
                 if (cue.start > instance.Time && cue.start < next) boundaries.Add(cue.start);
@@ -72,14 +74,12 @@ namespace CombatEditor
                 if (cue.start > instance.Time && cue.start < next) boundaries.Add(cue.start);
                 if (cue.end > instance.Time && cue.end < next) boundaries.Add(cue.end);
             }
-            bool sampleAllWindows = instance.Definition.buffCues.Count > 0 || instance.Definition.windows.Exists(window => window.effectRules.Count > 0);
+            bool sampleAllWindows = instance.Definition.buffCues.Count > 0 || instance.Definition.windows.Exists(window => window.HasHitEffects);
             foreach (var window in instance.Definition.windows)
                 {
                     // Root queries sample a crossed window once. Exact boundary poses are
                     // needed only when tracking, animated mounts, sweeps or repeated hits use them.
-                    bool sampleHitPoses = window.kind == CombatWindowKind.Hit && (tracking?.enabled == true ||
-                        window.detection != null && (window.detection.sweep ||
-                            window.detection.attachment != CombatEffectAttachment.ActorRoot || window.detection.repeatInterval > 0));
+                    bool sampleHitPoses = window.kind == CombatWindowKind.Hit && (hasTracking || window.RequiresHitPoseSamples);
                     if (!sampleAllWindows && !sampleHitPoses && window.buffBranches?.Count is not > 0) continue;
                     if(window.start>instance.Time&&window.start<next)boundaries.Add(window.start);
                     if(window.end>instance.Time&&window.end<next)boundaries.Add(window.end);
@@ -254,9 +254,8 @@ namespace CombatEditor
                 { allowed = Mathf.Max(0, Resource / definition.resourcePerSecond); reason = "持续动作资源耗尽"; target = definition.exhaustedActionId; charge = false; }
                 float phaseTime = definition.playback == CombatSustainPlayback.Loop ? Mathf.Max(0, definition.end - instance.Time) / action.playbackSpeed : float.PositiveInfinity;
                 float advanced = Mathf.Min(allowed, phaseTime);
-                bool requiresPoseSamples = action.tracking?.enabled == true || action.windows.Exists(window => window.kind == CombatWindowKind.Hit &&
-                    window.detection != null && (window.detection.sweep || window.detection.attachment != CombatEffectAttachment.ActorRoot || window.detection.repeatInterval > 0));
-                double fullCycles = !requiresPoseSamples && action.buffCues.Count == 0 && action.audioCues.Count == 0 && action.effectCues.Count == 0 && !action.windows.Exists(window => window.effectRules.Count > 0) && definition.playback == CombatSustainPlayback.Loop && instance.Time == definition.start && phaseTime > 0
+                bool requiresPoseSamples = action.HasAttackTracking || action.windows.Exists(window => window.RequiresHitPoseSamples);
+                double fullCycles = !requiresPoseSamples && action.buffCues.Count == 0 && action.audioCues.Count == 0 && action.effectCues.Count == 0 && !action.windows.Exists(window => window.HasHitEffects) && definition.playback == CombatSustainPlayback.Loop && instance.Time == definition.start && phaseTime > 0
                     ? Math.Floor(allowed / (double)phaseTime) : 0;
                 if (fullCycles >= 2) advanced = Mathf.Min(allowed, (float)(fullCycles * phaseTime));
                 instance.SustainTime = AccumulateSeconds(instance.SustainTime, advanced);

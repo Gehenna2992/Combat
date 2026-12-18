@@ -56,6 +56,7 @@ namespace CombatEditor.Authoring
             ["impactPrefab"]="受击特效预制体", ["bloodPrefab"]="飙血预制体", ["impactOffset"]="接触点局部偏移",
             ["impactAttachment"]="特效挂载方式",
             ["alignToNormal"]="沿接触法线生成", ["effectLifetime"]="特效寿命（秒）", ["sound"]="命中音效", ["volume"]="音量",
+            ["hitSoundOverride"]="普通命中音效覆盖",
             ["actionSet"]="动作集", ["animator"]="动画组件", ["playerInput"]="读取玩家输入", ["health"]="生命值",
             ["resource"]="动作资源", ["initialHealth"]="初始生命值", ["hitLayers"]="命中检测层", ["feedbackCamera"]="反馈镜头",
             ["player"]="攻击方角色", ["target"]="受击方角色"
@@ -101,8 +102,8 @@ namespace CombatEditor.Authoring
             ["offset"]="镜头位置（米）", ["lookAtOffset"]="注视点（米）",
             ["repeatOnLoop"]="维持段每圈重播", ["attachment"]="特效挂点类型", ["bone"]="人形骨骼", ["transformPath"]="模型节点路径",
             ["positionOffset"]="挂点局部位置（米）", ["rotationOffset"]="挂点局部朝向（度）", ["follow"]="持续跟随挂点",
-            ["initialPoise"]="初始韧性（零为关闭）", ["poiseRecoveryPerSecond"]="每秒韧性恢复", ["superArmorTag"]="霸体标签",
-            ["rules"]="受击响应规则", ["targetSelection"]="自动选敌设置", ["tracking"]="攻击追踪", ["detection"]="命中范围检测",
+            ["initialPoise"]="初始韧性（零为关闭）", ["poiseRecoveryDelay"]="破韧恢复时间（秒）", ["superArmorTag"]="霸体标签",
+            ["rules"]="受击响应规则", ["targetSelection"]="自动选敌设置", ["trackingWindows"]="攻击追踪窗口", ["detection"]="命中范围检测",
             ["distance"]="选敌距离（米）", ["height"]="高度（米）", ["size"]="盒体尺寸（米）", ["shape"]="检测形状",
             ["preferCurrent"]="优先保留有效目标", ["requireLineOfSight"]="过滤被遮挡目标", ["obstacleLayers"]="遮挡检测层",
             ["rotate"]="转向目标", ["approach"]="靠近目标", ["maxTurnDegrees"]="最大转向幅度（度）", ["turnSpeed"]="转向速度（度／秒）",

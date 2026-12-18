@@ -577,6 +577,8 @@ namespace CombatEditor
             var branch = SelectBuffBranch(source.buffBranches);
             resolved = branch != null ? source.ApplyBranch(branch) : source.requireBuffBranch ? null : source;
             instance.resolvedHitWindows.Add(source.id, resolved);
+            if (branch != null && instance.activeWindows.Contains(source.id))
+                States.Acquire(source.kind, WindowToken(instance, source), resolved);
             return resolved;
         }
 
@@ -753,10 +755,15 @@ namespace CombatEditor
             {
                 bool active = IsWindowActive(instance, window, time);
                 var currentWindow = window;
-                if (window.kind == CombatWindowKind.Hit && window.requireBuffBranch)
+                if (window.kind == CombatWindowKind.Hit)
                 {
                     // Resolve on the first hit sample, after Buff cues and input at this time have been applied.
-                    active = active && instance.resolvedHitWindows.TryGetValue(window.id, out currentWindow) && currentWindow != null;
+                    if (instance.resolvedHitWindows.TryGetValue(window.id, out var resolved))
+                    {
+                        currentWindow = resolved;
+                        active = active && resolved != null;
+                    }
+                    else if (window.requireBuffBranch) active = false;
                 }
                 if (active && instance.activeWindows.Add(window.id)) States.Acquire(window.kind, WindowToken(instance, window), currentWindow);
                 if (!active && instance.activeWindows.Remove(window.id)) States.Release(window.kind, WindowToken(instance, window));

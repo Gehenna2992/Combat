@@ -140,24 +140,27 @@ namespace CombatEditor.Authoring
             var item = !cameraProfileViewing && !reactionProfileViewing && !targetSelectionViewing && !enemyOverviewViewing && string.IsNullOrEmpty(enemyNodeId) &&
                 timeline?.SelectionKind == CombatTimelineItem.Window && timeline.SelectedWindow?.kind == CombatWindowKind.Hit ? timeline.SelectedWindow : null;
             var branch = timeline?.SelectedBuffBranch as CombatHitBuffBranch;
-            if (item != null && branch != null)
+            var effective = item != null && branch != null ? item.ApplyBranch(branch) : item;
+            bool editable = item != null && hitInspectorPage == 0 && (branch == null || branch.Overrides(CombatHitSettingsPage.Attack));
+            var owner = set; string actionId = Selected?.id, windowId = item?.id, branchId = branch?.id;
+            preview.SetHitEdit(item == null ? null : Selected, effective, editable ? value =>
             {
-                preview.SetHitEdit(Selected, item.ApplyBranch(branch), null, CombatHitEditMode.None);
-                return;
-            }
-            var owner = set; string actionId = Selected?.id, windowId = item?.id;
-            preview.SetHitEdit(item == null ? null : Selected, item, value =>
-            {
-                if (!this || set != owner || Selected?.id != actionId || cameraProfileViewing || targetSelectionViewing || reactionProfileViewing || enemyOverviewViewing ||
-                    timeline?.SelectionKind != CombatTimelineItem.Window || timeline.SelectionId != windowId) return;
-                var current = Selected.windows?.Find(candidate => candidate != null && candidate.id == windowId);
-                if (current == null) return;
+                if (!this || !owner || set != owner || Selected?.id != actionId || cameraProfileViewing || targetSelectionViewing || reactionProfileViewing || enemyOverviewViewing ||
+                    timeline?.SelectionKind != CombatTimelineItem.Window || timeline.SelectionId != windowId || timeline.SelectedBuffBranch?.id != branchId) return;
+                var current = timeline.SelectedWindow;
+                var currentBranch = timeline.SelectedBuffBranch as CombatHitBuffBranch;
+                var settings = currentBranch == null ? current : currentBranch.Overrides(CombatHitSettingsPage.Attack) ? currentBranch.settings : null;
+                if (settings == null) return;
                 Undo.RecordObject(owner, "调整命中范围");
-                current.detection = current.detection ?? new CombatHitDetection();
-                current.center = value.center; current.radius = value.radius;
-                current.detection.rotationOffset = value.rotationOffset; current.detection.size = value.size; current.detection.height = value.height;
+                settings.detection ??= new CombatHitDetection();
+                settings.center = effective.center = value.center;
+                settings.radius = effective.radius = value.radius;
+                effective.detection = settings.detection;
+                settings.detection.rotationOffset = value.rotationOffset;
+                settings.detection.size = value.size;
+                settings.detection.height = value.height;
                 EditorUtility.SetDirty(owner); detail?.MarkDirtyRepaint(); Validate(); Repaint();
-            }, item == null || hitInspectorPage != 0 ? CombatHitEditMode.None : hitPlacementMode);
+            } : null, editable ? hitPlacementMode : CombatHitEditMode.None);
         }
 
     }

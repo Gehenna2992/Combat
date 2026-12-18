@@ -1767,6 +1767,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -1800,6 +1804,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 11400000, guid: b2dc0dc8d67947a681f8a40acc31416c, type: 2}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -1826,7 +1831,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 921736dd11b74bb6bb88dff428f9ae00
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 0.76666665
+      end: 1.05
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 1995890d8f354511aba22237637b4164
@@ -4111,6 +4129,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -4144,6 +4166,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 11400000, guid: 4f2aba2634a6e5840bb00ececdd8d354, type: 2}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -4163,7 +4186,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: f72269410fe24cf1933c965c2115f9aa
+      name: "\u62A1\u9524\u7834\u7A7A\u6270\u52A8"
+      start: 2.1833334
+      end: 2.5166667
+      prefab: {fileID: 7226101311410641689, guid: fdb3f2a12cd642bf8ddc993245ff72fa, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        R Clavicle/Bip001 R UpperArm/Bip001 R Forearm/Bip001 R Hand/Bip001 Prop1/HullCollider_Weapon
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions:
     - id: 07021cc0e29546638c1b84bb3ee40069
@@ -7087,6 +7123,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -7122,6 +7162,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     - id: 63505b46f4c74ea786ec11c830f081f4
@@ -7159,6 +7200,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -7192,6 +7237,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     - id: 86bd5fff9da04cfcb3bb218f1741a477
@@ -7229,6 +7275,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -7262,6 +7312,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -7288,7 +7339,46 @@ MonoBehaviour:
       volume: 0.9
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 7bf68eb5a406410eb63f0f5470c32d7e
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 0.75
+      end: 1.05
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    - id: d5544ff6e76145dcbde0b109a6f07786
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 2
+      end: 2.35
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    - id: b691e090b2fb43db9518a134182d31cd
+      name: "\u62A1\u9524\u7834\u7A7A\u6270\u52A8"
+      start: 3.8833334
+      end: 4.2
+      prefab: {fileID: 7226101311410641689, guid: fdb3f2a12cd642bf8ddc993245ff72fa, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        R Clavicle/Bip001 R UpperArm/Bip001 R Forearm/Bip001 R Hand/Bip001 Prop1/HullCollider_Weapon
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 7a2315c6916d42f09f7b1c88d1b98e1c
@@ -9753,6 +9843,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -9786,6 +9880,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     - id: 3e734bb91fe74adcb66142b86ba18c74
@@ -9823,6 +9918,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -9856,6 +9955,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -9889,7 +9989,33 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 65dde1d1b4aa49f5a2deeb6d92b84487
+      name: "\u62A1\u9524\u7834\u7A7A\u6270\u52A8"
+      start: 1.05
+      end: 1.3166667
+      prefab: {fileID: 7226101311410641689, guid: fdb3f2a12cd642bf8ddc993245ff72fa, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        R Clavicle/Bip001 R UpperArm/Bip001 R Forearm/Bip001 R Hand/Bip001 Prop1/HullCollider_Weapon
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
+    - id: 1b2a200610e84014bc1ece50dfb12301
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 2.9333334
+      end: 3.2333333
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 16b2d05c71304d10a57cc94b27d62f4c
@@ -11994,6 +12120,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -12027,6 +12157,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -12053,7 +12184,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 44b163fd291f4b759803cf402d26f397
+      name: "\u62A1\u9524\u7834\u7A7A\u6270\u52A8"
+      start: 1.5166667
+      end: 1.8
+      prefab: {fileID: 7226101311410641689, guid: fdb3f2a12cd642bf8ddc993245ff72fa, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        R Clavicle/Bip001 R UpperArm/Bip001 R Forearm/Bip001 R Hand/Bip001 Prop1/HullCollider_Weapon
+      positionOffset: {x: 0, y: 0, z: 0}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions:
     - id: 90a0f4f1e81448e8a6d42adaa5038cd5
@@ -13825,6 +13969,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -13858,6 +14006,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -13877,7 +14026,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: f58e666bb983496fa1a686b64ab6e46d
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 0.6166667
+      end: 0.9
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 6b24f737ddb941aeb9c0e853a254e4e0
@@ -16012,6 +16174,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -16045,6 +16211,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -16071,7 +16238,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 4c8a882863f144208c11a815ef53e235
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 1.7833333
+      end: 2.0333333
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 85dd1bccd2c34f38b497c909500c8d8d
@@ -18092,6 +18272,10 @@ MonoBehaviour:
         blockedDamageMultiplier: 0
         resourceMultiplier: 1
         maximumStrength: 2
+        armorMode: 0
+        armorHitLimit: 3
+        armorPoise: 100
+        armorBreakActionId: 
         parryAttackerStun: 0.2
         perfectDodgeThreatRadius: 0
       impactDirection: 0
@@ -18125,6 +18309,7 @@ MonoBehaviour:
         attributeChanges: []
         opportunities: []
       feedback: {fileID: 0}
+      hitSoundOverride: {fileID: 0}
       buffBranches: []
       requireBuffBranch: 0
     interruptWindows: []
@@ -18144,7 +18329,20 @@ MonoBehaviour:
       volume: 1
       repeatOnLoop: 1
       buffBranches: []
-    effectCues: []
+    effectCues:
+    - id: 721286ff4e7144a4af51b6a3b88732cf
+      name: "\u6325\u62F3\u7834\u7A7A\u6270\u52A8"
+      start: 1.4333333
+      end: 1.6666666
+      prefab: {fileID: 7226101311410641689, guid: 5efcc64e39f94d639c9e7f9455f14308, type: 3}
+      attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bip001
+        L Clavicle/Bip001 L UpperArm/Bip001 L Forearm/Bip001 L Hand
+      positionOffset: {x: 0.17, y: 0.05, z: -0.07}
+      rotationOffset: {x: 0, y: 0, z: 0}
+      follow: 1
+      buffBranches: []
     cameraShots: []
     transitions: []
   - id: 175ef64ec28d471ea657ea091a830c9c

@@ -175,9 +175,35 @@ namespace CombatEditor
                 foreach (var window in action.windows ?? new List<CombatWindow>())
                 {
                     if (window == null) continue;
-                    int first = errors.Count;
-                    ValidateHitRules(action, window, set.abilityLibrary, attributes, errors, name + window.displayName + "：");
-                    locations?.Bind(first, errors.Count, action, window);
+                    string label = name + window.displayName + "：";
+                    if (window.kind != CombatWindowKind.Hit && (window.damageRules?.Count > 0 || window.effectRules?.Count > 0))
+                    {
+                        locations?.Bind(errors.Count, errors.Count + 1, action, window);
+                        errors.Add(label + "只有命中窗口能够配置伤害强化和命中效果规则");
+                    }
+                    ValidateDamage(window, window, label);
+                    ValidateEffects(window, window, label);
+                    if (window.kind != CombatWindowKind.Hit || window.buffBranches == null) continue;
+                    foreach (var branch in window.buffBranches)
+                    {
+                        if (branch?.enabled != true) continue;
+                        string branchLabel = name + window.displayName + "／" + branch.displayName + "：";
+                        if (branch.Overrides(CombatHitSettingsPage.Attack)) ValidateDamage(branch.settings, branch, branchLabel);
+                        if (branch.Overrides(CombatHitSettingsPage.Effects)) ValidateEffects(branch.settings, branch, branchLabel);
+                    }
+
+                    void ValidateDamage(CombatHitSettings settings, object item, string prefix)
+                    {
+                        int first = errors.Count;
+                        ValidateDamageRules(settings.damageRules, set.abilityLibrary, attributes, errors, prefix);
+                        locations?.Bind(first, errors.Count, action, item, nameof(settings.damageRules));
+                    }
+                    void ValidateEffects(CombatHitSettings settings, object item, string prefix)
+                    {
+                        int first = errors.Count;
+                        ValidateEffectRules(settings.effectRules, set.abilityLibrary, attributes, errors, prefix);
+                        locations?.Bind(first, errors.Count, action, item, nameof(settings.effectRules));
+                    }
                 }
                 if (action.buffCues == null) { errors.Add(name + "状态效果时间轴列表不能为空"); continue; }
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -238,7 +264,7 @@ namespace CombatEditor
                     locations?.Bind(first, errors.Count, action, cue);
                 }
             }
-            errors.AddRange(CombatOpportunityValidation.Validate(set));
+            CombatOpportunityValidation.Append(set, errors, locations);
         }
 
         static void ValidateActionSkill(CombatAction action, CombatAbilityLibrary library, HashSet<string> attributes,
@@ -266,15 +292,12 @@ namespace CombatEditor
             ValidateEffectConditionReferences(skill.conditions, library, errors, name + "启动配置：");
         }
 
-        static void ValidateHitRules(CombatAction action, CombatWindow window, CombatAbilityLibrary library,
+        static void ValidateDamageRules(List<CombatAbilityDamageRule> rules, CombatAbilityLibrary library,
             HashSet<string> attributes, List<string> errors, string name)
         {
-            if (window.damageRules == null) errors.Add(name + "条件伤害强化列表不能为空");
-            if (window.effectRules == null) errors.Add(name + "命中效果规则列表不能为空");
-            if (window.kind != CombatWindowKind.Hit && (window.damageRules?.Count > 0 || window.effectRules?.Count > 0))
-                errors.Add(name + "只有命中窗口能够配置伤害强化和命中效果规则");
+            if (rules == null) { errors.Add(name + "条件伤害强化列表不能为空"); return; }
             var damageIds = new HashSet<string>();
-            foreach (var rule in window.damageRules ?? new List<CombatAbilityDamageRule>())
+            foreach (var rule in rules)
             {
                 if (rule == null) { errors.Add(name + "存在空伤害强化规则"); continue; }
                 string label = name + rule.displayName + "：";
@@ -284,8 +307,14 @@ namespace CombatEditor
                 ValidateEffectConditionReferences(rule.conditions, library, errors, label);
                 ValidateRequiredAbility(rule.requiredAbilityId, library, errors, label);
             }
+        }
+
+        static void ValidateEffectRules(List<CombatHitEffectRule> rules, CombatAbilityLibrary library,
+            HashSet<string> attributes, List<string> errors, string name)
+        {
+            if (rules == null) { errors.Add(name + "命中效果规则列表不能为空"); return; }
             var effectIds = new HashSet<string>();
-            foreach (var rule in window.effectRules ?? new List<CombatHitEffectRule>())
+            foreach (var rule in rules)
             {
                 if (rule == null) { errors.Add(name + "存在空命中效果规则"); continue; }
                 string label = name + rule.displayName + "：";

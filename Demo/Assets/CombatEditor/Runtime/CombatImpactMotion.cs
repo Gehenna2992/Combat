@@ -9,7 +9,8 @@ namespace CombatEditor
     // the slash. These samples never participate in collision or sweep queries.
     public sealed class CombatImpactMotion
     {
-        readonly Dictionary<string, (float time, Vector3 center)> samples = new Dictionary<string, (float, Vector3)>();
+        readonly Dictionary<(string windowId, string branchId), (float time, Vector3 center)> samples =
+            new Dictionary<(string windowId, string branchId), (float time, Vector3 center)>();
         CombatActionInstance owner;
         int loops;
 
@@ -32,16 +33,31 @@ namespace CombatEditor
             Begin(instance);
             foreach (var window in instance.Definition.windows)
             {
-                if (window.kind != CombatWindowKind.Hit || previous >= window.end ||
-                    instance.Time < window.start - 1f / 60f || !Tracks(window)) continue;
+                if (window.kind != CombatWindowKind.Hit || previous >= window.end || instance.Time < window.start - 1f / 60f) continue;
+                if (instance.resolvedHitWindows.TryGetValue(window.id, out var resolved))
+                {
+                    if (resolved != null) Capture(resolved);
+                    continue;
+                }
+                if (!window.requireBuffBranch) Capture(window);
+                // Branch selection occurs after motion and presentation. Save each possible lead-in pose.
+                if (window.buffBranches != null)
+                    foreach (var branch in window.buffBranches)
+                        if (branch?.enabled == true) Capture(window.ApplyBranch(branch));
+            }
+
+            void Capture(CombatWindow window)
+            {
+                if (!Tracks(window)) return;
+                var key = (window.id, window.resolvedBuffBranchId);
                 // Normal playback already saved the previous pose in Sample. A transition
                 // can also enter midway through the hit window with no previous pose.
-                if (samples.TryGetValue(window.id, out var last) &&
+                if (samples.TryGetValue(key, out var last) &&
                     (last.time == previous || (instance.Time - previous < .003f &&
-                        last.time < previous && instance.Time - last.time <= .035f))) continue;
+                        last.time < previous && instance.Time - last.time <= .035f))) return;
                 if (CombatHitGeometry.TryResolve(root, animator, window, out var pose, out _))
-                    samples[window.id] = (previous, Quaternion.Inverse(root.rotation) * (pose.center - root.position));
-                else samples.Remove(window.id);
+                    samples[key] = (previous, Quaternion.Inverse(root.rotation) * (pose.center - root.position));
+                else samples.Remove(key);
             }
         }
 
@@ -51,8 +67,9 @@ namespace CombatEditor
             if (!Tracks(window)) return default;
             Begin(instance);
             var center = Quaternion.Inverse(rotation) * (pose.center - position);
-            bool found = samples.TryGetValue(window.id, out var last);
-            samples[window.id] = (instance.Time, center);
+            var key = (window.id, window.resolvedBuffBranchId);
+            bool found = samples.TryGetValue(key, out var last);
+            samples[key] = (instance.Time, center);
             return found && instance.Time > last.time ? center - last.center : default;
         }
 

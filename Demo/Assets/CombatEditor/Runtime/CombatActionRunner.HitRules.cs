@@ -119,8 +119,9 @@ namespace CombatEditor
                 if (Current != instance) return;
                 if (window.kind != CombatWindowKind.Hit || previous >= window.end || time < window.end ||
                     !playback.sampledWindows.Contains(window.id) || !playback.finishedWindows.Add(window.id)) continue;
-                if (!playback.confirmedWindows.Contains(window.id))
-                    ApplyWindowEffectRules(instance, window, null, CombatHitEffectTrigger.Miss);
+                if (playback.confirmedWindows.Contains(window.id)) continue;
+                var effective = instance.resolvedHitWindows.TryGetValue(window.id, out var resolved) ? resolved : window;
+                if (effective != null) ApplyWindowEffectRules(instance, effective, null, CombatHitEffectTrigger.Miss);
             }
         }
 

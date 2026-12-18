@@ -35,15 +35,35 @@ namespace CombatEditor
         public static List<string> Validate(CombatActionSet set)
         {
             var errors = new List<string>();
-            if (!set) return errors;
+            Append(set, errors, null);
+            return errors;
+        }
+
+        internal static void Append(CombatActionSet set, List<string> errors, CombatValidationLocations locations)
+        {
+            if (!set) return;
             foreach (var action in CombatConfigurationValidation.CollectActions(set, new List<string>()))
                 foreach (var window in action?.windows ?? new List<CombatWindow>())
-                    foreach (var rule in window?.effectRules ?? new List<CombatHitEffectRule>())
-                        ValidateReferences(rule?.opportunities, set, errors, action.displayName + "／" + window.displayName + "：");
+                {
+                    if (window == null) continue;
+                    string label = action.displayName + "／" + window.displayName;
+                    CheckRules(window.effectRules, action, window, label + "：");
+                    if (window.kind != CombatWindowKind.Hit || window.buffBranches == null) continue;
+                    foreach (var branch in window.buffBranches)
+                        if (branch?.enabled == true && branch.Overrides(CombatHitSettingsPage.Effects))
+                            CheckRules(branch.settings.effectRules, action, branch, label + "／" + branch.displayName + "：");
+                }
             if (set.abilityLibrary)
                 foreach (var rule in set.abilityLibrary.stateRules ?? new List<CombatStateRule>())
                     ValidateReferences(rule?.opportunities, set, errors, rule?.displayName + "：");
-            return errors;
+
+            void CheckRules(List<CombatHitEffectRule> rules, CombatAction action, object item, string label)
+            {
+                if (rules == null) return;
+                int first = errors.Count;
+                foreach (var rule in rules) ValidateReferences(rule?.opportunities, set, errors, label);
+                locations?.Bind(first, errors.Count, action, item, nameof(CombatHitSettings.effectRules));
+            }
         }
 
         static void ValidateReferences(List<CombatActionOpportunity> opportunities, CombatActionSet set, List<string> errors, string name)

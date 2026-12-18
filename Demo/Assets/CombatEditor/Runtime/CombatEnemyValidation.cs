@@ -13,21 +13,26 @@ namespace CombatEditor
 
         /// <summary>训练目标可省略行为树；已指定的行为树始终完整校验。</summary>
         public static List<string> Validate(CombatEnemyDefinition enemy, bool requireBehaviorTree)
+            => Validate(enemy, requireBehaviorTree, true);
+
+        internal static List<string> Validate(CombatEnemyDefinition enemy, bool requireBehaviorTree, bool useBehavior)
         {
-            var errors = ValidateSettings(enemy);
+            var errors = ValidateSettings(enemy, useBehavior);
             if (!enemy) return errors;
             errors.AddRange(CombatValidation.Validate(enemy.actionSet));
-            if (requireBehaviorTree || enemy.behaviorTree) errors.AddRange(Validate(enemy.behaviorTree, enemy.actionSet));
+            if (useBehavior && (requireBehaviorTree || enemy.behaviorTree)) errors.AddRange(Validate(enemy.behaviorTree, enemy.actionSet));
             return errors;
         }
 
-        public static List<string> ValidateSettings(CombatEnemyDefinition enemy)
+        public static List<string> ValidateSettings(CombatEnemyDefinition enemy) => ValidateSettings(enemy, true);
+
+        static List<string> ValidateSettings(CombatEnemyDefinition enemy, bool useBehavior)
         {
             var errors = new List<string>();
             if (!enemy) { errors.Add("未选择敌人配置"); return errors; }
             if (!CombatValidation.Finite(enemy.initialHealth) || enemy.initialHealth <= 0) errors.Add("敌人初始生命必须是有限正数");
             if (!CombatValidation.Finite(enemy.initialResource) || enemy.initialResource < 0) errors.Add("敌人初始资源必须是有限非负数");
-            if (enemy.autoFollowPlayer)
+            if (useBehavior && enemy.autoFollowPlayer)
             {
                 if (!Nonnegative(enemy.autoFollowStopDistance)) errors.Add("战斗自动追踪的停止距离必须为有限非负数");
                 if (!CombatValidation.Finite(enemy.autoFollowFallbackSpeed) || enemy.autoFollowFallbackSpeed <= 0)

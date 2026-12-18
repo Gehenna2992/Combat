@@ -229,7 +229,20 @@ namespace CombatEditor.Authoring
             timelineTab=new ToolbarToggle(){text="动作时间轴",name="时间轴标签",value=true};tabs.Add(timelineTab);
             graphTab=new ToolbarToggle(){text="动作关系图",name="关系图标签"};tabs.Add(graphTab);graphShown=false;
             timelineTab.RegisterValueChangedCallback(_=>ShowEditorTab(true));graphTab.RegisterValueChangedCallback(_=>ShowEditorTab(false));
-            timeline.SelectionChanged+=()=>{EndCameraShotPlacement();ClearEnemyDetailContext();reactionProfileViewing=false;targetSelectionViewing=false;inspectorScroll=Vector2.zero;feedbackExpanded=false;feedbackEditorOutcome=-1;if(timeline.SelectionKind==CombatTimelineItem.CameraShot)SetCameraShotPreview(true);UpdateDetails();HandlePresentationSelection();};
+            timeline.SelectionChanged += () =>
+            {
+                EndCameraShotPlacement();
+                ClearEnemyDetailContext();
+                reactionProfileViewing = false;
+                targetSelectionViewing = false;
+                inspectorScroll = Vector2.zero;
+                if (hitBranchConditions != null) hitBranchConditions.scrollOffset = Vector2.zero;
+                feedbackExpanded = false;
+                feedbackEditorOutcome = -1;
+                if (timeline.SelectionKind == CombatTimelineItem.CameraShot) SetCameraShotPreview(true);
+                UpdateDetails();
+                HandlePresentationSelection();
+            };
             timeline.Scrubbed+=Seek;timeline.Changed+=()=>{EndCameraShotPlacement();relationships.Bind(set,selected);UpdateDetails();if(Selected!=null){scrub.highValue=Selected.duration;if(transitionViewing)RefreshTransitionPreview(preview?.TransitionCursor??0);else Seek(Mathf.Min(scrub.value,Selected.duration));}Validate();PublishGraphEdits();};
             status=new Label();status.style.whiteSpace=WhiteSpace.Normal;status.style.fontSize=11;editArea.Add(status);
             var right=new VisualElement(){name="配置区域"};right.style.minWidth=260;detailsSplit.Add(right);
@@ -250,7 +263,7 @@ namespace CombatEditor.Authoring
                 if(string.IsNullOrEmpty(message))diagnostics?.ClearGroup(group);
                 else{diagnostics?.SetGroup(group,new[]{CombatDiagnosticEntry.Error("batch","时间轴成组编辑",message,set)});diagnostics?.ShowSeverity(CombatDiagnosticSeverity.Error);}
             };
-            BuildHitInspectorTabs(right);
+            BuildHitInspector(right);
             detail=new IMGUIContainer(DrawDetails){name="所选项配置"};detail.style.flexGrow=1;right.Add(detail);
             RefreshAll();SetWorkbenchPageCore(showLocomotion,showEnemy);if(EnemyMode)ShowEnemyOverview();
             FinishConsoleBuild();BindPaneLayouts();
@@ -311,6 +324,7 @@ namespace CombatEditor.Authoring
         {
             using var moduleContext=ChineseInspector.BeginModuleContext(ObservedPlayRunner() ?? (EnemyMode?preview?.World?.target?.runner:preview?.World?.player?.runner));
             if(TryDrawEnemyDetails())return;
+            if(playerOverviewViewing){DrawPlayerOverview();return;}
             if(cameraProfileViewing){DrawCameraSettings();return;}
             if(targetSelectionViewing){DrawTargetSelectionSettings();return;}
             if(reactionProfileViewing){DrawReactionProfileDetails();return;}
@@ -328,7 +342,9 @@ namespace CombatEditor.Authoring
                     DrawSustainDetails(property.FindPropertyRelative("sustain"));
                     break;
                 case CombatTimelineItem.Tracking:
-                    DrawTrackingDetails(property.FindPropertyRelative("tracking"));
+                    int trackingIndex = Selected.trackingWindows?.FindIndex(window => window?.enabled == true && window.id == timeline.SelectionId) ?? -1;
+                    if (trackingIndex >= 0)
+                        DrawTrackingDetails(property.FindPropertyRelative("trackingWindows").GetArrayElementAtIndex(trackingIndex));
                     break;
                 case CombatTimelineItem.ComboRecordPoint:
                 case CombatTimelineItem.ComboResumeWindow:
@@ -362,12 +378,12 @@ namespace CombatEditor.Authoring
                     if(windowIndex>=0)
                     {
                         var window=property.FindPropertyRelative("windows").GetArrayElementAtIndex(windowIndex);
-                        if(timeline.SelectedBuffBranch!=null) DrawSelectedHitBuffBranch(window);
+                        if(timeline.SelectedBuffBranch is CombatHitBuffBranch branch) DrawSelectedHitBuffBranch(window, branch);
                         else
                         {
                             DrawFields(window,"displayName","kind");
                             if(window.FindPropertyRelative("kind").intValue==(int)CombatWindowKind.Hit)
-                                DrawSelectedHitWindow(window,serialized);
+                                DrawHitPage(window);
                             else DrawSelectedDefenseWindow(window);
                         }
                     }
@@ -397,8 +413,7 @@ namespace CombatEditor.Authoring
                     bakeMotion=DrawActionOverview(property,serialized);
                     break;
             }
-            if(serialized.ApplyModifiedProperties())
-            {RefreshSelection();RefreshList();if(transitionViewing)RefreshTransitionPreview(preview?.TransitionCursor??0);else Seek(Mathf.Min(scrub.value,Selected.duration));}
+            if (serialized.ApplyModifiedProperties()) RefreshAfterDetailsEdit();
             if(bakeMotion)
             {
                 if(CombatRootMotionBaker.TryBake(ActionPreviewModel,Selected,Mathf.Clamp(set.authoringFps,1,240),out var data,out var reason))
@@ -408,6 +423,14 @@ namespace CombatEditor.Authoring
             EditorGUIUtility.labelWidth=previousLabelWidth;
             EditorGUILayout.EndVertical();
             EditorGUILayout.EndScrollView();
+        }
+
+        void RefreshAfterDetailsEdit()
+        {
+            RefreshSelection();
+            RefreshList();
+            if (transitionViewing) RefreshTransitionPreview(preview?.TransitionCursor ?? 0);
+            else Seek(Mathf.Min(scrub.value, Selected.duration));
         }
 
         bool DrawMotion(SerializedProperty action)
@@ -437,9 +460,10 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.HelpBox("提取动画根位移与水平转向，并检查骨架中的重复位移。烘焙不会修改模型、动画或当前场景。",MessageType.None);
             }
             else EditorGUILayout.HelpBox("基础位移保持位置与朝向。",MessageType.None);
-            if(Selected.tracking?.enabled==true)
+            int trackingCount = Selected.trackingWindows?.Count(window => window?.enabled == true) ?? 0;
+            if(trackingCount>0)
             {
-                EditorGUILayout.LabelField("目标修正",$"已配置攻击追踪 · {Selected.tracking.start:0.###}～{Selected.tracking.end:0.###} 秒",EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField("目标修正",$"已配置 {trackingCount} 段攻击追踪",EditorStyles.wordWrappedMiniLabel);
                 if(GUILayout.Button("编辑攻击追踪")){action.serializedObject.ApplyModifiedProperties();timeline.SelectTracking();action.serializedObject.Update();}
             }
             else EditorGUILayout.LabelField("需要转向或靠近敌人时，在时间轴右键添加“攻击追踪”。",EditorStyles.wordWrappedMiniLabel);
@@ -458,8 +482,13 @@ namespace CombatEditor.Authoring
             UpdateInspectorNavigation();
             UpdateEffectEditor();
             UpdateHitEditor();
-            if(UpdateEnemyDetailHeader())return;
             UpdateHitInspectorTabs();
+            if(UpdateEnemyDetailHeader())return;
+            if(playerOverviewViewing)
+            {
+                detailTitle.text="玩家概要";
+                rangeEditor.style.display=DisplayStyle.None;transitionTools.style.display=DisplayStyle.None;detail?.MarkDirtyRepaint();Repaint();return;
+            }
             if(cameraProfileViewing)
             {
                 detailTitle.text=set?"摄像机镜头 · "+(set.cameraProfile?set.cameraProfile.displayName:"默认镜头"):"摄像机镜头";
@@ -807,7 +836,7 @@ namespace CombatEditor.Authoring
             diagnostics?.ClearGroup(DiagnosticGroup(group));
             preview?.Pause();preview?.PauseTransition();
             CombatSimulationWindow.Open(player,simulationPlayerPrefab?simulationPlayerPrefab:playerPreviewModel,
-                EnemyMode?enemy:null,EnemyMode?enemyPreviewModel:null,targetDistance,previewLightIntensity);
+                enemy,enemyPreviewModel,targetDistance,previewLightIntensity,startWithConfiguredEnemy: EnemyMode);
         }
         CombatActionRunner ObservedPlayRunner()
         {

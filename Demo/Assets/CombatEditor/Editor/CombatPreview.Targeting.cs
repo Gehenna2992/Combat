@@ -35,10 +35,12 @@ namespace CombatEditor.Authoring
             var source = enemyDefinition ? target : player;
             var other = enemyDefinition ? player : target;
             var actor = World == null ? null : (enemyDefinition ? World.target : World.player);
-            var action = actor?.runner.Current?.Definition ?? pose;
+            var instance = actor?.runner.Current;
+            var action = instance?.Definition ?? pose;
             var settings = actor?.targetSelection ?? set.targetSelection;
             bool selecting = settings?.enabled == true;
-            bool tracking = action?.tracking?.enabled == true;
+            bool tracking = action?.HasAttackTracking == true;
+            var activeTracking = action?.ActiveTrackingWindow(instance?.Time ?? Cursor);
             if (!source || !other || !other.activeSelf || (!selecting && !tracking)) return;
             var camera = renderer.camera;
             var color = new Color(.35f, .7f, .85f, .6f);
@@ -109,7 +111,7 @@ namespace CombatEditor.Authoring
                     var targetColor = targetValid ? new Color(.4f, 1, .65f) : new Color(1, .7f, .3f);
                     Line(origin, point, targetColor, 2);
                     const int segments = 32; float radius = .45f;
-                    if (tracking && action.tracking.approach) radius = Mathf.Max(.05f, action.tracking.stopDistance);
+                    if (activeTracking?.approach == true) radius = Mathf.Max(.05f, activeTracking.stopDistance);
                     for (int i = 0; i < segments; i++)
                     {
                         float a = i * Mathf.PI * 2 / segments, b = (i + 1) * Mathf.PI * 2 / segments;

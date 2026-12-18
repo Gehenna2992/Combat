@@ -39,13 +39,15 @@ namespace CombatEditor
             }
             if (!actual && !threat) return;
             if (!instance.RegisterHit(window.id, victimId, window.detection?.repeatInterval ?? 0)) return;
-            float incomingAngle = CombatHitResolver.IncomingAngle(victim.rotation, source.position - victim.position);
-            float attackerAngle = CombatHitResolver.IncomingAngle(source.rotation, victim.position - source.position);
+            Vector3 towardVictim = victim.position - source.position;
+            float incomingAngle = CombatHitResolver.IncomingAngle(victim.rotation, -towardVictim);
+            float attackerAngle = CombatHitResolver.IncomingAngle(source.rotation, towardVictim);
+            Vector3 knockbackDirection = CombatHitResolver.KnockbackDirection(towardVictim, source.rotation * Vector3.forward);
             float multiplier = source.runner.AbilityDamageMultiplier(instance, window, victim);
             if (source.runner.Current != instance || source.health <= 0) return;
             var result = CombatHitResolver.Resolve(window, source.runner, victim.runner, incomingAngle, point, normal,
                 instance.Serial, source.runner.InputTime, multiplier, !actual, attackerAngle, instance.HitIndex(window.id, victimId), impactTravel);
-            if (!CombatHitResolver.Commit(result, source.runner, victim.runner,
+            if (!CombatHitResolver.Commit(result, source.runner, victim.runner, knockbackDirection,
                 () => source.runner.ApplyHitEffects(instance, window, victim, result), delta => victim.position += delta)) return;
             LastHit = result; contacts.Add(result); if (contacts.Count > 200) contacts.RemoveAt(0);
             source.runner.Log(CombatText.Outcome(result.outcome) + "：伤害 " + result.damage + "，窗口 " + window.displayName + "；" + result.reason);

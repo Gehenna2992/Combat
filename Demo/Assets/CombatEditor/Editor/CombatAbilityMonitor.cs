@@ -81,8 +81,10 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField(new GUIContent(label, pair.Key), new GUIContent(pair.Value.ToString("0.##") + "（基础 " + snapshot.BaseAttributes[pair.Key].ToString("0.##") + "）"));
             }
             float maximumPoise = actor.runner.Responses.initialPoise;
-            EditorGUILayout.LabelField(new GUIContent("韧性", "受击削韧；耗尽时允许进入受击动作。初始韧性为零时不启用韧性保护。"),
-                maximumPoise > 0 ? $"{actor.runner.Poise:0.##} / {maximumPoise:0.##}" : "未启用韧性保护");
+            float recoveryRemaining = actor.runner.PoiseRecoveryRemaining;
+            string poise = maximumPoise > 0 ? $"{actor.runner.Poise:0.##} / {maximumPoise:0.##}" : "未启用韧性保护";
+            if (recoveryRemaining > 0) poise += $"（{recoveryRemaining:F2} 秒后回满）";
+            EditorGUILayout.LabelField(new GUIContent("韧性", "削韧归零后开始计时，结束时一次回满。"), poise);
             EditorGUILayout.Space(8); EditorGUILayout.LabelField("状态标签", EditorStyles.boldLabel);
             if(snapshot.Tags.Count==0)EditorGUILayout.LabelField("当前没有状态标签");
             foreach(string tag in snapshot.Tags)EditorGUILayout.SelectableLabel(tag, GUILayout.Height(18));

@@ -71,13 +71,13 @@ namespace CombatEditor
     // The asset is read once when an executor starts, just like its action definitions.
     public sealed class CombatReactionSnapshot
     {
-        public readonly float initialPoise, poiseRecoveryPerSecond;
+        public readonly float initialPoise, poiseRecoveryDelay;
         public readonly string superArmorTag;
         public readonly IReadOnlyList<CombatReactionRule> rules;
         internal CombatReactionSnapshot(CombatReactionProfile profile)
         {
             initialPoise = profile ? profile.initialPoise : 0;
-            poiseRecoveryPerSecond = profile ? profile.poiseRecoveryPerSecond : 0;
+            poiseRecoveryDelay = profile ? profile.poiseRecoveryDelay : 0;
             superArmorTag = profile ? profile.superArmorTag : "state.superArmor";
             rules = profile ? profile.rules.ConvertAll(rule => rule.Copy()).AsReadOnly()
                 : new List<CombatReactionRule>().AsReadOnly();
@@ -106,8 +106,8 @@ namespace CombatEditor
             var profile = set.reactionProfile;
             if (!profile) return;
             string name = profile.displayName + "：";
-            if (!Nonnegative(profile.initialPoise) || !Nonnegative(profile.poiseRecoveryPerSecond))
-                errors.Add(name + "韧性与恢复速度必须是有限非负数");
+            if (!Nonnegative(profile.initialPoise) || !Nonnegative(profile.poiseRecoveryDelay))
+                errors.Add(name + "初始韧性和破韧恢复时间必须是有限非负数");
             if (profile.rules == null) { errors.Add(name + "响应规则列表不能为空"); return; }
             var ids = new HashSet<string>();
             foreach (var rule in profile.rules)
@@ -128,18 +128,8 @@ namespace CombatEditor
         {
             if (window.kind == CombatWindowKind.Hit)
             {
-                var attack = window.attack;
-                if (attack == null) errors.Add(name + "攻击参数不能为空");
-                else if (!Enum.IsDefined(typeof(CombatAttackStrength), attack.strength) || !Nonnegative(attack.poiseDamage) ||
-                    !Nonnegative(attack.guardDamage) || !Nonnegative(attack.knockbackDistance)) errors.Add(name + "攻击强度、削韧、格挡冲击或击退参数无效");
-                if (window.outcomeFeedbacks == null) { errors.Add(name + "结果反馈列表不能为空"); return; }
-                var outcomes = new HashSet<HitOutcome>();
-                foreach (var entry in window.outcomeFeedbacks)
-                {
-                    if (entry == null || !Enum.IsDefined(typeof(HitOutcome), entry.outcome) || !outcomes.Add(entry.outcome))
-                    { errors.Add(name + "结果反馈类型无效或重复"); continue; }
-                    CombatValidation.ValidateFeedback(entry.feedback, errors);
-                }
+                ValidateAttack(window.attack, errors, name);
+                ValidateOutcomeFeedback(window, errors, name);
             }
             else if (window.kind == CombatWindowKind.SuperArmor)
             {
@@ -163,6 +153,25 @@ namespace CombatEditor
                     !Nonnegative(defense.resourceMultiplier) || !Nonnegative(defense.parryAttackerStun) ||
                     !Nonnegative(defense.perfectDodgeThreatRadius) || !Enum.IsDefined(typeof(CombatAttackStrength), defense.maximumStrength))
                     errors.Add(name + "防御角度、削血比例、资源倍率、硬直或威胁范围无效");
+            }
+        }
+
+        internal static void ValidateAttack(CombatAttackParameters attack, List<string> errors, string name)
+        {
+            if (attack == null) errors.Add(name + "攻击参数不能为空");
+            else if (!Enum.IsDefined(typeof(CombatAttackStrength), attack.strength) || !Nonnegative(attack.poiseDamage) ||
+                !Nonnegative(attack.guardDamage) || !Nonnegative(attack.knockbackDistance)) errors.Add(name + "攻击强度、削韧、格挡冲击或击退参数无效");
+        }
+
+        internal static void ValidateOutcomeFeedback(CombatHitSettings settings, List<string> errors, string name)
+        {
+            if (settings.outcomeFeedbacks == null) { errors.Add(name + "结果反馈列表不能为空"); return; }
+            var outcomes = new HashSet<HitOutcome>();
+            foreach (var entry in settings.outcomeFeedbacks)
+            {
+                if (entry == null || !Enum.IsDefined(typeof(HitOutcome), entry.outcome) || !outcomes.Add(entry.outcome))
+                { errors.Add(name + "结果反馈类型无效或重复"); continue; }
+                CombatValidation.ValidateFeedback(entry.feedback, errors, name);
             }
         }
         static bool Nonnegative(float value) => CombatValidation.Finite(value) && value >= 0;

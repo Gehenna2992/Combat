@@ -9,7 +9,7 @@ namespace CombatEditor
         public string displayName = "角色受击响应";
         public string aliases = "reaction response defense poise super armor";
         public float initialPoise;
-        public float poiseRecoveryPerSecond;
+        public float poiseRecoveryDelay = 2f;
         public string superArmorTag = "state.superArmor";
         public List<CombatReactionRule> rules = new List<CombatReactionRule>();
     }

@@ -106,21 +106,22 @@ namespace CombatEditor.Authoring
             graphTab.text=active?"行为树":"动作关系图";graphTab.tooltip=active?"编辑敌人的动作选择、追踪目标和自身 Buff，按 C 添加注释框":"查看动作跳转和连招关系";
             ShowEditorTab(timelineTab.value);RefreshEnemyTree();
         }
-        void ClearEnemyDetailContext(){cameraProfileViewing=false;targetSelectionViewing=false;enemyOverviewViewing=false;enemyNodeId=null;behaviorTreeView?.SetSelectionWithoutNotify(null);}
+        void ClearEnemyDetailContext(){cameraProfileViewing=false;targetSelectionViewing=false;playerOverviewViewing=false;enemyOverviewViewing=false;enemyNodeId=null;behaviorTreeView?.SetSelectionWithoutNotify(null);}
         void ShowEnemyOverview(){if(!EnemyMode)return;ClearEnemyDetailContext();reactionProfileViewing=false;timeline.ClearSelection();enemyOverviewViewing=true;enemyNodeId=null;inspectorScroll=Vector2.zero;UpdateDetails();}
         void RefreshEnemyTree(){behaviorTreeView?.Bind(EnemyMode&&enemy?enemy.behaviorTree:null,set,enemyNodeId);RefreshEnemyBrainView();PublishGraphEdits();}
         void RefreshEnemyBrainView(){if(EnemyMode)behaviorTreeView?.Observe(CombatSimulationHost.Active,enemy,preview?.EnemyBrain);}
+        bool ViewingEnemyDetails => EnemyMode && (enemyOverviewViewing || !string.IsNullOrEmpty(enemyNodeId));
         bool UpdateEnemyDetailHeader()
         {
-            if(!EnemyMode||!enemyOverviewViewing&&string.IsNullOrEmpty(enemyNodeId))return false;
-            hitInspectorTabs.style.display=DisplayStyle.None;rangeEditor.style.display=DisplayStyle.None;transitionTools.style.display=DisplayStyle.None;
+            if(!ViewingEnemyDetails)return false;
+            rangeEditor.style.display=DisplayStyle.None;transitionTools.style.display=DisplayStyle.None;
             var node=enemy?.behaviorTree?.nodes?.Find(item=>item!=null&&item.id==enemyNodeId);
             detailTitle.text=node!=null?"行为节点 · "+node.displayName:enemy?"敌人概要 · "+enemy.displayName:"敌人概要";
             detail?.MarkDirtyRepaint();Repaint();return true;
         }
         bool TryDrawEnemyDetails()
         {
-            if(!EnemyMode||!enemyOverviewViewing&&string.IsNullOrEmpty(enemyNodeId))return false;
+            if(!ViewingEnemyDetails)return false;
             inspectorScroll=EditorGUILayout.BeginScrollView(inspectorScroll);
             EditorGUILayout.BeginVertical(GUILayout.Width(Mathf.Max(180,detail.resolvedStyle.width-22)));
             float old=EditorGUIUtility.labelWidth;EditorGUIUtility.labelWidth=Mathf.Clamp(detail.resolvedStyle.width*.4f,105,135);
@@ -146,6 +147,7 @@ namespace CombatEditor.Authoring
         {
             var serialized=new SerializedObject(enemy);serialized.Update();var previousSet=enemy.actionSet;
             CombatEnemyGUI.DrawDefinition(serialized);
+            DrawSimulationBodySettings(serialized, enemy.simulationBody);
             if(serialized.ApplyModifiedProperties())
             {
                 EditorUtility.SetDirty(enemy);if(previousSet!=enemy.actionSet){set=enemy.actionSet;selected=0;RefreshAll();}

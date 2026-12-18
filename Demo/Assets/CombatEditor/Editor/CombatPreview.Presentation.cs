@@ -53,6 +53,7 @@ namespace CombatEditor.Authoring
         bool manualShake;
         bool soundEnabled = true;
         CombatEffectCue editedEffect;
+        object effectEditIdentity;
         Action<Vector3, Vector3> effectChanged;
         CombatEffectEditMode effectEditMode;
         public int PresentationEffectCount => presentationEffects.Count;
@@ -326,15 +327,14 @@ namespace CombatEditor.Authoring
                 effect.lifetime = profile.effectLifetime; effect.manual = manual;
             }
         }
-        public void AuditionFeedback(HitFeedbackProfile profile, bool blood = true)
+        public void AuditionFeedback(HitFeedbackSnapshot feedback, bool blood = true)
         {
-            if (!profile || renderer == null) return;
-            var snapshot = new HitFeedbackSnapshot(profile);
+            if (feedback == null || renderer == null) return;
             var victim = enemyDefinition ? player : target; var source = enemyDefinition ? target : player;
             var normal = source.transform.position - victim.transform.position;
             if (normal.sqrMagnitude < .00001f) normal = -source.transform.forward;
             normal.Normalize();
-            PlayFeedback(snapshot, victim.transform.position + Vector3.up + normal * .35f, normal, true, blood, AuditionImpactAngle());
+            PlayFeedback(feedback, victim.transform.position + Vector3.up + normal * .35f, normal, true, blood, AuditionImpactAngle());
         }
         public bool TickIdlePresentation(float delta)
         {
@@ -387,10 +387,11 @@ namespace CombatEditor.Authoring
             Sample(time);
         }
         public void SetEffectEdit(CombatEffectCue cue, Action<Vector3, Vector3> changed,
-            CombatEffectEditMode mode = CombatEffectEditMode.Position)
+            CombatEffectEditMode mode = CombatEffectEditMode.Position, object editIdentity = null)
         {
-            if (editedEffect != cue || effectEditMode != mode || changed == null) CancelEffectHandle();
-            editedEffect = cue; effectChanged = changed; effectEditMode = mode;
+            editIdentity ??= cue;
+            if (effectEditIdentity != editIdentity || effectEditMode != mode || changed == null) CancelEffectHandle();
+            editedEffect = cue; effectEditIdentity = editIdentity; effectChanged = changed; effectEditMode = mode;
         }
         public bool TryGetEffectAnchor(CombatEffectCue cue, out Transform anchor, out string reason)
         {

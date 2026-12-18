@@ -22,7 +22,7 @@ namespace CombatEditor
             internal int victimId;
             internal readonly CombatTrackingSession trackingSession = new CombatTrackingSession();
             internal CombatActionInstance trackingInstance;
-            internal string trackingDiagnosticReason;
+            internal (string Id, string Reason) trackingDiagnostic;
             float initialHealth = 100;
             public CombatEffectSystem Effects => runner?.Effects;
             public float health { get => Effects == null ? initialHealth : Effects.GetBase(CombatAttributeKeys.Health); set { initialHealth = value; Effects?.SetBase(CombatAttributeKeys.Health, value); } }

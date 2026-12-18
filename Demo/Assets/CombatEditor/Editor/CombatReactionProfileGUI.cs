@@ -25,8 +25,10 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField("韧性与霸体",EditorStyles.boldLabel);
                 using(new CombatInspectorIndentScope())
                 {
-                    Field(asset,"initialPoise","初始韧性","0 表示关闭韧性保护；大于 0 时，普通受击先削韧，未破韧性时保持当前动作");
-                    if(asset.FindProperty("initialPoise").floatValue>0)Field(asset,"poiseRecoveryPerSecond","每秒韧性恢复");
+                    Field(asset,"initialPoise","初始韧性","同时是开场值和回满后的值。设为 0 关闭韧性保护。");
+                    using (new EditorGUI.DisabledScope(asset.FindProperty("initialPoise").floatValue <= 0))
+                        Field(asset,"poiseRecoveryDelay","破韧恢复时间（秒）",
+                            "韧性降到 0 后开始计时，结束时一次回满。期间普通命中不会延长倒计时或重播受击动作。设为 0 立即回满。");
                     Field(asset,"superArmorTag","霸体标签","持有此标签时抑制普通受击响应；标签可由 Buff 授予。攻击可选择穿透霸体");
                 }
             }

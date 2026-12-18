@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\u65B0\u654C\u4EBA \u52A8\u4F5C\u96C6 \u53D7\u51FB\u54CD\u5E94"
   aliases: reaction response defense poise super armor
-  initialPoise: 0
-  poiseRecoveryPerSecond: 0
+  initialPoise: 3
+  poiseRecoveryDelay: 2
   superArmorTag: state.superArmor
   rules:
   - id: 2110463a9923457691a004cdd40c67c1

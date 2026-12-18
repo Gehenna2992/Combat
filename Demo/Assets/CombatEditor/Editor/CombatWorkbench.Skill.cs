@@ -8,7 +8,7 @@ namespace CombatEditor.Authoring
     public sealed partial class CombatWorkbench
     {
         CombatActionSet hitRuleViewOwner;
-        string hitRuleViewActionId,hitRuleViewWindowId;
+        string hitRuleViewActionId,hitRuleViewPath;
 
         void DrawActionActivation(SerializedProperty action)
         {
@@ -77,7 +77,7 @@ namespace CombatEditor.Authoring
         void DrawHitWindowRules(SerializedProperty window)
         {
             var rules=window.FindPropertyRelative("effectRules");
-            PrepareHitRuleView(rules,set,Selected?.id,window.FindPropertyRelative("id").stringValue);
+            PrepareHitRuleView(rules,set,Selected?.id);
             float previousLabelWidth=EditorGUIUtility.labelWidth,previousFieldWidth=EditorGUIUtility.fieldWidth;
             EditorGUIUtility.labelWidth=Mathf.Min(previousLabelWidth,110);
             EditorGUIUtility.fieldWidth=50;
@@ -96,10 +96,10 @@ namespace CombatEditor.Authoring
                 EditorGUIUtility.fieldWidth=previousFieldWidth;
             }
         }
-        void PrepareHitRuleView(SerializedProperty rules,CombatActionSet owner,string actionId,string windowId)
+        void PrepareHitRuleView(SerializedProperty rules,CombatActionSet owner,string actionId)
         {
-            if(hitRuleViewOwner==owner&&hitRuleViewActionId==actionId&&hitRuleViewWindowId==windowId)return;
-            hitRuleViewOwner=owner;hitRuleViewActionId=actionId;hitRuleViewWindowId=windowId;
+            if(hitRuleViewOwner==owner&&hitRuleViewActionId==actionId&&hitRuleViewPath==rules.propertyPath)return;
+            hitRuleViewOwner=owner;hitRuleViewActionId=actionId;hitRuleViewPath=rules.propertyPath;
             for(int i=0;i<rules.arraySize;i++)rules.GetArrayElementAtIndex(i).isExpanded=false;
         }
         static string CompactHitRuleTitle(string title,float width)
@@ -168,7 +168,7 @@ namespace CombatEditor.Authoring
             => CombatRuleSummary.DescribeHitRule(rule, set ? set.abilityLibrary : null);
         void ShowHitRuleMenu()
         {
-            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId;
+            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId,branchId=timeline?.SelectedBuffBranch?.id;
             var menu=new GenericMenu();
             Add("普通命中/操作自身 Buff",CombatHitEffectTrigger.Hit,CombatEffectTarget.Self,false);
             Add("普通命中/操作每个敌人的 Buff",CombatHitEffectTrigger.Hit,CombatEffectTarget.Target,false);
@@ -182,15 +182,12 @@ namespace CombatEditor.Authoring
             void Add(string label,CombatHitEffectTrigger trigger,CombatEffectTarget target,bool requireBuff,bool addBuff=true)
                 =>menu.AddItem(new GUIContent(label),false,()=>
                 {
-                    if(!TryResolveHitWindow(owner,actionId,windowId,out var window))return;
-                    int actionIndex=owner.actions.FindIndex(item=>item!=null&&item.id==actionId);
-                    int windowIndex=owner.actions[actionIndex].windows.IndexOf(window);
-                    var serialized=new SerializedObject(owner);serialized.Update();
-                    var rules=serialized.FindProperty("actions").GetArrayElementAtIndex(actionIndex)
-                        .FindPropertyRelative("windows").GetArrayElementAtIndex(windowIndex).FindPropertyRelative("effectRules");
-                    PrepareHitRuleView(rules,owner,actionId,windowId);
+                    var settings=FindHitPage(owner,actionId,windowId,branchId,CombatHitSettingsPage.Effects);
+                    if(settings==null)return;
+                    var rules=settings.FindPropertyRelative("effectRules");
+                    PrepareHitRuleView(rules,owner,actionId);
                     Undo.SetCurrentGroupName("添加命中结果规则");AddHitRuleWithResult(rules,trigger,target,requireBuff,addBuff);
-                    serialized.ApplyModifiedProperties();EditorUtility.SetDirty(owner);RefreshSelection();detail?.MarkDirtyRepaint();
+                    settings.serializedObject.ApplyModifiedProperties();RefreshSelection();detail?.MarkDirtyRepaint();
                 });
         }
         internal static readonly string[] HitTriggerNames={"普通命中","窗口结束未有效命中","被格挡","被弹反","被闪避","被完美闪避","造成破防"};
@@ -224,7 +221,8 @@ namespace CombatEditor.Authoring
         }
         void ShowHitResultMenu(SerializedProperty rule)
         {
-            var owner=set;string actionId=Selected?.id,windowId=hitRuleViewWindowId,ruleId=rule.FindPropertyRelative("id").stringValue;
+            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId,branchId=timeline?.SelectedBuffBranch?.id;
+            string ruleId=rule.FindPropertyRelative("id").stringValue;
             rule.serializedObject.ApplyModifiedProperties();
             var menu=new GenericMenu();
             menu.AddItem(new GUIContent("修改属性"),false,()=>Add("attributeChanges"));
@@ -233,19 +231,24 @@ namespace CombatEditor.Authoring
             menu.ShowAsContext();
             void Add(string collection,CombatBuffCueResult operation=CombatBuffCueResult.Apply)
             {
-                if(!TryResolveHitWindow(owner,actionId,windowId,out var window))return;
-                int actionIndex=owner.actions.FindIndex(value=>value!=null&&value.id==actionId),windowIndex=owner.actions[actionIndex].windows.IndexOf(window);
-                int index=window.effectRules?.FindIndex(value=>value!=null&&value.id==ruleId)??-1;if(index<0)return;
-                var serialized=new SerializedObject(owner);serialized.Update();
-                var item=serialized.FindProperty("actions").GetArrayElementAtIndex(actionIndex).FindPropertyRelative("windows").GetArrayElementAtIndex(windowIndex)
-                    .FindPropertyRelative("effectRules").GetArrayElementAtIndex(index);
+                var settings=FindHitPage(owner,actionId,windowId,branchId,CombatHitSettingsPage.Effects);
+                if(settings==null)return;
+                var rules=settings.FindPropertyRelative("effectRules");
+                SerializedProperty item=null;
+                for(int i=0;i<rules.arraySize;i++)
+                {
+                    var candidate=rules.GetArrayElementAtIndex(i);
+                    if(candidate.FindPropertyRelative("id").stringValue!=ruleId)continue;
+                    item=candidate;break;
+                }
+                if(item==null)return;
                 var results=item.FindPropertyRelative(collection);if(results==null)return;
                 var target=CombatEffectTarget.Self;
                 if(collection=="attributeChanges")CombatAbilityGUI.AddAttributeChange(results,target);
                 else if(collection=="applications")CombatAbilityGUI.AddEffectApplication(results,target,operation);
                 else CombatAbilityGUI.AddOpportunity(results);
-                item.isExpanded=true;Undo.SetCurrentGroupName("添加命中结果");serialized.ApplyModifiedProperties();
-                EditorUtility.SetDirty(owner);ChineseInspector.NotifyReferenceChanged(owner);detail?.MarkDirtyRepaint();
+                item.isExpanded=true;Undo.SetCurrentGroupName("添加命中结果");settings.serializedObject.ApplyModifiedProperties();
+                ChineseInspector.NotifyReferenceChanged(owner);detail?.MarkDirtyRepaint();
             }
         }
     }

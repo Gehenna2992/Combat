@@ -193,7 +193,7 @@ namespace CombatEditor
                 case CombatAttributeOperation.Multiply: next = previous * magnitude; break;
                 default: next = magnitude; break;
             }
-            float value = Clamp(next, definition);
+            float value = ClampBaseChange(next, definition);
             if (value != bases[attributeId])
             {
                 bases[attributeId] = value; Version++;

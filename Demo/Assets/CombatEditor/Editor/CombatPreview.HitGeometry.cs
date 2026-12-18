@@ -204,16 +204,13 @@ namespace CombatEditor.Authoring
                 bool active = cursor >= window.start && cursor < window.end;
                 bool selected = action == selectedHitAction && selectedHit?.id == window.id;
                 var effective = selected ? selectedHit : window;
-                if (window.requireBuffBranch)
+                if (runner != null && (active || window.requireBuffBranch) && window.buffBranches?.Count > 0)
                 {
-                    if (runner != null)
-                    {
-                        effective = runner.States.Windows(CombatWindowKind.Hit).FirstOrDefault(item => item?.id == window.id);
-                        if (effective == null) continue;
-                        active = true;
-                    }
-                    else active = false;
+                    effective = runner.States.Windows(CombatWindowKind.Hit).FirstOrDefault(item => item?.id == window.id);
+                    if (effective == null) continue;
+                    active = true;
                 }
+                else if (window.requireBuffBranch) active = false;
                 if (!active && !selected) continue;
                 if (!CombatHitGeometry.TryResolve(source, animator, effective, out var hit, out var reason))
                 { WarnPresentation(reason); continue; }

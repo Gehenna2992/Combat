@@ -136,7 +136,7 @@ namespace CombatEditor.Authoring
             int branchIndex = row - BaseRowCount;
             if (branchIndex >= 0 && branchIndex < buffBranchEntries.Count)
                 return buffBranchEntries[branchIndex].Kind == CombatTimelineItem.Window ? 1 : 2;
-            if (row == ActivationRow || row == SyncRow || row == TrackingRow) return 0;
+            if (row == ActivationRow || row == SyncRow || row >= FirstTrackingRow && row < SustainRow) return 0;
             if (row >= FirstWindowRow && row < AudioRow) return 1;
             if (row >= AudioRow && row < FirstBuffRow + BuffRowCount) return 2;
             return 3;

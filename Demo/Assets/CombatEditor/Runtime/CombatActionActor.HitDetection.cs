@@ -63,15 +63,17 @@ namespace CombatEditor
                 }
                 int id = victim.GetInstanceID();
                 if (!instance.RegisterHit(window.id, id, window.detection?.repeatInterval ?? 0)) continue;
-                float incomingAngle = CombatHitResolver.IncomingAngle(victim.transform.rotation, transform.position - victim.transform.position);
-                float attackerAngle = CombatHitResolver.IncomingAngle(transform.rotation, victim.transform.position - transform.position);
+                Vector3 towardVictim = victim.transform.position - transform.position;
+                float incomingAngle = CombatHitResolver.IncomingAngle(victim.transform.rotation, -towardVictim);
+                float attackerAngle = CombatHitResolver.IncomingAngle(transform.rotation, towardVictim);
+                Vector3 knockbackDirection = CombatHitResolver.KnockbackDirection(towardVictim, transform.forward);
                 float multiplier = sourceRunner.AbilityDamageMultiplier(instance, window, victim);
                 if (Runner != sourceRunner || sourceRunner.Current != instance || health <= 0) break;
                 var result = CombatHitResolver.Resolve(window, sourceRunner, victim.Runner, incomingAngle, contact.point, contact.normal,
                     instance.Serial, sourceRunner.InputTime, multiplier, !contact.actual, attackerAngle, instance.HitIndex(window.id, id), impactTravel);
                 // Capture the contact before Receive can move the victim or start a reaction.
                 var placement = victim.ResolveImpact(result);
-                if (!victim.Receive(result, sourceRunner, () => sourceRunner.ApplyHitEffects(instance, window, victim, result))) continue;
+                if (!victim.Receive(result, sourceRunner, knockbackDirection, () => sourceRunner.ApplyHitEffects(instance, window, victim, result))) continue;
                 sourceRunner.Log("命中判定：" + CombatText.Outcome(result.outcome) + "，伤害 " + result.damage + "；" + result.reason);
                 ApplyFeedback(victim, result, placement, sourceRunner, instance);
             }

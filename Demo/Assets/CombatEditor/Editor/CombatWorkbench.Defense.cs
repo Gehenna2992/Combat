@@ -13,6 +13,8 @@ namespace CombatEditor.Authoring
     {
         [SerializeField] int hitInspectorPage;
         bool reactionProfileViewing;
+        ScrollView hitBranchConditions;
+        IMGUIContainer hitBranchConditionFields;
         Toolbar hitInspectorTabs;
         ToolbarToggle[] hitInspectorToggles;
         int feedbackEditorOutcome = -1;
@@ -31,8 +33,16 @@ namespace CombatEditor.Authoring
             parent.Add(facing);
         }
 
-        void BuildHitInspectorTabs(VisualElement parent)
+        void BuildHitInspector(VisualElement parent)
         {
+            hitBranchConditions = new ScrollView(ScrollViewMode.Vertical) { name = "命中分支条件" };
+            hitBranchConditions.style.display = DisplayStyle.None;
+            hitBranchConditions.style.maxHeight = Length.Percent(45);
+            hitBranchConditions.style.flexShrink = 0;
+            hitBranchConditionFields = new IMGUIContainer(DrawSelectedHitBranchConditions);
+            hitBranchConditions.Add(hitBranchConditionFields);
+            parent.Add(hitBranchConditions);
+
             hitInspectorTabs=WrappingToolbar();hitInspectorTabs.name="命中配置页签";
             hitInspectorTabs.style.display=DisplayStyle.None;parent.Add(hitInspectorTabs);
             string[] labels={"攻击设置","命中效果","打击反馈"};
@@ -56,9 +66,16 @@ namespace CombatEditor.Authoring
         {
             if(hitInspectorTabs==null)return;
             var window=timeline?.SelectedWindow;
-            bool shown=!cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&timeline?.SelectionKind==CombatTimelineItem.Window&&timeline.SelectedBuffBranch==null&&window?.kind==CombatWindowKind.Hit;
+            bool shown=!ViewingEnemyDetails&&!playerOverviewViewing&&!cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&timeline?.SelectionKind==CombatTimelineItem.Window&&window?.kind==CombatWindowKind.Hit;
+            var branch = shown ? timeline.SelectedBuffBranch as CombatHitBuffBranch : null;
+            hitBranchConditions.style.display = branch != null ? DisplayStyle.Flex : DisplayStyle.None;
             hitInspectorTabs.style.display=shown?DisplayStyle.Flex:DisplayStyle.None;
             if(!shown)return;
+            if (branch != null)
+            {
+                window = window.ApplyBranch(branch);
+                hitBranchConditionFields.MarkDirtyRepaint();
+            }
             int effects=window.effectRules?.Count??0;
             hitInspectorToggles[1].text=effects==0?"命中效果":"命中效果（"+effects+"）";
             hitInspectorToggles[1].tooltip="结果与条件 Buff："+effects+" 条规则";
@@ -67,28 +84,97 @@ namespace CombatEditor.Authoring
             for(int i=0;i<hitInspectorToggles.Length;i++)hitInspectorToggles[i].SetValueWithoutNotify(i==hitInspectorPage);
         }
 
-        void DrawSelectedHitBuffBranch(SerializedProperty window)
+        void DrawSelectedHitBranchConditions()
         {
-            int index = timeline.SelectedWindow.buffBranches.FindIndex(item => item?.id == timeline.SelectedBuffBranch.id);
-            if (index < 0) return;
-            var branch = window.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(index);
-            DrawBuffBranchConditions(branch);
-            var geometry = branch.FindPropertyRelative("overrideRadius");
-            EditorGUILayout.PropertyField(geometry, new GUIContent("更改检测尺寸"));
-            if (geometry.boolValue)
+            if (Selected == null || !(timeline.SelectedBuffBranch is CombatHitBuffBranch selectedBranch)) return;
+            var source = timeline.SelectedWindow;
+            int windowIndex = Selected.windows.IndexOf(source);
+            if (windowIndex < 0) return;
+            using var serialized = new SerializedObject(set);
+            var action = serialized.FindProperty("actions").GetArrayElementAtIndex(selected);
+            var window = action.FindPropertyRelative("windows").GetArrayElementAtIndex(windowIndex);
+            var branch = FindHitBuffBranchProperty(window, source, selectedBranch);
+            if (branch == null) return;
+
+            using var hierarchy = ChineseInspector.BeginHierarchy();
+            float previousLabelWidth = EditorGUIUtility.labelWidth;
+            try
             {
-                var shape = timeline.SelectedWindow.detection?.shape ?? CombatHitShape.Sphere;
-                if (shape == CombatHitShape.Box) DrawFields(branch, "size");
-                else if (shape == CombatHitShape.Capsule) DrawFields(branch, "radius", "height");
-                else DrawFields(branch, "radius");
+                EditorGUIUtility.labelWidth = Mathf.Clamp(hitBranchConditionFields.resolvedStyle.width * .4f, 105, 135);
+                DrawBuffBranchConditions(branch);
+                if (serialized.ApplyModifiedProperties()) RefreshAfterDetailsEdit();
             }
-            DrawBranchValue(branch, "overrideDamage", "damage", "更改基础伤害");
-            DrawBranchValue(branch, "overrideFeedback", "feedback", "更改基础打击反馈");
+            finally { EditorGUIUtility.labelWidth = previousLabelWidth; }
+        }
+
+        static SerializedProperty FindHitBuffBranchProperty(SerializedProperty window, CombatWindow source, CombatHitBuffBranch selectedBranch)
+        {
+            int index = source.buffBranches.IndexOf(selectedBranch);
+            return index < 0 ? null : window.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(index);
+        }
+
+        void DrawSelectedHitBuffBranch(SerializedProperty window, CombatHitBuffBranch selectedBranch)
+        {
+            var source = timeline.SelectedWindow;
+            var branch = FindHitBuffBranchProperty(window, source, selectedBranch);
+            if (branch == null) return;
+
+            var page = (CombatHitSettingsPage)(1 << hitInspectorPage);
+            var pages = branch.FindPropertyRelative("overridePages");
+            bool overrides = (pages.intValue & (int)page) != 0;
+            bool next = EditorGUILayout.Toggle(new GUIContent("覆盖本页配置", "首次开启时复制当前生效的配置；关闭后恢复继承，保留本页已编辑的内容。"), overrides);
+            if (next != overrides) SetHitBranchPage(branch, source, selectedBranch, page, next);
+            if (next)
+            {
+                DrawHitPage(branch.FindPropertyRelative("settings"), true);
+                return;
+            }
+
+            bool hasLegacyOverride = page == CombatHitSettingsPage.Attack && (selectedBranch.overrideRadius || selectedBranch.overrideDamage) ||
+                page == CombatHitSettingsPage.Feedback && selectedBranch.overrideFeedback;
+            EditorGUILayout.LabelField(hasLegacyOverride ? "本页沿用原命中窗口配置，并应用下方的已有覆盖。" : "本页沿用原命中窗口配置。", EditorStyles.wordWrappedMiniLabel);
+            if (page == CombatHitSettingsPage.Attack)
+            {
+                if (selectedBranch.overrideRadius)
+                {
+                    EditorGUILayout.PropertyField(branch.FindPropertyRelative("overrideRadius"), new GUIContent("更改检测尺寸"));
+                    if (branch.FindPropertyRelative("overrideRadius").boolValue)
+                    {
+                        var shape = source.detection?.shape ?? CombatHitShape.Sphere;
+                        if (shape == CombatHitShape.Box) DrawFields(branch, "size");
+                        else if (shape == CombatHitShape.Capsule) DrawFields(branch, "radius", "height");
+                        else DrawFields(branch, "radius");
+                    }
+                }
+                if (selectedBranch.overrideDamage) DrawBranchValue(branch, "overrideDamage", "damage", "更改基础伤害");
+            }
+            else if (page == CombatHitSettingsPage.Feedback && selectedBranch.overrideFeedback)
+                DrawBranchValue(branch, "overrideFeedback", "feedback", "更改基础打击反馈");
+        }
+
+        static void SetHitBranchPage(SerializedProperty branch, CombatWindow source, CombatHitBuffBranch selectedBranch, CombatHitSettingsPage page, bool enabled)
+        {
+            var pages = branch.FindPropertyRelative("overridePages");
+            var initialized = branch.FindPropertyRelative("initializedPages");
+            if (enabled && (initialized.intValue & (int)page) == 0)
+            {
+                var settings = branch.FindPropertyRelative("settings");
+                var values = (CombatHitSettings)settings.boxedValue ?? new CombatHitSettings();
+                values.CopyPageFrom(source.ApplyBranch(selectedBranch), page);
+                if (page == CombatHitSettingsPage.Attack) CombatTimeline.RegenerateHitRuleIds(values.damageRules, null);
+                if (page == CombatHitSettingsPage.Effects) CombatTimeline.RegenerateHitRuleIds(null, values.effectRules);
+                settings.boxedValue = values;
+            }
+            initialized.intValue |= (int)page;
+            pages.intValue = enabled ? pages.intValue | (int)page : pages.intValue & ~(int)page;
         }
 
         void DrawBuffBranchConditions(SerializedProperty branch)
         {
-            DrawFields(branch, "displayName", "enabled", "priority");
+            DrawFields(branch, "displayName");
+            EditorGUILayout.PropertyField(branch.FindPropertyRelative("enabled"),
+                new GUIContent("启用分支", "关闭后，此分支不参与匹配。"));
+            DrawFields(branch, "priority");
             InspectorSection("Buff 条件（全部满足）", () =>
             {
                 var first = branch.FindPropertyRelative("condition");
@@ -165,14 +251,15 @@ namespace CombatEditor.Authoring
             if (enabled.boolValue) ChineseInspector.Draw(branch.FindPropertyRelative(field));
         }
 
-        void DrawSelectedHitWindow(SerializedProperty window,SerializedObject owner)
+        void DrawHitPage(SerializedProperty window, bool editingBranch = false)
         {
             if(hitInspectorPage==1){DrawHitWindowRules(window);return;}
-            if(hitInspectorPage==2){DrawHitFeedback(window,owner);return;}
+            if(hitInspectorPage==2){DrawHitFeedback(window);return;}
             InspectorSection("检测范围",()=>
             {
-                EditorGUILayout.PropertyField(window.FindPropertyRelative("requireBuffBranch"),
-                    new GUIContent("仅匹配 Buff 分支时检测", "开启后，没有匹配分支时跳过整个命中窗口；分支仍可沿用此处的基础配置。"));
+                if (!editingBranch)
+                    EditorGUILayout.PropertyField(window.FindPropertyRelative("requireBuffBranch"),
+                        new GUIContent("仅匹配 Buff 分支时检测", "开启后，没有匹配分支时跳过整个命中窗口；分支仍可沿用此处的基础配置。"));
                 DrawHitDetection(window);
             });
             InspectorSection("伤害与冲击",()=>
@@ -186,7 +273,7 @@ namespace CombatEditor.Authoring
                 bool bypass=attack.FindPropertyRelative("bypassSuperArmor").boolValue;
                 string impactSummary=(knockback?" · 击退 "+attack.FindPropertyRelative("knockbackDistance").floatValue.ToString("0.###")+" 米":"")+(bypass?" · 忽略霸体":"");
                 attack.isExpanded=EditorGUILayout.Foldout(attack.isExpanded,new GUIContent(
-                    "击退与霸体"+impactSummary,"配置击退距离，以及是否忽略目标的霸体状态。"),true);
+                    "击退与霸体"+impactSummary,"击退沿命中瞬间攻击者到受击者的水平连线向外推动。此处也可配置是否忽略目标的霸体。"),true);
                 if(attack.isExpanded)
                     using(new CombatInspectorIndentScope())DrawFields(attack,"knockbackDistance","bypassSuperArmor");
                 DrawHitDamageRules(window);
@@ -259,8 +346,15 @@ namespace CombatEditor.Authoring
                 });
         }
 
-        void DrawHitFeedback(SerializedProperty window,SerializedObject owner)
+        CombatWindow SelectedHitConfiguration()
         {
+            var window = timeline?.SelectedWindow;
+            return window != null && timeline.SelectedBuffBranch is CombatHitBuffBranch branch ? window.ApplyBranch(branch) : window;
+        }
+
+        void DrawHitFeedback(SerializedProperty window)
+        {
+            var owner = window.serializedObject;
             InspectorSection("命中特效方向",()=>
             {
                 var mode=window.FindPropertyRelative("impactDirection");
@@ -272,7 +366,7 @@ namespace CombatEditor.Authoring
                             new GUIContent("画面角度（°）","0° 为横向，90° 为竖向。正角度向右上倾斜，负角度向右下倾斜。"));
                         break;
                     case CombatImpactDirection.Automatic:
-                        bool fixedRoot=window.FindPropertyRelative("detection").FindPropertyRelative("attachment").enumValueIndex==(int)CombatEffectAttachment.ActorRoot;
+                        bool fixedRoot=(SelectedHitConfiguration()?.detection?.attachment ?? CombatEffectAttachment.ActorRoot)==CombatEffectAttachment.ActorRoot;
                         EditorGUILayout.LabelField(fixedRoot
                             ?"角色根节点没有相对位移，自动模式会保留预制体原方向。可直接指定横向或竖向。"
                             :"按命中框相对角色的运动判断横、竖或斜向。挂点静止时保留预制体原方向。",
@@ -283,10 +377,12 @@ namespace CombatEditor.Authoring
             InspectorSection("基础打击反馈",()=>
             {
                 DrawFields(window,"feedback");
+                EditorGUILayout.PropertyField(window.FindPropertyRelative("hitSoundOverride"),
+                    new GUIContent("普通命中音效覆盖", "只替换本窗口普通命中的音频片段，音量沿用本次选中的反馈资产。留空时使用资产原音效。"));
                 using(new EditorGUILayout.HorizontalScope())
                 {
                     if(GUILayout.Button(window.FindPropertyRelative("feedback").objectReferenceValue?"创建独立副本":"创建反馈"))
-                    {owner.ApplyModifiedProperties();CreateFeedbackAsset(window.FindPropertyRelative("feedback").objectReferenceValue!=null);owner.Update();}
+                    {owner.ApplyModifiedProperties();CreateHitFeedbackAsset(window.FindPropertyRelative("feedback").objectReferenceValue!=null,null);owner.Update();}
                     if(window.FindPropertyRelative("feedback").objectReferenceValue&&GUILayout.Button("编辑参数"))
                     {feedbackEditorOutcome=-1;feedbackExpanded=true;}
                 }
@@ -344,7 +440,12 @@ namespace CombatEditor.Authoring
             {
                 using(new EditorGUI.DisabledScope(preview==null))
                     if(GUILayout.Button("预览打击表现"))
-                    {preview.AuditionFeedback(profile,feedbackEditorOutcome<0||CombatHitResolver.IsConfirmedHit((HitOutcome)feedbackEditorOutcome));Repaint();}
+                    {
+                        var outcome = feedbackEditorOutcome < 0 ? HitOutcome.Hit : (HitOutcome)feedbackEditorOutcome;
+                        var sound = outcome == HitOutcome.Hit ? SelectedHitConfiguration()?.hitSoundOverride : null;
+                        preview.AuditionFeedback(new HitFeedbackSnapshot(profile, sound), CombatHitResolver.IsConfirmedHit(outcome));
+                        Repaint();
+                    }
                 if(GUILayout.Button("停止试听"))preview?.StopFeedbackAudition();
             }
             EditorGUILayout.LabelField("试听音效、受击特效与镜头震动；卡肉和双方响应请播放试打查看。",EditorStyles.wordWrappedMiniLabel);
@@ -352,7 +453,7 @@ namespace CombatEditor.Authoring
             if(!feedbackExpanded)return;
             using(new CombatInspectorIndentScope())
             {
-                EditorGUILayout.LabelField(new GUIContent("正在编辑共享资产；仅改本窗口请先创建独立副本。","以下参数写入反馈资产，所有引用它的窗口都会使用修改后的值。"),EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField(new GUIContent("正在编辑共享资产。","以下参数写入反馈资产，所有引用它的窗口都会使用修改后的值。"),EditorStyles.wordWrappedMiniLabel);
                 var feedback=new SerializedObject(profile);feedback.Update();
                 DrawFields(feedback,"displayName","attackerHitstop","victimHitstop","sound");
                 if(feedback.FindProperty("sound").objectReferenceValue)DrawFields(feedback,"volume");
@@ -377,35 +478,61 @@ namespace CombatEditor.Authoring
 
         void ShowOutcomeFeedbackMenu()
         {
-            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId;
-            var menu=new GenericMenu();var existing=timeline?.SelectedWindow?.outcomeFeedbacks;
+            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId,branchId=timeline?.SelectedBuffBranch?.id;
+            var menu=new GenericMenu();var existing=SelectedHitConfiguration()?.outcomeFeedbacks;
             foreach(HitOutcome outcome in Enum.GetValues(typeof(HitOutcome)))
             {
                 var captured=outcome;var label=new GUIContent(OutcomeName((int)outcome));
                 if(existing?.Any(item=>item!=null&&item.outcome==outcome)==true)menu.AddDisabledItem(label);
                 else menu.AddItem(label,false,()=>
                 {
-                    if(!TryResolveHitWindow(owner,actionId,windowId,out var window))return;
-                    Undo.RecordObject(owner,"添加结果反馈覆盖");window.outcomeFeedbacks??=new List<CombatOutcomeFeedback>();
-                    if(window.outcomeFeedbacks.Any(item=>item!=null&&item.outcome==captured))return;
-                    window.outcomeFeedbacks.Add(new CombatOutcomeFeedback{outcome=captured});EditorUtility.SetDirty(owner);
-                    var serialized=new SerializedObject(owner);
-                    int actionIndex=owner.actions.FindIndex(item=>item!=null&&item.id==actionId);
-                    int windowIndex=owner.actions[actionIndex].windows.IndexOf(window);
-                    serialized.FindProperty("actions").GetArrayElementAtIndex(actionIndex).FindPropertyRelative("windows")
-                        .GetArrayElementAtIndex(windowIndex).FindPropertyRelative("outcomeFeedbacks")
-                        .GetArrayElementAtIndex(window.outcomeFeedbacks.Count-1).isExpanded=true;
+                    var settings=FindHitPage(owner,actionId,windowId,branchId,CombatHitSettingsPage.Feedback);
+                    if(settings==null)return;
+                    var overrides=settings.FindPropertyRelative("outcomeFeedbacks");
+                    if(FindOutcomeFeedback(overrides,captured)!=null)return;
+                    AddOutcomeFeedback(overrides,captured).isExpanded=true;
+                    Undo.SetCurrentGroupName("添加结果反馈覆盖");settings.serializedObject.ApplyModifiedProperties();
                     feedbackEditorOutcome=(int)captured;Validate();detail?.MarkDirtyRepaint();UpdateHitInspectorTabs();
                 });
             }
             menu.ShowAsContext();
         }
 
-        bool TryResolveHitWindow(CombatActionSet owner,string actionId,string windowId,out CombatWindow window)
+        static SerializedProperty FindOutcomeFeedback(SerializedProperty overrides,HitOutcome outcome)
         {
-            window=null;if(!owner||set!=owner)return false;
-            window=owner.actions?.Find(item=>item!=null&&item.id==actionId)?.windows?.Find(item=>item!=null&&item.id==windowId&&item.kind==CombatWindowKind.Hit);
-            return window!=null;
+            for(int i=0;i<overrides.arraySize;i++)
+            {
+                var item=overrides.GetArrayElementAtIndex(i);
+                if(item.FindPropertyRelative("outcome").intValue==(int)outcome)return item;
+            }
+            return null;
+        }
+
+        static SerializedProperty AddOutcomeFeedback(SerializedProperty overrides,HitOutcome outcome)
+        {
+            int index=overrides.arraySize++;
+            var item=overrides.GetArrayElementAtIndex(index);
+            item.FindPropertyRelative("outcome").intValue=(int)outcome;
+            item.FindPropertyRelative("feedback").objectReferenceValue=null;
+            return item;
+        }
+
+        SerializedProperty FindHitPage(CombatActionSet owner,string actionId,string windowId,string branchId,CombatHitSettingsPage page)
+        {
+            if(!this||!owner||set!=owner)return null;
+            int actionIndex=owner.actions?.FindIndex(action=>action!=null&&action.id==actionId)??-1;
+            if(actionIndex<0)return null;
+            var windows=owner.actions[actionIndex].windows;
+            int index=windows?.FindIndex(window=>window!=null&&window.id==windowId&&window.kind==CombatWindowKind.Hit)??-1;
+            if(index<0)return null;
+            var serialized=new SerializedObject(owner);
+            var property=serialized.FindProperty("actions").GetArrayElementAtIndex(actionIndex)
+                .FindPropertyRelative("windows").GetArrayElementAtIndex(index);
+            if(string.IsNullOrEmpty(branchId))return property;
+            var branches=windows[index].buffBranches;
+            int branchIndex=branches?.FindIndex(branch=>branch?.id==branchId)??-1;
+            return branchIndex>=0&&branches[branchIndex].Overrides(page)
+                ?property.FindPropertyRelative("buffBranches").GetArrayElementAtIndex(branchIndex).FindPropertyRelative("settings"):null;
         }
 
         static string OutcomeName(int outcome)=>outcome>=0&&outcome<6?new[]{"普通命中","被格挡","被弹反","被闪避","被完美闪避","破防"}[outcome]:"未知结果";

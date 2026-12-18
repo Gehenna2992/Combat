@@ -8,7 +8,9 @@ namespace CombatEditor
     {
         public CombatReactionSnapshot Responses { get; private set; }
         public float Poise { get; private set; }
+        public float PoiseRecoveryRemaining => (float)Math.Max(0, poiseRecoveryAt - InputTime);
         public float ResponseLockRemaining { get; private set; }
+        double poiseRecoveryAt;
         readonly HashSet<ContactKey> committedContacts = new HashSet<ContactKey>();
         readonly Queue<ContactKey> contactOrder = new Queue<ContactKey>();
 
@@ -31,12 +33,13 @@ namespace CombatEditor
         void AdvanceResponses(float delta)
         {
             ResponseLockRemaining = Mathf.Max(0, ResponseLockRemaining - delta);
-            Poise = (float)Math.Min(Responses.initialPoise, (double)Poise + (double)Responses.poiseRecoveryPerSecond * delta);
+            if (poiseRecoveryAt > 0 && InputTime >= poiseRecoveryAt) ResetPoise();
         }
         public void ResetPoise()
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
             Poise = Responses.initialPoise;
+            poiseRecoveryAt = 0;
             mutationVersion++;
         }
         public void Stun(float seconds)
@@ -73,7 +76,12 @@ namespace CombatEditor
         {
             Effects.SetBase(CombatAttributeKeys.Health, Mathf.Max(0, Effects.GetBase(CombatAttributeKeys.Health) - hit.damage));
             if (hit.resourceDamage > 0) SetResource(Mathf.Max(0, Resource - hit.resourceDamage));
+            if (Poise <= 0 || hit.poiseDamage <= 0) return;
             Poise = Mathf.Max(0, Poise - hit.poiseDamage);
+            if (Poise > 0) return;
+            // Start recovery only on the transition to zero. Further hits never move the deadline.
+            if (Responses.poiseRecoveryDelay == 0) ResetPoise();
+            else poiseRecoveryAt = InputTime + Responses.poiseRecoveryDelay;
         }
         internal void ApplyResponse(CombatReactionRole role, CombatHitResult hit)
         {

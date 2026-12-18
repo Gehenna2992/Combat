@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace CombatEditor
 {
@@ -27,6 +28,9 @@ namespace CombatEditor
         }
     }
 
+    [Flags]
+    public enum CombatHitSettingsPage { Attack = 1, Effects = 2, Feedback = 4 }
+
     [Serializable]
     public sealed class CombatHitBuffBranch : CombatBuffBranch
     {
@@ -38,18 +42,23 @@ namespace CombatEditor
         public float damage = 10;
         public bool overrideFeedback;
         public HitFeedbackProfile feedback;
+        public CombatHitSettingsPage overridePages;
+        [HideInInspector] public CombatHitSettingsPage initializedPages;
+        public CombatHitSettings settings = new CombatHitSettings();
 
-        public CombatHitBuffBranch Copy() => CopyBranch<CombatHitBuffBranch>();
+        public bool Overrides(CombatHitSettingsPage page) => settings != null && (overridePages & page) != 0;
+
+        public CombatHitBuffBranch Copy()
+        {
+            var copy = CopyBranch<CombatHitBuffBranch>();
+            copy.settings = settings?.CopySettings();
+            return copy;
+        }
     }
 
     [Serializable]
-    public sealed class CombatWindow
+    public class CombatHitSettings
     {
-        public string id = Guid.NewGuid().ToString("N");
-        public string displayName = "命中窗口";
-        public CombatWindowKind kind;
-        public float start = .2f;
-        public float end = .35f;
         public Vector3 center = new Vector3(0, 1, 1);
         public float radius = .6f;
         public CombatHitDetection detection = new CombatHitDetection();
@@ -57,32 +66,95 @@ namespace CombatEditor
         public bool blockable = true;
         public bool parryable = true;
         public CombatAttackParameters attack = new CombatAttackParameters();
-        public CombatDefenseParameters defense = new CombatDefenseParameters();
         public CombatImpactDirection impactDirection;
         [Range(-90, 90)] public float impactAngle;
         public List<CombatOutcomeFeedback> outcomeFeedbacks = new List<CombatOutcomeFeedback>();
         public List<CombatAbilityDamageRule> damageRules = new List<CombatAbilityDamageRule>();
         public List<CombatHitEffectRule> effectRules = new List<CombatHitEffectRule>();
         public HitFeedbackProfile feedback;
+        public AudioClip hitSoundOverride;
         [NonSerialized] internal HitFeedbackSnapshot compiledFeedback;
+
+        public void CopyPageFrom(CombatHitSettings source, CombatHitSettingsPage page) => SetPagesFrom(source, page, true);
+
+        protected void SetPagesFrom(CombatHitSettings source, CombatHitSettingsPage pages, bool copy)
+        {
+            if ((pages & CombatHitSettingsPage.Attack) != 0)
+            {
+                center = source.center;
+                radius = source.radius;
+                detection = copy ? source.detection?.Copy() : source.detection;
+                damage = source.damage;
+                blockable = source.blockable;
+                parryable = source.parryable;
+                attack = copy ? source.attack?.Copy() : source.attack;
+                damageRules = copy ? source.damageRules?.ConvertAll(rule => rule?.Copy()) : source.damageRules;
+            }
+            if ((pages & CombatHitSettingsPage.Effects) != 0)
+                effectRules = copy ? source.effectRules?.ConvertAll(rule => rule?.Copy()) : source.effectRules;
+            if ((pages & CombatHitSettingsPage.Feedback) != 0)
+            {
+                impactDirection = source.impactDirection;
+                impactAngle = source.impactAngle;
+                outcomeFeedbacks = copy ? source.outcomeFeedbacks?.ConvertAll(item => item?.Copy()) : source.outcomeFeedbacks;
+                feedback = source.feedback;
+                hitSoundOverride = source.hitSoundOverride;
+                compiledFeedback = copy ? (feedback ? new HitFeedbackSnapshot(feedback) : null) : source.compiledFeedback;
+            }
+        }
+
+        internal CombatHitSettings CopySettings()
+        {
+            var copy = (CombatHitSettings)MemberwiseClone();
+            copy.SetPagesFrom(this, CombatHitSettingsPage.Attack | CombatHitSettingsPage.Effects | CombatHitSettingsPage.Feedback, true);
+            return copy;
+        }
+    }
+
+    [Serializable]
+    public sealed class CombatWindow : CombatHitSettings
+    {
+        public string id = Guid.NewGuid().ToString("N");
+        public string displayName = "命中窗口";
+        public CombatWindowKind kind;
+        public float start = .2f;
+        public float end = .35f;
+        public CombatDefenseParameters defense = new CombatDefenseParameters();
         public List<CombatHitBuffBranch> buffBranches = new List<CombatHitBuffBranch>();
         public bool requireBuffBranch;
+        [NonSerialized] internal string resolvedBuffBranchId;
+
+        internal bool HasHitEffects => effectRules?.Count > 0 || buffBranches?.Exists(branch => branch?.enabled == true &&
+            branch.Overrides(CombatHitSettingsPage.Effects) && branch.settings.effectRules?.Count > 0) == true;
+        internal bool HasDamageRules => damageRules?.Count > 0 || buffBranches?.Exists(branch => branch?.enabled == true &&
+            branch.Overrides(CombatHitSettingsPage.Attack) && branch.settings.damageRules?.Count > 0) == true;
+        internal bool RequiresHitPoseSamples => kind == CombatWindowKind.Hit && (NeedsPoseSamples(detection) ||
+            buffBranches?.Exists(branch => branch?.enabled == true && branch.Overrides(CombatHitSettingsPage.Attack) &&
+                NeedsPoseSamples(branch.settings.detection)) == true);
+
+        static bool NeedsPoseSamples(CombatHitDetection value) => value != null &&
+            (value.sweep || value.attachment != CombatEffectAttachment.ActorRoot || value.repeatInterval > 0);
 
         public CombatWindow ApplyBranch(CombatHitBuffBranch branch)
         {
             var result = (CombatWindow)MemberwiseClone();
-            if (branch.overrideRadius)
+            result.resolvedBuffBranchId = branch.id;
+            if (branch.settings != null) result.SetPagesFrom(branch.settings, branch.overridePages, false);
+            if (!branch.Overrides(CombatHitSettingsPage.Attack))
             {
-                if (detection?.shape != CombatHitShape.Box) result.radius = branch.radius;
-                if (detection?.shape == CombatHitShape.Capsule || detection?.shape == CombatHitShape.Box)
+                if (branch.overrideRadius)
                 {
-                    result.detection = detection.Copy();
-                    if (detection.shape == CombatHitShape.Capsule) result.detection.height = branch.height;
-                    else result.detection.size = branch.size;
+                    if (detection?.shape != CombatHitShape.Box) result.radius = branch.radius;
+                    if (detection?.shape == CombatHitShape.Capsule || detection?.shape == CombatHitShape.Box)
+                    {
+                        result.detection = detection.Copy();
+                        if (detection.shape == CombatHitShape.Capsule) result.detection.height = branch.height;
+                        else result.detection.size = branch.size;
+                    }
                 }
+                if (branch.overrideDamage) result.damage = branch.damage;
             }
-            if (branch.overrideDamage) result.damage = branch.damage;
-            if (branch.overrideFeedback)
+            if (!branch.Overrides(CombatHitSettingsPage.Feedback) && branch.overrideFeedback)
             {
                 result.feedback = branch.feedback;
                 result.compiledFeedback = branch.feedback ? new HitFeedbackSnapshot(branch.feedback) : null;
@@ -91,15 +163,9 @@ namespace CombatEditor
         }
         public CombatWindow Copy()
         {
-            var result = (CombatWindow)MemberwiseClone();
-            result.compiledFeedback = feedback ? new HitFeedbackSnapshot(feedback) : null;
+            var result = (CombatWindow)CopySettings();
             result.buffBranches = buffBranches?.ConvertAll(item => item?.Copy()) ?? new List<CombatHitBuffBranch>();
-            result.detection = detection?.Copy();
-            result.attack = attack?.Copy();
             result.defense = defense?.Copy();
-            result.outcomeFeedbacks = outcomeFeedbacks?.ConvertAll(item => item?.Copy());
-            result.damageRules = damageRules?.ConvertAll(item => item?.Copy());
-            result.effectRules = effectRules?.ConvertAll(item => item?.Copy());
             return result;
         }
     }
@@ -257,7 +323,7 @@ namespace CombatEditor
     }
 
     [Serializable]
-    public sealed class CombatAction
+    public sealed class CombatAction : ISerializationCallbackReceiver
     {
         public string id = Guid.NewGuid().ToString("N");
         public string displayName = "新动作";
@@ -285,7 +351,9 @@ namespace CombatEditor
         public AnimationCurve movementCurve = AnimationCurve.Linear(0, 0, 1, 1);
         public CombatMotionSource motionSource;
         public CombatRootMotionData rootMotion;
-        public CombatAttackTracking tracking = new CombatAttackTracking();
+        [SerializeField, HideInInspector, FormerlySerializedAs("tracking")]
+        CombatAttackTracking legacyTracking;
+        public List<CombatAttackTracking> trackingWindows = new List<CombatAttackTracking>();
         public List<CombatSyncMarker> syncMarkers = new List<CombatSyncMarker>();
         public List<CombatWindow> windows = new List<CombatWindow>();
         public List<CombatInterruptWindow> interruptWindows = new List<CombatInterruptWindow>();
@@ -294,6 +362,31 @@ namespace CombatEditor
         public List<CombatEffectCue> effectCues = new List<CombatEffectCue>();
         public List<CombatCameraShot> cameraShots = new List<CombatCameraShot>();
         public List<ActionTransition> transitions = new List<ActionTransition>();
+
+        public bool HasAttackTracking => trackingWindows?.Exists(window => window?.enabled == true) == true;
+
+        public CombatAttackTracking ActiveTrackingWindow(float time)
+        {
+            CombatAttackTracking active = null;
+            if (trackingWindows == null) return active;
+            foreach (var window in trackingWindows)
+            {
+                if (window?.enabled == true && window.start <= time && time < window.end &&
+                    (active == null || window.start > active.start)) active = window;
+            }
+            return active;
+        }
+
+        void ISerializationCallbackReceiver.OnBeforeSerialize() { }
+
+        void ISerializationCallbackReceiver.OnAfterDeserialize()
+        {
+            if (legacyTracking?.enabled != true) return;
+            legacyTracking.id = "tracking";
+            (trackingWindows ??= new List<CombatAttackTracking>()).Insert(0, legacyTracking);
+            legacyTracking = null;
+        }
+
         public CombatAction Copy()
         {
             var result = (CombatAction)MemberwiseClone();
@@ -302,7 +395,7 @@ namespace CombatEditor
             result.disabledSharedTransitionIds = disabledSharedTransitionIds == null ? null : new List<string>(disabledSharedTransitionIds);
             result.movementCurve = CombatBlend.Copy(movementCurve);
             result.rootMotion = rootMotion?.Copy();
-            result.tracking = tracking?.Copy();
+            result.trackingWindows = trackingWindows?.ConvertAll(window => window?.Copy()) ?? new List<CombatAttackTracking>();
             result.syncMarkers = syncMarkers == null ? new List<CombatSyncMarker>() : syncMarkers.ConvertAll(item => item?.Copy());
             // An unfinished authoring asset can contain empty entries. Preserve them for validation instead of crashing copy.
             result.windows = windows?.ConvertAll(item => item?.Copy());
@@ -330,6 +423,7 @@ namespace CombatEditor
         public CombatAbilityLibrary abilityLibrary;
         public CombatTeamDefinition teamDefinition;
         public CombatTargetSelectionSettings targetSelection = new CombatTargetSelectionSettings();
+        public CombatSimulationBodySettings simulationBody = new CombatSimulationBodySettings();
         public string initialModuleId;
         public List<CombatModule> modules = new List<CombatModule>();
         public List<ActionTransition> idleTransitions = new List<ActionTransition>();

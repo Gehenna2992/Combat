@@ -28,6 +28,7 @@ namespace CombatEditor.Authoring
             public UnityEngine.Object Asset;
             public CombatTimelineItem Item = CombatTimelineItem.Action;
             public string SelectionId;
+            public string BuffBranchId;
             public string Note;
             public int HitPage = -1;
         }
@@ -151,17 +152,31 @@ namespace CombatEditor.Authoring
                     foreach (var window in action.windows ?? new List<CombatWindow>())
                     {
                         if (window == null) continue;
-                        int page = window.effectRules?.Any(rule => rule != null && (rule.id == id || "hit-rule:" + window.id + ":" + rule.id == id)) == true ? 1 :
-                            window.damageRules?.Any(rule => rule != null && rule.id == id) == true ? 0 : -1;
-                        if (window.id != id && page < 0) continue;
-                        location.Item = CombatTimelineItem.Window; location.SelectionId = window.id; location.HitPage = page; return location;
+                        int page = FindHitRulePage(window, window.id, id);
+                        if (window.id == id || page >= 0)
+                        {
+                            location.Item = CombatTimelineItem.Window; location.SelectionId = window.id; location.HitPage = page;
+                            return location;
+                        }
+                        if (window.buffBranches == null) continue;
+                        foreach (var branch in window.buffBranches)
+                        {
+                            if (branch?.settings == null) continue;
+                            page = FindHitRulePage(branch.settings, window.id, id);
+                            if (page < 0) continue;
+                            location.Item = CombatTimelineItem.Window; location.SelectionId = window.id;
+                            location.BuffBranchId = branch.id; location.HitPage = page;
+                            return location;
+                        }
                     }
                     if (action.buffCues?.Any(cue => cue != null && cue.id == id) == true) location.Item = CombatTimelineItem.Buff;
                     else if (action.audioCues?.Any(cue => cue != null && cue.id == id) == true) location.Item = CombatTimelineItem.Audio;
                     else if (action.effectCues?.Any(cue => cue != null && cue.id == id) == true) location.Item = CombatTimelineItem.Effect;
                     else if (action.syncMarkers?.Any(marker => marker != null && marker.id == id) == true) location.Item = CombatTimelineItem.SyncMarker;
                     // Tracking records already identify their owning action, even after older lifecycle records expire.
-                    else if (id == "tracking" && action.id == item.ActionId && action.tracking?.enabled == true)
+                    else if (action.id == item.ActionId && action.trackingWindows?.Find(window => window?.enabled == true && window.id == id) != null)
+                        location.Item = CombatTimelineItem.Tracking;
+                    else if (id == "tracking" && action.id == item.ActionId && action.HasAttackTracking)
                     { location.Item = CombatTimelineItem.Tracking; return location; }
                     else if (id.StartsWith("combo-resume-", StringComparison.Ordinal) && action.id == sourceId)
                     { location.Item = CombatTimelineItem.ComboResumeWindow; return location; }
@@ -186,6 +201,12 @@ namespace CombatEditor.Authoring
                 fallback.Item = CombatTimelineItem.Activation;
             else if (item.Topic == CombatRuntimeTopic.Animation) fallback.Item = CombatTimelineItem.Animation;
             return fallback;
+        }
+
+        static int FindHitRulePage(CombatHitSettings settings, string windowId, string ruleId)
+        {
+            if (settings.effectRules?.Any(rule => rule != null && (rule.id == ruleId || "hit-rule:" + windowId + ":" + rule.id == ruleId)) == true) return 1;
+            return settings.damageRules?.Any(rule => rule != null && rule.id == ruleId) == true ? 0 : -1;
         }
 
         bool NavigateExecutionDiagnostic(CombatRuntimeDiagnostic item)
@@ -266,7 +287,18 @@ namespace CombatEditor.Authoring
                 var location = new ExecutionLocation { Owner = owner, Action = action };
                 switch (target.Item)
                 {
-                    case CombatWindow window: location.Item = CombatTimelineItem.Window; location.SelectionId = window.id; break;
+                    case CombatWindow window:
+                        location.Item = CombatTimelineItem.Window; location.SelectionId = window.id;
+                        if (target.Field == nameof(CombatHitSettings.effectRules)) location.HitPage = 1;
+                        else if (target.Field == nameof(CombatHitSettings.damageRules)) location.HitPage = 0;
+                        break;
+                    case CombatHitBuffBranch branch:
+                        var parent = action.windows?.Find(window => window?.buffBranches?.Contains(branch) == true);
+                        if (parent == null) break;
+                        location.Item = CombatTimelineItem.Window; location.SelectionId = parent.id; location.BuffBranchId = branch.id;
+                        location.HitPage = target.Field == nameof(CombatHitSettings.effectRules) ? 1 :
+                            target.Field == nameof(CombatHitSettings.feedback) ? 2 : 0;
+                        break;
                     case ActionTransition edge: location.Item = CombatTimelineItem.Transition; location.SelectionId = edge.id; break;
                     case CombatInterruptWindow interrupt: location.Item = CombatTimelineItem.InterruptWindow; location.SelectionId = interrupt.id; break;
                     case CombatSyncMarker marker: location.Item = CombatTimelineItem.SyncMarker; location.SelectionId = marker.id; break;
@@ -383,7 +415,12 @@ namespace CombatEditor.Authoring
                 if (actionCategoryViews.TryGetValue(ActionCategory(location.Action), out var category)) category.value = true;
                 switch (location.Item)
                 {
-                    case CombatTimelineItem.Window: timeline.SelectWindow(location.SelectionId); if (location.HitPage >= 0) SetHitInspectorPage(location.HitPage); break;
+                    case CombatTimelineItem.Window:
+                        if (string.IsNullOrEmpty(location.BuffBranchId) ||
+                            !timeline.SelectBuffBranch(CombatTimelineItem.Window, location.SelectionId, location.BuffBranchId))
+                            timeline.SelectWindow(location.SelectionId);
+                        if (location.HitPage >= 0) SetHitInspectorPage(location.HitPage);
+                        break;
                     case CombatTimelineItem.Transition: timeline.SelectTransition(location.SelectionId); break;
                     case CombatTimelineItem.InterruptWindow: timeline.SelectInterruptWindow(location.SelectionId); break;
                     case CombatTimelineItem.Buff: timeline.SelectBuff(location.SelectionId); break;
@@ -391,7 +428,7 @@ namespace CombatEditor.Authoring
                     case CombatTimelineItem.Effect: timeline.SelectEffect(location.SelectionId); break;
                     case CombatTimelineItem.SyncMarker: timeline.SelectSyncMarker(location.SelectionId); break;
                     case CombatTimelineItem.Sustain: timeline.SelectSustain(); break;
-                    case CombatTimelineItem.Tracking: timeline.SelectTracking(); break;
+                    case CombatTimelineItem.Tracking: timeline.SelectTracking(location.SelectionId); break;
                     case CombatTimelineItem.Activation: timeline.SelectActivation(); break;
                     case CombatTimelineItem.ComboResumeWindow: timeline.SelectComboResumeWindow(); break;
                     case CombatTimelineItem.Animation: timeline.SelectAnimation(); break;

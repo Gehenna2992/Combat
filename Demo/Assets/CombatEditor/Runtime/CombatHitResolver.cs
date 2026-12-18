@@ -56,6 +56,12 @@ namespace CombatEditor
             var forward = defenderRotation * Vector3.forward; forward.y = 0;
             return towardAttacker.sqrMagnitude < .000001f ? 0 : Vector3.SignedAngle(forward, towardAttacker, Vector3.up);
         }
+        internal static Vector3 KnockbackDirection(Vector3 towardDefender, Vector3 attackerForward)
+        {
+            towardDefender.y = 0;
+            return towardDefender.sqrMagnitude > .000001f ? towardDefender : attackerForward;
+        }
+
         public static bool CanPerfectDodgeThreat(CombatActionRunner defender) => defender != null &&
             defender.States.Has(CombatWindowKind.PerfectDodge) &&
             defender.Effects.HasTag(CombatTags.Invulnerable);
@@ -130,27 +136,44 @@ namespace CombatEditor
             float incoming = Attribute(victim, CombatAttributeKeys.DamageTakenMultiplier);
             float baseDamage = Saturate((double)attack.damage * outgoing * incoming * abilityMultiplier);
             float damage = IsConfirmedHit(outcome) ? baseDamage : outcome == HitOutcome.Blocked ? baseDamage * chip : 0;
+            if (victim?.SimulationHealthLocked == true && damage > 0)
+            {
+                damage = 0;
+                reason += "；调试锁血";
+            }
             bool enabledPoise = responses?.initialPoise > 0;
             float poiseDamage = IsConfirmedHit(outcome) && enabledPoise ? Mathf.Min(poise, parameters.poiseDamage) : 0;
-            bool broken = IsConfirmedHit(outcome) && enabledPoise && parameters.poiseDamage > 0 && parameters.poiseDamage >= poise;
+            bool broken = poise > 0 && poiseDamage >= poise;
             var armor = outcome == HitOutcome.Hit ? defense.ResolveArmor(parameters) : default;
             bool armorTag = !string.IsNullOrEmpty(responses?.superArmorTag) && victim?.HasTag(responses.superArmorTag) == true;
             // A window break must react on this hit even when character poise is still positive.
-            bool suppressed = outcome == HitOutcome.Hit && !parameters.bypassSuperArmor &&
+            bool ordinaryProtectedHit = outcome == HitOutcome.Hit && !parameters.bypassSuperArmor;
+            bool protectsMotion = ordinaryProtectedHit &&
                 (armor.held || !armor.broken && !broken && (armorTag || enabledPoise && poise > 0));
+            bool recoveringPoise = ordinaryProtectedHit && !armor.broken && enabledPoise && poise <= 0;
+            bool suppressed = protectsMotion || recoveringPoise;
             bool skipHitReaction = outcome == HitOutcome.Hit && parameters.skipHitReaction;
             if (broken) reason += "；韧性被击破";
             if (armor.held || armor.broken) reason += "；" + armor.reason;
-            else if (suppressed) reason += armorTag ? "；霸体标签保持当前动作" : "；韧性未被击破，保持当前动作";
+            else if (protectsMotion) reason += armorTag ? "；霸体标签保持当前动作" : "；韧性未被击破，保持当前动作";
+            else if (recoveringPoise) reason += "；等待韧性回满，跳过重复受击动作";
             if (skipHitReaction) reason += "；命中窗口设置为跳过普通受击动作";
-            return new CombatHitResult(outcome, damage, point, normal, serial, attack.id, contactTime, Feedback(attack, outcome),
+            return new CombatHitResult(outcome, damage, point, normal, serial, attack.id, contactTime, ResolveFeedback(attack, outcome),
                 parameters.strength, Direction(angle), Direction(attackerAngle), resourceDamage, poiseDamage, broken, suppressed,
-                parryStun, IsConfirmedHit(outcome) && !suppressed ? parameters.knockbackDistance : 0, threatOnly, reason, contactIndex, skipHitReaction,
+                parryStun, IsConfirmedHit(outcome) && !protectsMotion ? parameters.knockbackDistance : 0, threatOnly, reason, contactIndex, skipHitReaction,
                 CombatImpactMotion.Angle(attack, impactTravel), armor);
         }
         static float Attribute(CombatEffectSystem effects, string key) => effects != null && effects.TryGetAttribute(key, out float value) ? value : 1;
         static float Saturate(double value) => double.IsNaN(value) || value <= 0 ? 0 : (float)Math.Min(float.MaxValue, value);
-        static HitFeedbackSnapshot Feedback(CombatWindow window, HitOutcome outcome)
+        public static HitFeedbackSnapshot ResolveFeedback(CombatWindow window, HitOutcome outcome)
+        {
+            var feedback = SelectFeedback(window, outcome);
+            return outcome == HitOutcome.Hit && window.hitSoundOverride && feedback != null
+                ? feedback.WithSound(window.hitSoundOverride)
+                : feedback;
+        }
+
+        static HitFeedbackSnapshot SelectFeedback(CombatWindow window, HitOutcome outcome)
         {
             if (window.outcomeFeedbacks != null)
                 foreach (var entry in window.outcomeFeedbacks)
@@ -164,16 +187,20 @@ namespace CombatEditor
         // contact before either participant changes action; damage/resource/poise can only commit once.
         public static bool Commit(CombatHitResult hit, CombatActionRunner attacker, CombatActionRunner defender,
             Action applyEffects = null, Action<Vector3> knockback = null)
+            => Commit(hit, attacker, defender, -hit.normal, applyEffects, knockback);
+
+        internal static bool Commit(CombatHitResult hit, CombatActionRunner attacker, CombatActionRunner defender,
+            Vector3 knockbackDirection, Action applyEffects, Action<Vector3> knockback)
         {
             if (defender == null || !defender.RegisterContact(attacker, hit)) return false;
             var victim = defender.Context.Self ?? defender.Effects;
             using (defender.Effects.DeferStateRules(attacker, victim))
             using (attacker != null && !ReferenceEquals(attacker, defender) ? attacker.Effects.DeferStateRules(attacker, victim) : null)
-                return CommitRegistered(hit, attacker, defender, applyEffects, knockback);
+                return CommitRegistered(hit, attacker, defender, knockbackDirection, applyEffects, knockback);
         }
 
         static bool CommitRegistered(CombatHitResult hit, CombatActionRunner attacker, CombatActionRunner defender,
-            Action applyEffects, Action<Vector3> knockback)
+            Vector3 knockbackDirection, Action applyEffects, Action<Vector3> knockback)
         {
             var sourceAction = attacker?.Current;
             var victimAction = defender.Current;
@@ -192,8 +219,9 @@ namespace CombatEditor
             {
                 if (hit.knockbackDistance > 0)
                 {
-                    Vector3 displacement = -hit.normal; displacement.y = 0;
-                    if (displacement.sqrMagnitude > .000001f) knockback?.Invoke(displacement.normalized * hit.knockbackDistance);
+                    knockbackDirection.y = 0;
+                    if (knockbackDirection.sqrMagnitude > .000001f)
+                        knockback?.Invoke(knockbackDirection.normalized * hit.knockbackDistance);
                 }
                 // CharacterController collisions and custom displacement callbacks are extension points.
                 // Preserve actions they submit, and do not start a reaction after they kill the recipient.

@@ -10,7 +10,7 @@ namespace CombatEditor
         CombatActionActor selectedCombatTarget;
         readonly CombatTrackingSession trackingSession = new CombatTrackingSession();
         CombatActionInstance trackingInstance;
-        string trackingDiagnosticReason;
+        (string Id, string Reason) trackingDiagnostic;
         readonly List<CombatTargetCandidate> targetCandidates = new List<CombatTargetCandidate>();
         readonly Dictionary<int, CombatActionActor> targetActors = new Dictionary<int, CombatActionActor>();
         readonly RaycastHit[] targetOcclusionHits = new RaycastHit[64];
@@ -135,22 +135,21 @@ namespace CombatEditor
         }
         void BeginTracking(CombatActionInstance instance)
         {
-            trackingInstance = instance; trackingDiagnosticReason = null; trackingSession.Reset(instance.Time);
+            trackingInstance = instance; trackingDiagnostic = default; trackingSession.Reset(instance.Time);
             if (instance.IsReaction) return;
-            if (selectionSnapshot.enabled || instance.Definition.tracking?.enabled == true)
+            bool hasTracking = instance.Definition.HasAttackTracking;
+            if (selectionSnapshot.enabled || hasTracking)
             { SelectCombatTarget(); Runner.Context.Target = ResolveConditionTarget(); }
-            if (instance.Definition.tracking?.enabled != true) return;
+            if (!hasTracking) return;
             Runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, "tracking",
                 "攻击追踪：" + TargetSelectionReason + (CurrentCombatTarget ? "；目标「" + CurrentCombatTarget.name + "」" : "；保持原动作轨迹"));
         }
         void ApplyTargetTracking(CombatActionInstance instance, ref Vector3 world, ref float turn)
         {
-            var settings = instance.Definition.tracking;
-            if (settings?.enabled != true || instance.IsReaction) return;
+            if (instance.IsReaction || !instance.Definition.HasAttackTracking) return;
             if (trackingInstance != instance) BeginTracking(instance);
             float previous = Runner.MotionSampleStart;
-            trackingSession.SetSampleTime(previous);
-            float seconds = Runner.MotionSampleDelta;
+            var settings = instance.Definition.ActiveTrackingWindow(previous);
             Vector3? targetPosition = null;
             if (ValidCombatTarget(selectedCombatTarget))
             {
@@ -163,16 +162,13 @@ namespace CombatEditor
             TargetSelectionReason = targetPosition.HasValue ? "保持本动作选定的目标" :
                 !selectedCombatTarget ? "没有符合选敌限制的目标，保持原动作轨迹" :
                 !ValidCombatTarget(selectedCombatTarget) ? "本动作目标已死亡或禁用，停止追踪" : "本动作目标已越距、越高或被遮挡，停止追踪";
-            bool active = seconds > 0 && instance.Time > settings.start && previous < settings.end;
-            if (targetPosition.HasValue && active) world = CombatTrackingSession.ClampApproach(settings, transform.position, targetPosition.Value, world);
-            trackingSession.Update(settings, instance.Time, seconds, transform.position + world,
-                transform.rotation * Quaternion.Euler(0, turn, 0), targetPosition, out var correction, out float yaw);
-            world += correction; turn += yaw;
-            string diagnosticReason = TargetSelectionReason + "；" + trackingSession.Reason;
-            if (trackingDiagnosticReason != diagnosticReason)
+            trackingSession.Apply(settings, previous, instance.Time, Runner.MotionSampleDelta, transform.position,
+                transform.rotation, targetPosition, ref world, ref turn);
+            var diagnostic = (Id: settings?.id ?? "tracking", Reason: TargetSelectionReason + "；" + trackingSession.Reason);
+            if (trackingDiagnostic != diagnostic)
             {
-                trackingDiagnosticReason = diagnosticReason;
-                Runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, "tracking", "攻击追踪：" + diagnosticReason);
+                trackingDiagnostic = diagnostic;
+                Runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Movement, instance, diagnostic.Id, "攻击追踪：" + diagnostic.Reason);
             }
         }
     }

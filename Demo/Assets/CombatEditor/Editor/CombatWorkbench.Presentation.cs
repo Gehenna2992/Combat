@@ -9,6 +9,7 @@ namespace CombatEditor.Authoring
     {
         [SerializeField] bool showPreviewTrajectory=true;
         [SerializeField] bool showPreviewCameraShot;
+        bool playerOverviewViewing;
         ToolbarButton simulationStartButton,configurationOverviewButton;
         ToolbarMenu configurationNavigation;
         Label configurationScope;
@@ -56,12 +57,15 @@ namespace CombatEditor.Authoring
         void BuildInspectorNavigation(VisualElement parent)
         {
             var toolbar=WrappingToolbar();toolbar.name="配置导航工具栏";parent.Add(toolbar);
-            configurationNavigation=new ToolbarMenu(){text="动作配置",name="配置导航",tooltip="切换动作概要、角色共享响应或敌人概要；点击时间轴片段或图节点直接编辑该项"};
+            configurationNavigation=new ToolbarMenu(){text="动作配置",name="配置导航",tooltip="切换动作概要、玩家概要、敌人概要或角色共享配置"};
             configurationNavigation.style.flexGrow=1;toolbar.Add(configurationNavigation);
             configurationNavigation.menu.AppendAction("动作概要",_=>ShowActionOverview(),
                 _=>Selected==null?DropdownMenuAction.Status.Disabled:
-                    !cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&!enemyOverviewViewing&&string.IsNullOrEmpty(enemyNodeId)&&timeline?.SelectionKind==CombatTimelineItem.Action?
+                    !cameraProfileViewing&&!reactionProfileViewing&&!targetSelectionViewing&&!playerOverviewViewing&&!enemyOverviewViewing&&string.IsNullOrEmpty(enemyNodeId)&&timeline?.SelectionKind==CombatTimelineItem.Action?
                         DropdownMenuAction.Status.Checked:DropdownMenuAction.Status.Normal);
+            configurationNavigation.menu.AppendAction("玩家概要", _ => ShowPlayerOverview(),
+                _ => EnemyMode ? DropdownMenuAction.Status.Hidden : !set ? DropdownMenuAction.Status.Disabled :
+                    playerOverviewViewing ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
             configurationNavigation.menu.AppendAction("敌人概要",_=>ShowEnemyOverview(),
                 _=>!EnemyMode?DropdownMenuAction.Status.Hidden:enemyOverviewViewing?DropdownMenuAction.Status.Checked:DropdownMenuAction.Status.Normal);
             configurationNavigation.menu.AppendSeparator();
@@ -86,6 +90,52 @@ namespace CombatEditor.Authoring
             timeline?.ClearSelection();UpdateDetails();
         }
 
+        void ShowPlayerOverview()
+        {
+            ClearEnemyDetailContext();
+            reactionProfileViewing = false;
+            timeline?.ClearSelection();
+            playerOverviewViewing = true;
+            inspectorScroll = Vector2.zero;
+            UpdateDetails();
+        }
+
+        void DrawPlayerOverview()
+        {
+            if (!set) return;
+            inspectorScroll = EditorGUILayout.BeginScrollView(inspectorScroll);
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Max(180, detail.resolvedStyle.width - 22))))
+            {
+                var serialized = new SerializedObject(set);
+                serialized.Update();
+                DrawSimulationBodySettings(serialized, set.simulationBody);
+                serialized.ApplyModifiedProperties();
+            }
+            EditorGUILayout.EndScrollView();
+        }
+
+        static void DrawSimulationBodySettings(SerializedObject owner, CombatSimulationBodySettings body)
+        {
+            var settings = owner.FindProperty("simulationBody");
+            InspectorSection("身体碰撞体", () =>
+            {
+                var manual = settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.manual));
+                EditorGUILayout.PropertyField(manual, new GUIContent("手动设置胶囊",
+                    "用于 Play 模拟的 CharacterController。关闭时沿用 Prefab 碰撞体，或按模型自动估算胶囊。"));
+                if (manual.boolValue)
+                {
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.height)), new GUIContent("高度"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.radius)), new GUIContent("半径"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.centerX)), new GUIContent("中心 X", "相对角色的局部横向偏移。"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.centerZ)), new GUIContent("中心 Z", "相对角色的局部前后偏移。"));
+                    EditorGUILayout.PropertyField(settings.FindPropertyRelative(nameof(CombatSimulationBodySettings.bottomOffset)),
+                        new GUIContent("底部偏移", "相对脚底抬高胶囊的距离。填 0 时贴地。"));
+                    if (body?.GetValidationError() is string error) EditorGUILayout.HelpBox(error, MessageType.Warning);
+                }
+                EditorGUILayout.LabelField("Play 模拟生成胶囊时读取此设置。修改后可重置模拟。", EditorStyles.wordWrappedMiniLabel);
+            });
+        }
+
         void ReturnToConfigurationOverview()
         {
             if(EnemyMode&&(enemyOverviewViewing||!string.IsNullOrEmpty(enemyNodeId)))ShowEnemyOverview();
@@ -97,17 +147,20 @@ namespace CombatEditor.Authoring
             if(configurationNavigation==null)return;
             bool node=EnemyMode&&!string.IsNullOrEmpty(enemyNodeId);
             bool overview=EnemyMode&&enemyOverviewViewing;
-            configurationNavigation.text=cameraProfileViewing?"摄像机镜头":node?"行为节点":overview?"敌人配置":reactionProfileViewing||targetSelectionViewing?"角色配置":"动作配置";
+            configurationNavigation.text=cameraProfileViewing?"摄像机镜头":node?"行为节点":overview?"敌人配置":playerOverviewViewing?"玩家配置":reactionProfileViewing||targetSelectionViewing?"角色配置":"动作配置";
             configurationScope.text=cameraProfileViewing?"共享镜头配置 · "+(set?.cameraProfile?set.cameraProfile.displayName:"默认第三人称镜头"):node?"共享行为树 · "+(enemy?.behaviorTree?enemy.behaviorTree.displayName:"未指定"):
                 overview?"当前敌人 · "+(enemy?enemy.displayName:"未选择"):
+                playerOverviewViewing?"当前玩家 · "+(set?set.displayName:"未选择"):
                 reactionProfileViewing||targetSelectionViewing?"角色共享配置 · "+(set?set.displayName:"未选择动作集"):
                 Selected!=null?"当前动作 · "+Selected.displayName:"选择动作后开始编辑";
             configurationScope.tooltip=cameraProfileViewing?"镜头资产可由多个动作集共用；Play 模拟与正式场景读取同一配置。":node?"修改节点会影响引用此行为树的敌人。需要单独调整时，在敌人概要中创建独立副本。":
                 targetSelectionViewing?"同一动作集使用统一选敌规则；攻击追踪区间与修正幅度在各动作的时间轴中配置。":
                 reactionProfileViewing?"受击响应由动作集引用，同一动作集中的动作共用；引用同一响应资产的其他角色也会受到修改影响。":
                 overview?"编辑敌人资产。动作集与行为树是独立引用，修改前请检查共享范围。":
+                playerOverviewViewing?"编辑当前玩家动作集的 Play 模拟配置。":
                 set?"动作集："+set.displayName+"\n时间轴、关系图与此配置区编辑同一份动作数据。":"请选择动作集。";
-            bool back=cameraProfileViewing||node||reactionProfileViewing||targetSelectionViewing||!overview&&timeline?.SelectionKind!=CombatTimelineItem.Action;
+            bool back=cameraProfileViewing||node||reactionProfileViewing||targetSelectionViewing||
+                playerOverviewViewing&&Selected!=null||!overview&&timeline?.SelectionKind!=CombatTimelineItem.Action;
             configurationOverviewButton.style.display=back?DisplayStyle.Flex:DisplayStyle.None;
             configurationOverviewButton.text=node?"返回敌人概要":"返回动作概要";
         }

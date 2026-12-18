@@ -4,11 +4,14 @@ using UnityEngine;
 
 namespace CombatEditor
 {
+    public enum CombatAudioLoopPlayback { Inherit, Repeat, Once }
+
     [Serializable]
     public sealed class CombatAudioBuffBranch : CombatBuffBranch
     {
         public AudioClip clip;
         public float volume = 1;
+        public CombatAudioLoopPlayback loopPlayback;
         public CombatAudioBuffBranch Copy() => CopyBranch<CombatAudioBuffBranch>();
     }
 
@@ -16,7 +19,16 @@ namespace CombatEditor
     public sealed class CombatEffectBuffBranch : CombatBuffBranch
     {
         public GameObject prefab;
-        public CombatEffectBuffBranch Copy() => CopyBranch<CombatEffectBuffBranch>();
+        public bool overridePlacement;
+        [HideInInspector] public bool placementInitialized;
+        public CombatEffectCuePlacement placement = new CombatEffectCuePlacement();
+
+        public CombatEffectBuffBranch Copy()
+        {
+            var copy = CopyBranch<CombatEffectBuffBranch>();
+            copy.placement = placement?.CopyPlacement();
+            return copy;
+        }
     }
 
     [Serializable]
@@ -42,6 +54,8 @@ namespace CombatEditor
             var copy = (CombatAudioCue)MemberwiseClone();
             copy.clip = branch.clip;
             copy.volume = branch.volume;
+            if (branch.loopPlayback != CombatAudioLoopPlayback.Inherit)
+                copy.repeatOnLoop = branch.loopPlayback == CombatAudioLoopPlayback.Repeat;
             return copy;
         }
     }
@@ -49,18 +63,40 @@ namespace CombatEditor
     public enum CombatEffectAttachment { ActorRoot, Bone, TransformPath }
 
     [Serializable]
-    public sealed class CombatEffectCue
+    public class CombatEffectCuePlacement
+    {
+        public CombatEffectAttachment attachment = CombatEffectAttachment.ActorRoot;
+        public HumanBodyBones bone = HumanBodyBones.RightHand;
+        public string transformPath = "";
+        public Vector3 positionOffset, rotationOffset;
+        public bool follow = true;
+
+        public CombatEffectCuePlacement CopyPlacement()
+        {
+            var copy = new CombatEffectCuePlacement();
+            copy.SetPlacement(this);
+            return copy;
+        }
+
+        protected void SetPlacement(CombatEffectCuePlacement source)
+        {
+            attachment = source.attachment;
+            bone = source.bone;
+            transformPath = source.transformPath;
+            positionOffset = source.positionOffset;
+            rotationOffset = source.rotationOffset;
+            follow = source.follow;
+        }
+    }
+
+    [Serializable]
+    public sealed class CombatEffectCue : CombatEffectCuePlacement
     {
         public string id = Guid.NewGuid().ToString("N");
         public string name = "特效";
         public float start;
         public float end = .5f;
         public GameObject prefab;
-        public CombatEffectAttachment attachment = CombatEffectAttachment.ActorRoot;
-        public HumanBodyBones bone = HumanBodyBones.RightHand;
-        public string transformPath = "";
-        public Vector3 positionOffset, rotationOffset;
-        public bool follow = true;
         public List<CombatEffectBuffBranch> buffBranches = new List<CombatEffectBuffBranch>();
 
         public CombatEffectCue Copy()
@@ -74,6 +110,7 @@ namespace CombatEditor
         {
             var copy = (CombatEffectCue)MemberwiseClone();
             copy.prefab = branch.prefab;
+            if (branch.overridePlacement && branch.placement != null) copy.SetPlacement(branch.placement);
             return copy;
         }
     }
@@ -140,6 +177,7 @@ namespace CombatEditor
                     if (!branch.clip) errors.Add(label + "未选择音效资源");
                     if (!CombatValidation.Finite(branch.volume) || branch.volume < 0 || branch.volume > 1)
                         errors.Add(label + "音量应在 0～1 之间");
+                    if (!Enum.IsDefined(typeof(CombatAudioLoopPlayback), branch.loopPlayback)) errors.Add(label + "循环播放方式无效");
                 }
             }
             ids.Clear();
@@ -151,21 +189,30 @@ namespace CombatEditor
                     errors.Add(prefix + cue.name + "：特效区间应在动作范围内且结束晚于开始");
                 if (!cue.prefab && cue.buffBranches?.Exists(branch => branch?.enabled == true) != true)
                     errors.Add(prefix + cue.name + "：请选择默认特效预制体，或配置启用的 Buff 分支");
-                if (!Enum.IsDefined(typeof(CombatEffectAttachment), cue.attachment)) errors.Add(prefix + cue.name + "：特效挂点类型无效");
-                if (cue.attachment == CombatEffectAttachment.Bone && (!Enum.IsDefined(typeof(HumanBodyBones), cue.bone) || cue.bone == HumanBodyBones.LastBone))
-                    errors.Add(prefix + cue.name + "：骨骼挂点无效");
-                if (cue.attachment == CombatEffectAttachment.TransformPath && string.IsNullOrWhiteSpace(cue.transformPath)) errors.Add(prefix + cue.name + "：未填写特效挂点路径");
-                if (!Finite(cue.positionOffset) || !Finite(cue.rotationOffset)) errors.Add(prefix + cue.name + "：特效偏移存在非法数值");
+                ValidateEffectPlacement(cue, errors, prefix + cue.name + "：");
                 if (cue.buffBranches == null || cue.buffBranches.Count == 0) continue;
                 var branchIds = new HashSet<string>();
                 foreach (var branch in cue.buffBranches)
                 {
                     string label = prefix + cue.name + "／" + (branch?.displayName ?? "Buff 分支") + "：";
-                    if (CombatValidation.ValidateBuffBranch(branch, branchIds, library, errors, label) && !branch.prefab)
-                        errors.Add(label + "未选择特效资源");
+                    if (!CombatValidation.ValidateBuffBranch(branch, branchIds, library, errors, label)) continue;
+                    if (!branch.prefab) errors.Add(label + "未选择特效资源");
+                    if (branch.overridePlacement) ValidateEffectPlacement(branch.placement, errors, label);
                 }
             }
             ValidateCameraShots(action, errors, prefix, ids);
+        }
+
+        static void ValidateEffectPlacement(CombatEffectCuePlacement placement, List<string> errors, string label)
+        {
+            if (placement == null) { errors.Add(label + "缺少特效放置与跟随配置"); return; }
+            if (!Enum.IsDefined(typeof(CombatEffectAttachment), placement.attachment)) errors.Add(label + "特效挂点类型无效");
+            if (placement.attachment == CombatEffectAttachment.Bone &&
+                (!Enum.IsDefined(typeof(HumanBodyBones), placement.bone) || placement.bone == HumanBodyBones.LastBone))
+                errors.Add(label + "骨骼挂点无效");
+            if (placement.attachment == CombatEffectAttachment.TransformPath && string.IsNullOrWhiteSpace(placement.transformPath))
+                errors.Add(label + "未填写特效挂点路径");
+            if (!Finite(placement.positionOffset) || !Finite(placement.rotationOffset)) errors.Add(label + "特效偏移存在非法数值");
         }
 
         static void ValidateCameraShots(CombatAction action, List<string> errors, string prefix, HashSet<string> ids)

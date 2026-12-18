@@ -18,8 +18,8 @@ namespace CombatEditor.Authoring
             bool relevant=changed==set||changed==set.inputProfile||changed==set.abilityLibrary||changed==set.reactionProfile||
                 EnemyMode&&(changed==enemy||changed==enemy?.behaviorTree)||
                 (set.modules?.Any(module=>module&&(changed==module||changed==module.actionSet))??false)||
-                (set.actions?.Any(action=>action?.windows?.Any(window=>window?.feedback==changed||
-                    window?.outcomeFeedbacks?.Any(item=>item!=null&&item.feedback==changed)==true)==true)??false);
+                (changed is HitFeedbackProfile profile&&set.actions?.Any(action=>action?.windows?.Any(window=>
+                    CombatReferenceImpact.HitFeedbackAssets(window).Contains(profile))==true)==true);
             if(!relevant)return;
             referenceRefreshPending=true;
             EditorApplication.delayCall+=()=>
@@ -72,20 +72,17 @@ namespace CombatEditor.Authoring
             {
                 window.id=Guid.NewGuid().ToString("N");
                 if(window.defense!=null&&window.defense.armorBreakActionId==source.id)window.defense.armorBreakActionId=copy.id;
-                foreach(var rule in window.damageRules??new List<CombatAbilityDamageRule>())if(rule!=null){rule.id=Guid.NewGuid().ToString("N");if(rule.requiredAbilityId==source.skill?.abilityId)rule.requiredAbilityId="";}
-                foreach(var rule in window.effectRules??new List<CombatHitEffectRule>())if(rule!=null)
+                CombatTimeline.RegenerateHitRuleIds(window.damageRules,window.effectRules,source,copy);
+                foreach(var branch in window.buffBranches)
                 {
-                    rule.id=Guid.NewGuid().ToString("N");if(rule.requiredAbilityId==source.skill?.abilityId)rule.requiredAbilityId="";
-                    foreach(var opportunity in rule.opportunities??new List<CombatActionOpportunity>())if(opportunity!=null)
-                    {
-                        opportunity.id=Guid.NewGuid().ToString("N");
-                        foreach(var choice in opportunity.choices??new List<CombatOpportunityChoice>())if(choice!=null)
-                        {choice.id=Guid.NewGuid().ToString("N");if(opportunity.recipient==CombatOpportunityRecipient.Self&&string.IsNullOrEmpty(choice.memberId)&&choice.actionId==source.id)choice.actionId=copy.id;}
-                    }
+                    if(branch==null)continue;
+                    branch.id=Guid.NewGuid().ToString("N");
+                    CombatTimeline.RegenerateHitRuleIds(branch.settings?.damageRules,branch.settings?.effectRules,source,copy);
                 }
             }
             foreach(var window in copy.interruptWindows??new List<CombatInterruptWindow>())if(window!=null)
             {window.id=Guid.NewGuid().ToString("N");for(int i=0;i<(window.actionIds?.Count??0);i++)if(window.actionIds[i]==source.id)window.actionIds[i]=copy.id;}
+            foreach(var window in copy.trackingWindows)if(window!=null)window.id=Guid.NewGuid().ToString("N");
             foreach(var edge in copy.transitions)
             {
                 if(edge==null)continue;edge.id=Guid.NewGuid().ToString("N");edge.inheritedComboGroupId=null;
@@ -127,31 +124,32 @@ namespace CombatEditor.Authoring
             scrub?.SetValueWithoutNotify(preview?.Cursor??0);timeline?.SetCursor(preview?.Cursor??0);
         }
 
-        void CreateFeedbackAsset(bool independentCopy)
-            =>CreateHitFeedbackAsset(independentCopy,null);
-
         void CreateHitFeedbackAsset(bool independentCopy,HitOutcome? outcome)
         {
-            var window=timeline?.SelectedWindow;if(window==null||window.kind!=CombatWindowKind.Hit)return;
-            var owner=set;string actionId=Selected?.id,windowId=window.id;
-            var source=outcome.HasValue?window.outcomeFeedbacks?.Find(item=>item!=null&&item.outcome==outcome.Value)?.feedback:window.feedback;
+            var owner=set;string actionId=Selected?.id,windowId=timeline?.SelectionId,branchId=timeline?.SelectedBuffBranch?.id;
+            var settings=FindHitPage(owner,actionId,windowId,branchId,CombatHitSettingsPage.Feedback);
+            if(settings==null)return;
+            var selected=outcome.HasValue?FindOutcomeFeedback(settings.FindPropertyRelative("outcomeFeedbacks"),outcome.Value):settings;
+            var source=selected?.FindPropertyRelative("feedback").objectReferenceValue as HitFeedbackProfile;
             string proposed=independentCopy&&source?source.displayName+" 副本":Selected.displayName+" "+(outcome.HasValue?OutcomeName((int)outcome.Value)+" ":"")+"打击反馈";
             string folder=Path.GetDirectoryName(AssetDatabase.GetAssetPath(set))?.Replace('\\','/');
             string path=EditorUtility.SaveFilePanelInProject("保存打击反馈",proposed,"asset","选择打击反馈的保存位置",string.IsNullOrEmpty(folder)?"Assets":folder);
-            if(string.IsNullOrEmpty(path)||!TryResolveHitWindow(owner,actionId,windowId,out window))return;
+            if(string.IsNullOrEmpty(path))return;
+            settings=FindHitPage(owner,actionId,windowId,branchId,CombatHitSettingsPage.Feedback);
+            if(settings==null)return;
             var profile=independentCopy&&source?Instantiate(source):CreateInstance<HitFeedbackProfile>();
             profile.displayName=proposed;AssetDatabase.CreateAsset(profile,path);
             Undo.RegisterCreatedObjectUndo(profile,"创建打击反馈");
-            Undo.RecordObject(owner,"设置命中打击反馈");
+            Undo.SetCurrentGroupName("设置命中打击反馈");
             if(outcome.HasValue)
             {
-                window.outcomeFeedbacks??=new List<CombatOutcomeFeedback>();
-                var item=window.outcomeFeedbacks.Find(value=>value!=null&&value.outcome==outcome.Value);
-                if(item==null){item=new CombatOutcomeFeedback{outcome=outcome.Value};window.outcomeFeedbacks.Add(item);}
-                item.feedback=profile;feedbackEditorOutcome=(int)outcome.Value;
+                var overrides=settings.FindPropertyRelative("outcomeFeedbacks");
+                selected=FindOutcomeFeedback(overrides,outcome.Value)??AddOutcomeFeedback(overrides,outcome.Value);
             }
-            else{window.feedback=profile;feedbackEditorOutcome=-1;}
-            EditorUtility.SetDirty(owner);
+            else selected=settings;
+            selected.FindPropertyRelative("feedback").objectReferenceValue=profile;
+            settings.serializedObject.ApplyModifiedProperties();
+            feedbackEditorOutcome=outcome.HasValue?(int)outcome.Value:-1;
             feedbackExpanded=true;Validate();detail?.MarkDirtyRepaint();
         }
 
@@ -229,7 +227,8 @@ namespace CombatEditor.Authoring
             if(interrupts>0)parts.Add("打断 "+interrupts);
             if(buffs>0)parts.Add("Buff "+buffs);
             if(action.sustain?.enabled==true)parts.Add("持续维持");
-            if(action.tracking?.enabled==true)parts.Add("攻击追踪");
+            int trackingCount = action.trackingWindows?.Count(window => window?.enabled == true) ?? 0;
+            if(trackingCount>0)parts.Add("攻击追踪 "+trackingCount);
             if(!string.IsNullOrEmpty(action.comboGroupId)&&action.comboRecordMode==CombatComboRecordMode.TimelinePoint)parts.Add("连招记录点");
             if(action.comboResumePolicy==CombatComboResumePolicy.Window)parts.Add("连招恢复");
             if(markers>0)parts.Add("同步标记 "+markers);
@@ -258,7 +257,7 @@ namespace CombatEditor.Authoring
                     if(GUILayout.Button("编辑动画片段")){serialized.ApplyModifiedProperties();timeline.SelectAnimation();serialized.Update();}
                     if(timeline.HasActivation&&GUILayout.Button("编辑"+timeline.ActivationTitle)){serialized.ApplyModifiedProperties();timeline.SelectActivation();serialized.Update();}
                     if(Selected.sustain?.enabled==true&&GUILayout.Button("编辑持续维持段")){serialized.ApplyModifiedProperties();timeline.SelectSustain();serialized.Update();}
-                    if(Selected.tracking?.enabled==true&&GUILayout.Button("编辑攻击追踪")){serialized.ApplyModifiedProperties();timeline.SelectTracking();serialized.Update();}
+                    if(Selected.HasAttackTracking&&GUILayout.Button("编辑攻击追踪")){serialized.ApplyModifiedProperties();timeline.SelectTracking();serialized.Update();}
                 }
             }
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))

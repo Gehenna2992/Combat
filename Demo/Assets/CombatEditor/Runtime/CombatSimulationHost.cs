@@ -4,6 +4,33 @@ using UnityEngine;
 
 namespace CombatEditor
 {
+    [Serializable]
+    public sealed class CombatSimulationBodySettings
+    {
+        internal const float DefaultHeight = 1.8f;
+        internal const float DefaultRadius = .35f;
+        const float MinimumSize = .001f;
+
+        public bool manual;
+        [Min(2 * MinimumSize)] public float height = DefaultHeight;
+        [Min(MinimumSize)] public float radius = DefaultRadius;
+        public float centerX;
+        public float centerZ;
+        [Min(0)] public float bottomOffset;
+
+        public string GetValidationError()
+        {
+            if (!manual) return null;
+            if (!CombatValidation.Finite(height) || !CombatValidation.Finite(radius) ||
+                height < 2 * MinimumSize || radius < MinimumSize || radius > height * .5f)
+                return "高度和半径必须为有效正数，直径不能超过高度。";
+            if (!CombatValidation.Finite(centerX) || !CombatValidation.Finite(centerZ) ||
+                !CombatValidation.Finite(bottomOffset) || bottomOffset < 0)
+                return "中心偏移和底部偏移必须是有效数值，底部偏移不能小于零。";
+            return null;
+        }
+    }
+
     /// <summary>临时 Play 试打场景的运行宿主。所有操作作用于真实角色，不写回任何战斗资产。</summary>
     [DefaultExecutionOrder(-9000)]
     [AddComponentMenu("")]
@@ -105,7 +132,8 @@ namespace CombatEditor
                 CombatRuntimeConsole.Report(null, CombatRuntimeDiagnosticSeverity.Error, "试打玩家动作集无效，请修复工作台 Console 中的配置问题后重置。");
                 return;
             }
-            Player = CreateActor(playerPrefab, playerSet, "试打玩家", Vector3.zero, Quaternion.identity, true);
+            Vector3 groundOrigin = Vector3.up * transform.position.y;
+            Player = CreateActor(playerPrefab, playerSet, "试打玩家", groundOrigin, Quaternion.identity, true, playerSet.simulationBody);
             if (Player)
             {
                 basicMovement = useBasicMovement && !Player.UsesConfiguredLocomotion && !HasCustomController(roots[Player]);
@@ -114,89 +142,106 @@ namespace CombatEditor
                 CameraController.SetTarget(Player);
             }
             if (initialEnemy) SpawnEnemy(initialEnemy, enemyPrefab);
-            else
-            {
-                var dummy = CreateActor(enemyPrefab, playerSet, "待机目标", Vector3.forward * Mathf.Clamp(targetDistance, .5f, 20), Quaternion.Euler(0, 180, 0), false);
-                if (dummy) { SetTrainingIdle(dummy); enemies.Add(dummy); }
-            }
+            else if (Player && CreateEnemyTarget(null, enemyPrefab, "待机目标",
+                groundOrigin + Vector3.forward * Mathf.Clamp(targetDistance, .5f, 20), Quaternion.Euler(0, 180, 0),
+                training: true, lockHealth: false))
+                enemyNumber = 1;
             if (!playerPrefab)
                 CombatRuntimeConsole.Report(Player, CombatRuntimeDiagnosticSeverity.Information, "未指定角色 Prefab，已使用胶囊角色；配置角色模型后可检查动画和挂点。");
             CombatRuntimeConsole.Report(Player, CombatRuntimeDiagnosticSeverity.Information, "Play 模拟已重置，从正常输入入口开始。");
         }
 
-        public CombatActionActor SpawnEnemy(CombatEnemyDefinition definition, GameObject prefab = null)
+        public CombatActionActor SpawnEnemy(CombatEnemyDefinition definition, GameObject prefab = null, bool lockHealth = false)
+            => SpawnEnemy(definition, prefab, training: false, lockHealth: lockHealth);
+
+        public CombatActionActor SpawnTrainingDummy() => SpawnTrainingDummy(initialEnemy, enemyPrefab);
+
+        public CombatActionActor SpawnTrainingDummy(CombatEnemyDefinition definition, GameObject prefab = null, bool lockHealth = false)
+            => SpawnEnemy(definition, prefab, training: true, lockHealth: lockHealth);
+
+        CombatActionActor SpawnEnemy(CombatEnemyDefinition definition, GameObject prefab, bool training, bool lockHealth)
         {
+            string kind = training ? "木桩" : "敌人";
             if (!Player)
             {
-                CombatRuntimeConsole.Report(null, CombatRuntimeDiagnosticSeverity.Error, "无法生成敌人：玩家尚未初始化。");
+                CombatRuntimeConsole.Report(null, CombatRuntimeDiagnosticSeverity.Error, "无法生成" + kind + "：玩家尚未初始化。");
                 return null;
             }
-            var errors = definition ? CombatEnemyValidation.Validate(definition, false) : null;
+            var errors = definition ? CombatEnemyValidation.Validate(definition, requireBehaviorTree: false, useBehavior: !training) : null;
             if (errors != null && errors.Count > 0)
             {
                 CombatRuntimeConsole.Report(Player, CombatRuntimeDiagnosticSeverity.Error,
-                    "无法生成敌人：" + string.Join("；", errors.GetRange(0, Math.Min(3, errors.Count))));
+                    "无法生成" + kind + "：" + string.Join("；", errors.GetRange(0, Math.Min(3, errors.Count))));
                 return null;
             }
-            float angle = enemies.Count * 70 * Mathf.Deg2Rad;
-            Vector3 offset = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * Mathf.Clamp(targetDistance, .5f, 20);
-            Vector3 position = Player.transform.position + offset;
-            if (!definition)
-            {
-                var dummy = CreateActor(prefab ? prefab : enemyPrefab, playerSet, "待机训练目标 " + (++enemyNumber), position, Quaternion.LookRotation(-offset), false);
-                if (dummy) { SetTrainingIdle(dummy); enemies.Add(dummy); }
-                return dummy;
-            }
-            var enemy = CreateActor(prefab ? prefab : enemyPrefab, definition.actionSet,
-                (string.IsNullOrWhiteSpace(definition.displayName) ? "敌人" : definition.displayName) + " " + (++enemyNumber),
-                position, Quaternion.LookRotation(-offset), false, definition.initialHealth, definition.initialResource);
+            GetEnemySpawnPose(out var position, out var rotation);
+            string name = definition && !string.IsNullOrWhiteSpace(definition.displayName) ? definition.displayName : "敌人";
+            string label = training ? (definition ? name + "（木桩）" : kind) : (definition ? name : "待机训练目标");
+            return CreateEnemyTarget(definition, prefab ? prefab : enemyPrefab, label + " " + (++enemyNumber),
+                position, rotation, training, lockHealth);
+        }
+
+        CombatActionActor CreateEnemyTarget(CombatEnemyDefinition definition, GameObject prefab, string label,
+            Vector3 position, Quaternion rotation, bool training, bool lockHealth)
+        {
+            var enemy = CreateActor(prefab, definition ? definition.actionSet : playerSet, label, position, rotation, false,
+                definition ? definition.simulationBody : null, definition ? definition.initialHealth : 100,
+                definition ? definition.initialResource : 100, lockHealth);
             if (!enemy) return null;
             enemies.Add(enemy);
             var driver = enemy.GetComponent<CombatEnemyActor>();
             if (!driver) driver = enemy.gameObject.AddComponent<CombatEnemyActor>();
             foreach (var other in roots[enemy].GetComponentsInChildren<CombatEnemyActor>(true))
                 if (other != driver) other.enabled = false;
-            driver.actor = enemy; driver.definition = definition; driver.target = Player;
+            // The idle driver gates automatic action entries even if the Actor's Runner is recreated.
+            driver.actor = enemy; driver.definition = training ? null : definition; driver.target = Player;
+            driver.SetIdle(!driver.definition || !driver.definition.behaviorTree || driver.IsIdle);
             driver.enabled = true;
-            driver.SetIdle(driver.IsIdle);
-            if (!definition.behaviorTree)
-            {
-                driver.SetIdle(true);
+            if (!training && definition && !definition.behaviorTree)
                 CombatRuntimeConsole.Report(enemy, CombatRuntimeDiagnosticSeverity.Warning, "未配置行为树，已作为待机目标生成。");
-            }
             enemy.feedbackCamera = Player.feedbackCamera;
-            CombatRuntimeConsole.Report(enemy, CombatRuntimeDiagnosticSeverity.Information, "已生成真实敌人角色。");
+            if (!training && definition)
+                CombatRuntimeConsole.Report(enemy, CombatRuntimeDiagnosticSeverity.Information, "已生成真实敌人角色。");
             return enemy;
+        }
+
+        void GetEnemySpawnPose(out Vector3 position, out Quaternion rotation)
+        {
+            // Removing an earlier enemy must not put the next spawn on a later enemy's slot.
+            float angle = enemyNumber * 70 * Mathf.Deg2Rad;
+            Vector3 offset = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle)) * Mathf.Clamp(targetDistance, .5f, 20);
+            position = Player.transform.position + offset;
+            position.y = transform.position.y;
+            rotation = Quaternion.LookRotation(-offset);
         }
 
         public void RemoveEnemy(CombatActionActor actor)
         {
-            if (!actor || !enemies.Remove(actor)) return;
+            if (ReferenceEquals(actor, null) || !enemies.Remove(actor)) return;
             targetMotions.Remove(actor);
-            CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Information, "已移除试打敌人。");
+            if (actor)
+            {
+                CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Information, "已移除试打敌人。");
+                if (CameraController && CameraController.LockTarget == actor.transform)
+                    CameraController.SetLockTarget(null);
+            }
             if (roots.TryGetValue(actor, out var root))
             {
                 roots.Remove(actor); generated.Remove(root);
-                root.SetActive(false); Destroy(root);
+                if (root) { root.SetActive(false); Destroy(root); }
             }
+        }
+
+        public void ClearEnemies()
+        {
+            for (int i = enemies.Count - 1; i >= 0; i--)
+                RemoveEnemy(enemies[i]);
         }
 
         public bool IsEnemyIdle(CombatActionActor actor)
         {
             var driver = actor ? actor.GetComponent<CombatEnemyActor>() : null;
             return !driver || driver.IsIdle || driver.definition == null || driver.definition.behaviorTree == null;
-        }
-        void SetTrainingIdle(CombatActionActor actor)
-        {
-            // Keep the idle driver alive: a Prefab may recreate its Actor/Runner on enable.
-            // It must reapply the training gate before the new Runner arbitrates Automatic rules.
-            var driver = actor.GetComponent<CombatEnemyActor>();
-            if (!driver) driver = actor.gameObject.AddComponent<CombatEnemyActor>();
-            foreach (var other in roots[actor].GetComponentsInChildren<CombatEnemyActor>(true))
-                if (other != driver) other.enabled = false;
-            driver.actor = actor; driver.definition = null; driver.target = Player;
-            driver.SetIdle(true);
-            driver.enabled = true;
         }
         public void SetEnemyIdle(CombatActionActor actor, bool idle)
         {
@@ -208,6 +253,18 @@ namespace CombatEditor
                 return;
             }
             driver.SetIdle(idle);
+        }
+
+        public bool TrySetActorHealth(CombatActionActor actor, float value)
+        {
+            if (!actor || !roots.ContainsKey(actor) || actor.Effects?.SetSimulationHealth(value) != true) return false;
+            if (actor.health <= 0) actor.Runner?.Stop("生命耗尽");
+            return true;
+        }
+
+        public void SetActorHealthLocked(CombatActionActor actor, bool locked)
+        {
+            if (actor && roots.ContainsKey(actor)) actor.SimulationHealthLocked = locked;
         }
 
         public void SetGameplayInputEnabled(bool enabled)
@@ -332,9 +389,11 @@ namespace CombatEditor
         static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
 
         CombatActionActor CreateActor(GameObject prefab, CombatActionSet set, string label, Vector3 position,
-            Quaternion rotation, bool input, float health = 100, float resource = 100)
+            Quaternion rotation, bool input, CombatSimulationBodySettings bodySettings = null, float health = 100,
+            float resource = 100, bool lockHealth = false)
         {
             GameObject root;
+            Transform capsuleVisual = null;
             if (prefab)
             {
                 // Configure under an inactive parent so Actor.OnEnable reads this session's action set.
@@ -346,7 +405,7 @@ namespace CombatEditor
             {
                 root = new GameObject(label); root.SetActive(false); root.transform.SetParent(transform, false);
                 var body = GameObject.CreatePrimitive(PrimitiveType.Capsule); body.transform.SetParent(root.transform, false);
-                body.transform.localPosition = Vector3.up * .9f; body.transform.localScale = new Vector3(.7f, .9f, .7f);
+                capsuleVisual = body.transform;
                 var bodyCollider = body.GetComponent<Collider>(); bodyCollider.enabled = false; Destroy(bodyCollider);
                 body.GetComponent<Renderer>().sharedMaterial = Material(input ? CombatStageLighting.Player : CombatStageLighting.Target);
             }
@@ -364,13 +423,21 @@ namespace CombatEditor
             foreach (var listener in root.GetComponentsInChildren<AudioListener>(true)) listener.enabled = false;
             foreach (var camera in root.GetComponentsInChildren<CombatCameraController>(true)) camera.enabled = false;
             actor.actionSet = set; actor.playerInput = input; actor.health = health; actor.resource = resource;
+            actor.SimulationHealthLocked = lockHealth;
             if (input)
                 foreach (var driver in root.GetComponentsInChildren<CombatEnemyActor>(true)) driver.enabled = false;
             if (!actor.animator) actor.animator = root.GetComponentInChildren<Animator>(true);
-            if (!prefab || !actor.GetComponentInChildren<Collider>(true))
+            var controller = actor.GetComponent<CharacterController>();
+            bool addController = !prefab || !actor.GetComponentInChildren<Collider>(true);
+            if (addController)
+                controller = actor.gameObject.AddComponent<CharacterController>();
+            if (addController || bodySettings?.manual == true)
+                ConfigureBodyController(root.transform, actor, controller, prefab, addController, bodySettings);
+            if (capsuleVisual)
             {
-                var collider = actor.gameObject.AddComponent<CharacterController>(); collider.height = 1.8f;
-                collider.center = Vector3.up * .9f; collider.radius = .35f;
+                float scaleY = Mathf.Max(.0001f, Mathf.Abs(root.transform.lossyScale.y));
+                capsuleVisual.localPosition = controller.center - Vector3.up * (controller.skinWidth / scaleY);
+                capsuleVisual.localScale = new Vector3(controller.radius * 2, controller.height * .5f, controller.radius * 2);
             }
             actor.enabled = true;
             actor.SetExternalInputSuspended(input && !gameplayInputEnabled);
@@ -381,6 +448,110 @@ namespace CombatEditor
                 root.SetActive(false); generated.Remove(root); roots.Remove(actor); Destroy(root); return null;
             }
             return actor;
+        }
+
+        static void ConfigureBodyController(Transform root, CombatActionActor actor, CharacterController controller,
+            bool hasModel, bool generatedController, CombatSimulationBodySettings settings)
+        {
+            if (!controller || !controller.enabled)
+            {
+                CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Warning,
+                    "手动胶囊需要角色上启用的 CharacterController。当前 Prefab 的碰撞请在 Prefab 中调整。");
+                return;
+            }
+
+            string error = settings?.GetValidationError();
+            if (error != null)
+            {
+                string fallback = generatedController ? "身体碰撞体已改用自动估算。" : "身体碰撞体沿用 Prefab 设置。";
+                CombatRuntimeConsole.Report(actor, CombatRuntimeDiagnosticSeverity.Warning, error + fallback);
+                if (!generatedController) return;
+            }
+
+            float defaultHeight = CombatSimulationBodySettings.DefaultHeight;
+            float defaultRadius = CombatSimulationBodySettings.DefaultRadius;
+            float height = defaultHeight;
+            float radius = defaultRadius;
+            float bottomOffset = 0;
+            Vector3 center = Vector3.zero;
+            if (settings?.manual == true && error == null)
+            {
+                height = settings.height;
+                radius = settings.radius;
+                bottomOffset = settings.bottomOffset;
+                center.x = settings.centerX;
+                center.z = settings.centerZ;
+            }
+            else if (hasModel && TryGetBodyBounds(root, actor.transform, out var body))
+            {
+                height = body.size.y;
+                center = body.center;
+                // Limit the width contributed by arms in the imported pose.
+                radius = Mathf.Clamp(Mathf.Max(body.extents.x, body.extents.z),
+                    height * (defaultRadius / defaultHeight), height * .25f);
+            }
+            Vector3 scale = actor.transform.lossyScale;
+            float verticalScale = Mathf.Max(.0001f, Mathf.Abs(scale.y));
+            float worldRadius = radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
+            float halfHeight = Mathf.Max(height * .5f * verticalScale, worldRadius);
+            controller.stepOffset = generatedController
+                ? controller.stepOffset * (2 * halfHeight / defaultHeight)
+                : Mathf.Min(controller.stepOffset, 2 * halfHeight);
+            controller.skinWidth = worldRadius * .1f;
+            controller.radius = radius;
+            controller.height = height;
+            // The controller's collision skin needs clearance above the spawn floor as well.
+            // An overlap here makes the first horizontal Move push the entire character upward.
+            center.y = actor.transform.InverseTransformPoint(root.position).y + (halfHeight + controller.skinWidth) / verticalScale + bottomOffset;
+            controller.center = center;
+        }
+
+        static bool TryGetBodyBounds(Transform root, Transform actor, out Bounds body)
+        {
+            body = default;
+            int mostBones = -1;
+            Mesh baked = null;
+            var worldToActor = actor.worldToLocalMatrix;
+            foreach (var renderer in root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (!renderer.enabled || !IsVisibleOnSpawn(renderer.transform, root, actor)) continue;
+                Bounds meshBounds;
+                int boneCount = 0;
+                if (renderer is SkinnedMeshRenderer skin && skin.sharedMesh)
+                {
+                    // The main skin usually spans more joints than a separate weapon, hair or armor mesh.
+                    boneCount = skin.sharedMesh.bindposeCount;
+                    if (boneCount < mostBones) continue;
+                    if (!baked) baked = new Mesh();
+                    skin.BakeMesh(baked);
+                    meshBounds = baked.bounds;
+                }
+                else if (renderer is MeshRenderer && renderer.TryGetComponent<MeshFilter>(out var filter) && filter.sharedMesh)
+                    meshBounds = filter.sharedMesh.bounds;
+                else continue;
+
+                var toActor = worldToActor * renderer.transform.localToWorldMatrix;
+                var extents = meshBounds.extents;
+                var size = 2 * new Vector3(
+                    Mathf.Abs(toActor.m00) * extents.x + Mathf.Abs(toActor.m01) * extents.y + Mathf.Abs(toActor.m02) * extents.z,
+                    Mathf.Abs(toActor.m10) * extents.x + Mathf.Abs(toActor.m11) * extents.y + Mathf.Abs(toActor.m12) * extents.z,
+                    Mathf.Abs(toActor.m20) * extents.x + Mathf.Abs(toActor.m21) * extents.y + Mathf.Abs(toActor.m22) * extents.z);
+                var center = toActor.MultiplyPoint3x4(meshBounds.center);
+                if (!Finite(center) || !Finite(size) || size.y <= .001f ||
+                    boneCount < mostBones || boneCount == mostBones && size.y <= body.size.y) continue;
+                body = new Bounds(center, size);
+                mostBones = boneCount;
+            }
+            if (baked) Destroy(baked);
+            return mostBones >= 0;
+        }
+
+        static bool IsVisibleOnSpawn(Transform part, Transform root, Transform actor)
+        {
+            // The root is staged inactive while components are configured.
+            for (var node = part; node != root; node = node.parent)
+                if (node != actor && !node.gameObject.activeSelf) return false;
+            return true;
         }
 
         static bool HasCustomController(GameObject root)
