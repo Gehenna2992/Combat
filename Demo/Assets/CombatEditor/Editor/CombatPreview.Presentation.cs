@@ -51,6 +51,12 @@ namespace CombatEditor.Authoring
         HitFeedbackSnapshot shake;
         float shakeElapsed;
         bool manualShake;
+        Transform auditionVictim;
+        Vector3 auditionDisplacement;
+        float auditionDuration;
+        double auditionElapsed;
+        Vector3 AuditionOffset => auditionDisplacement *
+            (auditionDuration > 0 ? Mathf.Clamp01((float)(auditionElapsed / auditionDuration)) : 1);
         bool soundEnabled = true;
         CombatEffectCue editedEffect;
         object effectEditIdentity;
@@ -64,22 +70,14 @@ namespace CombatEditor.Authoring
             get => soundEnabled;
             set { soundEnabled = value; if (!value) presentationAudio?.Stop(); }
         }
-        public Vector3 CameraShakeOffset
-        {
-            get
-            {
-                if (shake == null || shakeElapsed >= shake.shakeDuration || shake.shakeDuration <= 0) return Vector3.zero;
-                float amplitude = shake.shakeAmplitude * shake.EvaluateEnvelope(shakeElapsed / shake.shakeDuration);
-                float phase = shakeElapsed * shake.shakeFrequency * Mathf.PI * 2;
-                return new Vector3(Mathf.Sin(phase), Mathf.Sin(phase * 1.37f), 0) * amplitude;
-            }
-        }
+        public Vector3 CameraShakeOffset => shake?.EvaluateCameraShake(shakeElapsed) ?? Vector3.zero;
         void WarnPresentation(string reason)
         { if (!string.IsNullOrEmpty(reason) && presentationWarnings.Add(reason)) PresentationWarning?.Invoke(reason); }
         void InitializePresentation()
         { presentationAudio = new CombatPreviewAudio(renderer.AddSingleGO); }
         void ClearPresentation()
         {
+            ClearAuditionKnockback();
             foreach (var item in presentationBindings)
             {
                 item.runner.AudioCue -= item.audio; item.runner.EffectCueStarted -= item.started;
@@ -103,7 +101,7 @@ namespace CombatEditor.Authoring
         void BindPresentationActor(CombatActionRunner runner, GameObject actor)
         {
             var binding = new PresentationBinding { runner = runner, actor = actor };
-            binding.audio = (instance, cue) => presentationPending.Enqueue(() => PlayAudio(cue.clip, cue.volume, false, instance));
+            binding.audio = (_, cue) => presentationPending.Enqueue(() => PlayAudio(cue.clip, cue.volume));
             binding.started = (instance, cue, age) =>
             {
                 float eventElapsed = instance.Elapsed;
@@ -111,16 +109,15 @@ namespace CombatEditor.Authoring
                     age + Mathf.Max(0, instance.Elapsed - eventElapsed) * instance.Definition.playbackSpeed));
             };
             binding.ended = (instance, cue) => presentationPending.Enqueue(() => RemoveCue(actor, instance.Serial, cue.id));
-            binding.actionEnded = (instance, reason) => presentationPending.Enqueue(() =>
-            { RemoveActionCues(actor, instance.Serial); presentationAudio?.StopOwner(instance); });
+            binding.actionEnded = (instance, _) => presentationPending.Enqueue(() => RemoveActionEffects(actor, instance.Serial));
             runner.AudioCue += binding.audio; runner.EffectCueStarted += binding.started;
             runner.EffectCueEnded += binding.ended; runner.Ended += binding.actionEnded;
             presentationBindings.Add(binding);
         }
         void FlushPresentation()
         { while (presentationPending.Count > 0) presentationPending.Dequeue()(); }
-        void PlayAudio(AudioClip clip, float volume, bool manual = false, object owner = null)
-        { if (soundEnabled) presentationAudio?.Play(clip, volume, manual, owner); }
+        void PlayAudio(AudioClip clip, float volume, bool manual = false)
+        { if (soundEnabled) presentationAudio?.Play(clip, volume, manual); }
         public void AuditionAudio(AudioClip clip, float volume) => PlayAudio(clip, volume, true);
         public void StopAudio() => presentationAudio?.Stop();
         public void StopFeedbackAudition()
@@ -129,6 +126,22 @@ namespace CombatEditor.Authoring
             presentationAudio?.StopManual();
             if (manualShake) { shake = null; shakeElapsed = 0; }
             manualShake = false;
+            ClearAuditionKnockback();
+            foreach (var effect in presentationEffects) FollowVisual(effect);
+        }
+        void ClearAuditionKnockback()
+        {
+            if (auditionVictim) auditionVictim.position -= AuditionOffset;
+            auditionVictim = null;
+        }
+        bool TickAuditionKnockback(float delta)
+        {
+            if (!auditionVictim || auditionDuration <= 0 || auditionElapsed >= auditionDuration || delta <= 0) return false;
+            var previousOffset = AuditionOffset;
+            auditionElapsed = Math.Min(auditionDuration, auditionElapsed + delta);
+            if (auditionElapsed <= 0) return false;
+            auditionVictim.position += AuditionOffset - previousOffset;
+            return true;
         }
         PreviewEffect SpawnCue(GameObject actor, CombatActionInstance instance, CombatEffectCue cue, float age)
         {
@@ -270,7 +283,7 @@ namespace CombatEditor.Authoring
             }
         }
         void RemoveCue(GameObject actor, long serial, string id) => RemoveEffects(effect => effect.actor == actor && effect.instance?.Serial == serial && effect.cue?.id == id);
-        void RemoveActionCues(GameObject actor, long serial) => RemoveEffects(effect => effect.actor == actor && effect.instance?.Serial == serial);
+        void RemoveActionEffects(GameObject actor, long serial) => RemoveEffects(effect => effect.actor == actor && effect.instance?.Serial == serial);
         void RemoveEffects(Predicate<PreviewEffect> predicate)
         {
             for (int i = presentationEffects.Count - 1; i >= 0; i--) if (predicate(presentationEffects[i]))
@@ -308,12 +321,12 @@ namespace CombatEditor.Authoring
         public void PlayFeedback(HitFeedbackSnapshot profile, Vector3 point, Vector3 normal, bool manual = false, bool blood = true, float? impactAngle = null)
         {
             if (profile == null || renderer == null) return;
+            if (manual) StopFeedbackAudition();
             var placement = ResolveImpact(profile, point, normal, enemyDefinition ? player : target);
             PlayFeedback(profile, placement, manual, blood, impactAngle);
         }
         void PlayFeedback(HitFeedbackSnapshot profile, CombatImpactPlacement placement, bool manual, bool blood, float? impactAngle)
         {
-            if (manual) StopFeedbackAudition();
             shake = profile; shakeElapsed = 0; manualShake = manual;
             Spawn(profile.impactPrefab, impactAngle);
             if (blood) Spawn(profile.bloodPrefab, null);
@@ -327,25 +340,49 @@ namespace CombatEditor.Authoring
                 effect.lifetime = profile.effectLifetime; effect.manual = manual;
             }
         }
-        public void AuditionFeedback(HitFeedbackSnapshot feedback, bool blood = true)
+        public void AuditionFeedback(HitFeedbackSnapshot feedback, HitOutcome outcome = HitOutcome.Hit)
         {
             if (feedback == null || renderer == null) return;
-            var victim = enemyDefinition ? player : target; var source = enemyDefinition ? target : player;
-            var normal = source.transform.position - victim.transform.position;
-            if (normal.sqrMagnitude < .00001f) normal = -source.transform.forward;
+            StopFeedbackAudition();
+            var victim = enemyDefinition ? player : target;
+            var source = (enemyDefinition ? target : player).transform;
+            var towardVictim = victim.transform.position - source.position;
+            var normal = towardVictim.sqrMagnitude < .00001f ? -source.forward : -towardVictim;
             normal.Normalize();
-            PlayFeedback(feedback, victim.transform.position + Vector3.up + normal * .35f, normal, true, blood, AuditionImpactAngle());
+            bool confirmedHit = CombatHitResolver.IsConfirmedHit(outcome);
+            var point = victim.transform.position + Vector3.up + normal * .35f;
+            PlayFeedback(feedback, ResolveImpact(feedback, point, normal, victim), true, confirmedHit, AuditionImpactAngle());
+
+            if (!confirmedHit || feedback.knockbackDistance <= 0 || !CombatValidation.Finite(feedback.knockbackDistance) ||
+                !CombatValidation.Finite(feedback.knockbackDuration)) return;
+            var direction = CombatHitResolver.KnockbackDirection(towardVictim, source.forward);
+            direction.y = 0;
+            if (direction.sqrMagnitude <= .000001f) return;
+
+            if (Simulating) Pause();
+            PauseTransition();
+            auditionVictim = victim.transform;
+            auditionDisplacement = direction.normalized * feedback.knockbackDistance;
+            auditionDuration = Mathf.Max(0, feedback.knockbackDuration);
+            auditionElapsed = CombatValidation.Finite(feedback.victimHitstop) ? -Mathf.Max(0, feedback.victimHitstop) : 0;
+            // Keep the displayed endpoint until the audition is cleared.
+            if (auditionDuration == 0)
+            {
+                auditionVictim.position += AuditionOffset;
+                foreach (var effect in presentationEffects) FollowVisual(effect);
+            }
         }
         public bool TickIdlePresentation(float delta)
         {
             bool pending = presentationPending.Count > 0;
             FlushPresentation();
+            delta = CombatValidation.Finite(delta) ? Mathf.Max(0, delta) : 0;
+            bool moved = TickAuditionKnockback(delta);
             foreach (var effect in presentationEffects) FollowVisual(effect);
             presentationAudio?.Tick();
             bool active = presentationEffects.Any(effect => effect.manual) ||
                 manualShake && shake != null && shakeElapsed < shake.shakeDuration;
-            if (!active) return pending;
-            delta = CombatValidation.Finite(delta) ? Mathf.Max(0, delta) : 0;
+            if (!active) return pending || moved;
             foreach (var effect in presentationEffects) if (effect.manual)
             { effect.lifetime -= delta; SimulateVisual(effect, delta); }
             RemoveEffects(effect => effect.manual && (!effect.visual || effect.lifetime <= 0));

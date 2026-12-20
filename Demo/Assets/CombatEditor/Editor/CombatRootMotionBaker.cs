@@ -9,8 +9,19 @@ using UnityEngine.SceneManagement;
 namespace CombatEditor.Authoring
 {
     /// <summary>Extracts Animator root motion without editing the model, clip or active scene.</summary>
+    [InitializeOnLoad]
     public static partial class CombatRootMotionBaker
     {
+        static CombatRootMotionBaker()
+        {
+            CombatAnimationDriver.EditorPrepareActionPose = (animator, clip) =>
+            {
+                // The workbench can reuse these pose bindings for every trim of the clip.
+                var action = new CombatAction { clip = clip, duration = clip.length };
+                return TryBake(animator.gameObject, action, 60, true, out var data, out _) ? data : null;
+            };
+        }
+
         public static bool TryBake(GameObject model, CombatAction action, out CombatRootMotionData data, out string reason)
             => TryBake(model, action, 60, out data, out reason);
 

@@ -494,9 +494,9 @@ namespace CombatEditor
             float verticalScale = Mathf.Max(.0001f, Mathf.Abs(scale.y));
             float worldRadius = radius * Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.z));
             float halfHeight = Mathf.Max(height * .5f * verticalScale, worldRadius);
-            controller.stepOffset = generatedController
-                ? controller.stepOffset * (2 * halfHeight / defaultHeight)
-                : Mathf.Min(controller.stepOffset, 2 * halfHeight);
+            // The simulation arena is flat. Automatic stepping lets a large capsule
+            // climb a smaller actor during repeated horizontal Moves and stay elevated.
+            controller.stepOffset = 0;
             controller.skinWidth = worldRadius * .1f;
             controller.radius = radius;
             controller.height = height;

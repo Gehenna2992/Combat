@@ -19,13 +19,15 @@ namespace CombatEditor
         public const string Resource = "resource";
         public const string DamageMultiplier = "damageMultiplier";
         public const string DamageTakenMultiplier = "damageTakenMultiplier";
+        public const string MaximumPoise = "maximumPoise";
         public static bool IsPool(string id) => id == Health || id == Resource;
         public static List<CombatAttributeDefinition> Defaults() => new List<CombatAttributeDefinition>
         {
             new CombatAttributeDefinition { id = Health, displayName = "生命值", aliases = "health hp", defaultValue = 100, maximum = float.MaxValue },
             new CombatAttributeDefinition { id = Resource, displayName = "战斗资源", aliases = "resource stamina energy", defaultValue = 100, maximum = float.MaxValue },
             new CombatAttributeDefinition { id = DamageMultiplier, displayName = "造成伤害倍率", aliases = "damage multiplier attack bonus", defaultValue = 1, maximum = 100 },
-            new CombatAttributeDefinition { id = DamageTakenMultiplier, displayName = "承受伤害倍率", aliases = "damage taken vulnerability", defaultValue = 1, maximum = 100 }
+            new CombatAttributeDefinition { id = DamageTakenMultiplier, displayName = "承受伤害倍率", aliases = "damage taken vulnerability", defaultValue = 1, maximum = 100 },
+            new CombatAttributeDefinition { id = MaximumPoise, displayName = "韧性上限", aliases = "poise toughness", maximum = float.MaxValue }
         };
     }
 

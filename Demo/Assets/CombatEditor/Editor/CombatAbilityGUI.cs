@@ -44,7 +44,10 @@ namespace CombatEditor.Authoring
                     onField?.Invoke(name);
                 }
             });
-            EditorGUILayout.LabelField("生命与战斗资源是余额；造成伤害倍率与承受伤害倍率用于增伤、减伤和易伤。", EditorStyles.wordWrappedMiniLabel);
+            string hint = item.FindPropertyRelative("id").stringValue == CombatAttributeKeys.MaximumPoise
+                ? "有受击响应配置时，使用该配置的基础韧性。Buff 修改有效上限，已承受的削韧会保留。"
+                : "生命与战斗资源是余额；造成伤害倍率与承受伤害倍率用于增伤、减伤和易伤。";
+            EditorGUILayout.LabelField(hint, EditorStyles.wordWrappedMiniLabel);
         }
         public static void DrawStateRule(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null, Action<string> onField = null)
         {

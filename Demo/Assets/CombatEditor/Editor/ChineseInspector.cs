@@ -90,7 +90,7 @@ namespace CombatEditor.Authoring
             ["recipient"]="机会归属", ["recipientActionSet"]="来源动作集",
             ["attack"]="攻击参数", ["defense"]="防御参数", ["strength"]="攻击强度", ["poiseDamage"]="韧性削减",
             ["guardDamage"]="格挡资源冲击", ["forceGuardBreak"]="命中格挡时强制破防", ["bypassSuperArmor"]="无视霸体与韧性保护", ["skipHitReaction"]="跳过普通受击动作",
-            ["knockbackDistance"]="击退距离（米）", ["angle"]="防御覆盖角度（度）", ["blockedDamageMultiplier"]="格挡后承受伤害比例",
+            ["knockbackDistance"]="击退距离（米）", ["knockbackDuration"]="击退时间（秒）", ["angle"]="防御覆盖角度（度）", ["blockedDamageMultiplier"]="格挡后承受伤害比例",
             ["resourceMultiplier"]="格挡资源消耗倍率", ["maximumStrength"]="最高攻击强度", ["minimumStrength"]="最低攻击强度",
             ["armorMode"]="霸体类型", ["armorHitLimit"]="破霸所需命中次数", ["armorPoise"]="窗口独立韧性", ["armorBreakActionId"]="破霸响应",
             ["parryAttackerStun"]="弹反后攻击方硬直（秒）", ["perfectDodgeThreatRadius"]="完美闪避额外威胁范围（米）",
@@ -102,7 +102,7 @@ namespace CombatEditor.Authoring
             ["offset"]="镜头位置（米）", ["lookAtOffset"]="注视点（米）",
             ["repeatOnLoop"]="维持段每圈重播", ["attachment"]="特效挂点类型", ["bone"]="人形骨骼", ["transformPath"]="模型节点路径",
             ["positionOffset"]="挂点局部位置（米）", ["rotationOffset"]="挂点局部朝向（度）", ["follow"]="持续跟随挂点",
-            ["initialPoise"]="初始韧性（零为关闭）", ["poiseRecoveryDelay"]="破韧恢复时间（秒）", ["superArmorTag"]="霸体标签",
+            ["initialPoise"]="基础韧性", ["poiseRecoveryDelay"]="破韧恢复时间（秒）", ["superArmorTag"]="霸体标签",
             ["rules"]="受击响应规则", ["targetSelection"]="自动选敌设置", ["trackingWindows"]="攻击追踪窗口", ["detection"]="命中范围检测",
             ["distance"]="选敌距离（米）", ["height"]="高度（米）", ["size"]="盒体尺寸（米）", ["shape"]="检测形状",
             ["preferCurrent"]="优先保留有效目标", ["requireLineOfSight"]="过滤被遮挡目标", ["obstacleLayers"]="遮挡检测层",
@@ -252,7 +252,8 @@ namespace CombatEditor.Authoring
                 return;
             }
             if (property.propertyType == SerializedPropertyType.Generic) { DrawChildren(property, set); return; }
-            EditorGUILayout.PropertyField(property, new GUIContent(Label(name),Label(name)), false);
+            var fieldLabel = Label(name);
+            EditorGUILayout.PropertyField(property, new GUIContent(fieldLabel, string.IsNullOrEmpty(property.tooltip) ? fieldLabel : property.tooltip), false);
         }
 
         internal static void DrawBuffTriggerMode(SerializedProperty mode)
@@ -830,7 +831,14 @@ namespace CombatEditor.Authoring
     }
     [CustomEditor(typeof(HitFeedbackProfile))]
     public sealed class FeedbackInspector : Editor
-    { public override void OnInspectorGUI() => ChineseInspector.DrawObject(serializedObject); }
+    {
+        public override void OnInspectorGUI()
+        {
+            using var change = new EditorGUI.ChangeCheckScope();
+            ChineseInspector.DrawObject(serializedObject);
+            if (change.changed) ChineseInspector.NotifyReferenceChanged(target);
+        }
+    }
     [CustomEditor(typeof(CombatActionActor))]
     public sealed class ActorInspector : Editor
     { public override void OnInspectorGUI() => ChineseInspector.DrawObject(serializedObject); }

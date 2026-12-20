@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f0e617d14d8d497588fde255623d7f0b, type: 3}
+  m_Name: "\u5F39\u53CD\u53CD\u9988"
+  m_EditorClassIdentifier: 
+  displayName: "\u5F39\u53CD\u6210\u529F \u8F7B"
+  aliases: parry hit feedback hitstop shake
+  attackerHitstop: 0.08
+  victimHitstop: 0.07
+  knockbackDistance: 0
+  knockbackDuration: 0
+  shakeDuration: 0.25
+  shakeAmplitude: 0.15
+  shakeFrequency: 20
+  shakeEnvelope:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.6014104
+      value: 0.7940835
+      inSlope: -1.4858342
+      outSlope: -1.4858342
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0.33333334
+      outWeight: 0.33333334
+    - serializedVersion: 3
+      time: 1
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  impactPrefab: {fileID: 4539487769577580465, guid: c25366ea80055af40b970f0b8d57dc85, type: 3}
+  bloodPrefab: {fileID: 0}
+  impactAttachment: 0
+  impactOffset: {x: 0, y: 0, z: 0}
+  alignToNormal: 1
+  effectLifetime: 0.55
+  sound: {fileID: 8300000, guid: 0158209f8ded4382894babfb55306953, type: 3}
+  volume: 0.85

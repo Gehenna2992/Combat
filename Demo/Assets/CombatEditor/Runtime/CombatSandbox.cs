@@ -20,6 +20,7 @@ namespace CombatEditor
             public Func<Actor, bool> targetVisibility;
             internal bool targetingAvailable;
             internal int victimId;
+            internal readonly CombatKnockbackMotion knockback = new CombatKnockbackMotion();
             internal readonly CombatTrackingSession trackingSession = new CombatTrackingSession();
             internal CombatActionInstance trackingInstance;
             internal (string Id, string Reason) trackingDiagnostic;
@@ -65,8 +66,33 @@ namespace CombatEditor
             source.runner.SampleHit += (instance, window) => SampleHit(source, victim, victimId, instance, window, history);
         }
         public void Tick(float delta)
-        { RefreshTargets(); target.runner.Tick(delta); if(target.health<=0)target.runner.Stop("生命耗尽"); player.runner.Tick(delta); if(player.health<=0)player.runner.Stop("生命耗尽"); }
+        {
+            if (!CombatValidation.Finite(delta) || delta < 0) return;
+            double targetStart = target.runner.InputTime, playerStart = player.runner.InputTime;
+            float targetHitstop = target.runner.FreezeRemaining, playerHitstop = player.runner.FreezeRemaining;
+            RefreshTargets();
+            TickActor(target, delta);
+            TickActor(player, delta);
+            AdvanceKnockback(target, targetStart, targetHitstop);
+            AdvanceKnockback(player, playerStart, playerHitstop);
+        }
+
+        static void AdvanceKnockback(Actor actor, double start, float hitstop)
+        {
+            if (actor.health <= 0) { actor.knockback.Clear(); return; }
+            actor.position += actor.knockback.Advance(start, actor.runner.InputTime, hitstop);
+        }
+
+        static void TickActor(Actor actor, float delta)
+        {
+            actor.runner.Tick(delta);
+            if (actor.health <= 0) actor.runner.Stop("生命耗尽");
+        }
         public void RefreshTargets() { RefreshSandboxTarget(target, player); RefreshSandboxTarget(player, target); }
-        public void Dispose() { player.runner.Stop("验证结束"); target.runner.Stop("验证结束"); player.Effects.Clear(); target.Effects.Clear(); }
+        public void Dispose()
+        {
+            player.knockback.Clear(); target.knockback.Clear();
+            player.runner.Stop("验证结束"); target.runner.Stop("验证结束"); player.Effects.Clear(); target.Effects.Clear();
+        }
     }
 }

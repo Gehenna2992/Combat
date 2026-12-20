@@ -33,7 +33,7 @@ MonoBehaviour:
     role: 0
     outcome: 2
     direction: 0
-    minimumStrength: 0
+    minimumStrength: 1
     maximumStrength: 2
     actionId: b19359963753400ca8a309708f0086a8
     priority: 100
@@ -46,5 +46,15 @@ MonoBehaviour:
     minimumStrength: 0
     maximumStrength: 2
     actionId: f0b01117258a4145bdecf9d5956a5c1e
+    priority: 10
+    blendSeconds: 0.12
+  - id: 2af64b00633d45fdb84776f87c9007f6
+    displayName: "\u5F39\u53CD\u6210\u529F"
+    role: 0
+    outcome: 2
+    direction: 0
+    minimumStrength: 0
+    maximumStrength: 0
+    actionId: 72abb25618ce48c8a9480af591a3de4e
     priority: 10
     blendSeconds: 0.12

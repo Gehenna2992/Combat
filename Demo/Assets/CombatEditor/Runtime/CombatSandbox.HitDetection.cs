@@ -48,7 +48,9 @@ namespace CombatEditor
             var result = CombatHitResolver.Resolve(window, source.runner, victim.runner, incomingAngle, point, normal,
                 instance.Serial, source.runner.InputTime, multiplier, !actual, attackerAngle, instance.HitIndex(window.id, victimId), impactTravel);
             if (!CombatHitResolver.Commit(result, source.runner, victim.runner, knockbackDirection,
-                () => source.runner.ApplyHitEffects(instance, window, victim, result), delta => victim.position += delta)) return;
+                () => source.runner.ApplyHitEffects(instance, window, victim, result),
+                displacement => victim.knockback.Apply(result, displacement, result.contactTime, delta => victim.position += delta))) return;
+            if (victim.health <= 0) victim.knockback.Clear();
             LastHit = result; contacts.Add(result); if (contacts.Count > 200) contacts.RemoveAt(0);
             source.runner.Log(CombatText.Outcome(result.outcome) + "：伤害 " + result.damage + "，窗口 " + window.displayName + "；" + result.reason);
             Contact?.Invoke(result);

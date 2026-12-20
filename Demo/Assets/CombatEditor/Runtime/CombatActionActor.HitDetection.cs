@@ -73,7 +73,8 @@ namespace CombatEditor
                     instance.Serial, sourceRunner.InputTime, multiplier, !contact.actual, attackerAngle, instance.HitIndex(window.id, id), impactTravel);
                 // Capture the contact before Receive can move the victim or start a reaction.
                 var placement = victim.ResolveImpact(result);
-                if (!victim.Receive(result, sourceRunner, knockbackDirection, () => sourceRunner.ApplyHitEffects(instance, window, victim, result))) continue;
+                if (!victim.Receive(result, sourceRunner, knockbackDirection, () => sourceRunner.ApplyHitEffects(instance, window, victim, result),
+                    SimulationTime)) continue;
                 sourceRunner.Log("命中判定：" + CombatText.Outcome(result.outcome) + "，伤害 " + result.damage + "；" + result.reason);
                 ApplyFeedback(victim, result, placement, sourceRunner, instance);
             }

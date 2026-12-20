@@ -21,7 +21,7 @@ namespace CombatEditor
             public CombatActionRunner runner;
             public CombatActionInstance instance;
             public CombatAudioCue cue;
-            public GameObject emitter;
+            public AudioSource source;
         }
         readonly Dictionary<(long, string), CueEffectPlayback> cueEffects = new Dictionary<(long, string), CueEffectPlayback>();
         readonly List<CueAudioPlayback> cueSounds = new List<CueAudioPlayback>();
@@ -46,8 +46,7 @@ namespace CombatEditor
             var source = emitter.AddComponent<AudioSource>();
             source.playOnAwake = false; source.spatialBlend = 1; source.volume = cue.volume; source.clip = cue.clip;
             source.Play();
-            cueSounds.Add(new CueAudioPlayback { runner = sourceRunner, instance = instance, cue = cue, emitter = emitter });
-            Destroy(emitter, Mathf.Max(.01f, cue.clip.length));
+            cueSounds.Add(new CueAudioPlayback { runner = sourceRunner, instance = instance, cue = cue, source = source });
             if (PresentationDiagnosticsEnabled(sourceRunner))
                 sourceRunner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, instance, cue.id,
                     "角色音效已提交播放：「" + cue.name + "」；资源「" + cue.clip.name + "」；音量 " + cue.volume.ToString("F3") +
@@ -81,7 +80,11 @@ namespace CombatEditor
             for (int index = cueSounds.Count - 1; index >= 0; index--)
             {
                 var playback = cueSounds[index];
-                if (playback.emitter) continue;
+                var source = playback.source;
+                var clip = playback.cue.clip;
+                if (source && (source.isPlaying || AudioListener.pause ||
+                    clip && clip.loadState == AudioDataLoadState.Loading)) continue;
+                if (source) Destroy(source.gameObject);
                 cueSounds.RemoveAt(index);
                 if (PresentationDiagnosticsEnabled(playback.runner))
                     playback.runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, playback.instance, playback.cue.id,
@@ -150,22 +153,24 @@ namespace CombatEditor
                     "角色特效实例已结束：「" + playback.cue.name + "」；实例已停用并安排销毁。");
         }
 
-        void ClearCuePresentation(CombatActionInstance instance = null)
+        void ClearCueEffects(CombatActionInstance instance = null)
         {
             foreach (var playback in new List<CueEffectPlayback>(cueEffects.Values))
                 if (instance == null || playback.instance == instance) EndCueEffect(playback.instance, playback.cue);
+        }
+        void StopCueAudio()
+        {
             for (int index = cueSounds.Count - 1; index >= 0; index--)
             {
                 var playback = cueSounds[index];
-                if (instance != null && playback.instance != instance) continue;
                 cueSounds.RemoveAt(index);
-                if (!playback.emitter) continue;
-                var source = playback.emitter.GetComponent<AudioSource>();
-                if (source) source.Stop();
-                Destroy(playback.emitter);
+                var source = playback.source;
+                if (!source) continue;
+                source.Stop();
+                Destroy(source.gameObject);
                 if (PresentationDiagnosticsEnabled(playback.runner))
                     playback.runner.RecordSupplementalDiagnostic(CombatRuntimeDiagnosticCategory.Feedback, playback.instance, playback.cue.id,
-                        "角色音效已停止：「" + playback.cue.name + "」；来源动作结束或角色清理，音源已安排销毁。");
+                        "角色音效已停止：「" + playback.cue.name + "」；角色清理，音源已安排销毁。");
             }
         }
 

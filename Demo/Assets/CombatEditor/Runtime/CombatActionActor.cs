@@ -87,7 +87,12 @@ namespace CombatEditor
         bool previousPlayerInput;
         int inputBoundaryFrame = -1;
         static readonly HashSet<CombatActionActor> activeActors = new HashSet<CombatActionActor>();
+        readonly CombatKnockbackMotion knockback = new CombatKnockbackMotion();
         float accumulator;
+        // Actors may spawn on different frames. Convert runner time to the shared gameplay clock.
+        double? simulationTimeOffset;
+        double SimulationTime => simulationTimeOffset.HasValue && Runner != null
+            ? simulationTimeOffset.Value + Runner.InputTime : Time.timeAsDouble;
         public event Action<CombatHitResult> HitReceived;
         void OnEnable()
         {
@@ -131,12 +136,15 @@ namespace CombatEditor
         }
         void OnDisable()
         {
+            knockback.Clear();
+            simulationTimeOffset = null;
             activeActors.Remove(this);
             ClearTargeting();
             RestoreFormWeapon();
             if (Runner != null) Runner.ApplyFormPresentation = null;
             if (Runner != null) { Runner.Stop("角色禁用"); Runner.Inputs.Clear(); Runner.Started -= PlayAnimation; Runner.Ended -= EndAnimation; Runner.SampleHit -= QueryHit; Runner.Motion -= Move; Runner.AudioCue -= PlayCueAudio; Runner.EffectCueStarted -= QueueCueEffect; Runner.EffectCueEnded -= EndCueEffect; }
-            ClearCuePresentation();
+            ClearCueEffects();
+            StopCueAudio();
             followingImpacts.Clear();
             impactBones = null;
             if (Runner != null) { suspendedHealth = health; Runner.Effects.Clear(); }
@@ -203,12 +211,26 @@ namespace CombatEditor
                     accumulator -= step;
                     continue;
                 }
+                double stepStart = Time.timeAsDouble - accumulator;
+                if (health <= 0) knockback.Clear();
+                else
+                {
+                    Vector3 displacement = knockback.Advance(stepStart, stepStart + step, Runner.FreezeRemaining);
+                    if (displacement.sqrMagnitude > 0) ApplyKnockback(displacement);
+                    if (Runner == null) break;
+                }
                 if (playerInput) inputAdapter?.ReplayNativeThrough(Runner.InputTime + step);
                 RefreshAutomaticTarget();
                 animationAdvancedDelta = 0;
                 bool actionAtStepStart = Runner.Current != null;
-                Runner.Tick(step);
-                if (health <= 0) Runner?.Stop("生命耗尽");
+                simulationTimeOffset = stepStart - Runner.InputTime;
+                try { Runner.Tick(step); }
+                finally { simulationTimeOffset = null; }
+                if (health <= 0)
+                {
+                    knockback.Clear();
+                    Runner?.Stop("生命耗尽");
+                }
                 if (Runner == null || animationDriver == null) break;
                 float animationRemainder = Mathf.Max(0, Runner.LastActionDelta - animationAdvancedDelta);
                 if (Runner.Current != null)
@@ -235,7 +257,7 @@ namespace CombatEditor
             }
             if (pendingAnimation?.instance == instance) pendingAnimation = null;
             if (!movementTransitionStarted) animationDriver?.End(instance, reason);
-            ClearCuePresentation(instance);
+            ClearCueEffects(instance);
         }
         public bool TryGetAttribute(string key, out float value)
         {
@@ -280,6 +302,7 @@ namespace CombatEditor
                 IsDeployed = deployed;
                 if (!deployed)
                 {
+                    knockback.Clear();
                     teamRendererStates.Clear(); teamColliderStates.Clear();
                     foreach (var renderer in GetComponentsInChildren<Renderer>(true))
                         if (renderer.GetComponentInParent<CombatActionActor>() == this)
@@ -410,12 +433,15 @@ namespace CombatEditor
                 animationDriver.Evaluate(seconds, instance);
             }
         }
-        public void Receive(CombatHitResult result) => Receive(result, null, -result.normal, null);
-        bool Receive(CombatHitResult result, CombatActionRunner sourceRunner, Vector3 knockbackDirection, Action afterDamage)
+        public void Receive(CombatHitResult result) => Receive(result, null, -result.normal, null, SimulationTime);
+        bool Receive(CombatHitResult result, CombatActionRunner sourceRunner, Vector3 knockbackDirection, Action afterDamage,
+            double contactTime)
         {
             if (!IsDeployed) return false;
             var victimRunner = Runner;
-            if (!CombatHitResolver.Commit(result, sourceRunner, victimRunner, knockbackDirection, afterDamage, ApplyKnockback)) return false;
+            if (!CombatHitResolver.Commit(result, sourceRunner, victimRunner, knockbackDirection, afterDamage,
+                displacement => knockback.Apply(result, displacement, contactTime, ApplyKnockback))) return false;
+            if (health <= 0) knockback.Clear();
             LastHit = result;
             victimRunner.EnemyBrain?.NotifyContact(result, false);
             sourceRunner?.EnemyBrain?.NotifyContact(result, true);

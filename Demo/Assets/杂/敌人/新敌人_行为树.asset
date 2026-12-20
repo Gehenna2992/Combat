@@ -60,7 +60,7 @@ MonoBehaviour:
   - id: 71c5a269c6c348feab51c4a43b8c94c1
     displayName: "\u63A5\u8FD1\u73A9\u5BB6"
     aliases: behavior node
-    position: {x: -771.3456, y: -497.8531}
+    position: {x: -764.8823, y: -497.8531}
     kind: 7
     children: []
     conditions: []
@@ -75,8 +75,8 @@ MonoBehaviour:
     buffStacks: 1
     buffDuration: 0
     followTarget: 0
-    stopDistance: 3
-    fallbackSpeed: 3
+    stopDistance: 2.5
+    fallbackSpeed: 1
     followTimeout: 0
     disabled: 0
     lockOrder: 0

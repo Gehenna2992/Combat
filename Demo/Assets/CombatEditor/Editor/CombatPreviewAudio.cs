@@ -7,7 +7,7 @@ namespace CombatEditor.Authoring
     // Local sources keep audition volume and lifecycle independent of Unity's global clip preview channel.
     public sealed class CombatPreviewAudio : IDisposable
     {
-        sealed class Voice { public AudioSource source; public bool manual; public object owner; }
+        sealed class Voice { public AudioSource source; public bool manual; }
         readonly List<Voice> voices = new List<Voice>();
         readonly GameObject root;
         readonly AudioListener listener;
@@ -28,7 +28,7 @@ namespace CombatEditor.Authoring
                 if (item != listener && item.isActiveAndEnabled) { other = true; break; }
             listener.enabled = !other;
         }
-        public void Play(AudioClip clip, float volume, bool manual = false, object owner = null)
+        public void Play(AudioClip clip, float volume, bool manual = false)
         {
             if (!root || !clip || volume <= 0) return;
             EnsureListener();
@@ -38,7 +38,7 @@ namespace CombatEditor.Authoring
             var source = go.AddComponent<AudioSource>();
             source.playOnAwake = false; source.loop = false; source.clip = clip;
             source.volume = Mathf.Clamp01(volume); source.spatialBlend = 0; source.ignoreListenerPause = true;
-            voices.Add(new Voice { source = source, manual = manual, owner = owner });
+            voices.Add(new Voice { source = source, manual = manual });
             source.Play();
             if (paused && !manual) source.Pause();
         }
@@ -70,11 +70,6 @@ namespace CombatEditor.Authoring
         public void StopManual()
         {
             for (int i = voices.Count - 1; i >= 0; i--) if (voices[i].manual)
-            { if (voices[i].source) { voices[i].source.Stop(); UnityEngine.Object.DestroyImmediate(voices[i].source.gameObject); } voices.RemoveAt(i); }
-        }
-        public void StopOwner(object owner)
-        {
-            for (int i = voices.Count - 1; i >= 0; i--) if (ReferenceEquals(voices[i].owner, owner))
             { if (voices[i].source) { voices[i].source.Stop(); UnityEngine.Object.DestroyImmediate(voices[i].source.gameObject); } voices.RemoveAt(i); }
         }
         public void Dispose() { Stop(); if (root) UnityEngine.Object.DestroyImmediate(root); }

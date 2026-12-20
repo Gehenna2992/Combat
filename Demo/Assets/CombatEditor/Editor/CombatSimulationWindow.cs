@@ -57,6 +57,7 @@ namespace CombatEditor.Authoring
         float poseYaw;
         bool poseDirty;
         double nextRepaint;
+        bool wasShaking;
         string renderError = "";
         Texture2D hiddenPointer;
         bool restorePointerOnGUI;
@@ -249,8 +250,15 @@ namespace CombatEditor.Authoring
             if (CombatRuntimeConsole.Instance?.Session.CloseRequested == true)
             { SetConsoleVisible(false); CombatRuntimeConsole.Instance.Session.AcknowledgeClose(); }
             RefreshControls();
-            if (EditorApplication.timeSinceStartup < nextRepaint) return;
-            nextRepaint = EditorApplication.timeSinceStartup + 1.0 / 30;
+            bool shaking = host && !EditorApplication.isPaused && host.ViewCamera &&
+                host.ViewCamera.TryGetComponent<CombatCameraShake>(out var shake) && shake.IsShaking;
+            double now = EditorApplication.timeSinceStartup;
+            // Repaint on both edges. Short impulses can lose their first swing at 30 Hz.
+            if (now < nextRepaint && shaking == wasShaking) return;
+            const double shakeInterval = 1.0 / 60;
+            nextRepaint = shaking && wasShaking ? Math.Max(now, nextRepaint + shakeInterval) :
+                now + (shaking ? shakeInterval : 1.0 / 30);
+            wasShaking = shaking;
             Repaint();
         }
 

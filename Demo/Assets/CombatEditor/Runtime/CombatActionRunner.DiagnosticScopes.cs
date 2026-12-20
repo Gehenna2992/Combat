@@ -74,7 +74,7 @@ namespace CombatEditor
                 "\n判定原因：" + hit.reason +
                 (hit.threatOnly ? "\n本次为近身威胁检测。" : "") +
                 "\n受击动作：" + (hit.reactionSuppressed ? "本次保留原动作" : hit.skipHitReaction ? "命中窗口设置为跳过" : "按响应配置处理") +
-                "　击退距离：" + Number(hit.knockbackDistance) + "　攻击方弹反硬直：" + Number(hit.parryAttackerStun) + " 秒";
+                "　击退距离：" + Number(hit.knockbackDistance) + " 米　击退时间：" + Number(hit.knockbackDuration) + " 秒　攻击方弹反硬直：" + Number(hit.parryAttackerStun) + " 秒";
 
         static string DirectionDiagnosticText(CombatHitDirection direction)
         {
@@ -100,7 +100,7 @@ namespace CombatEditor
         {
             var text = new StringBuilder("当前防御状态\n");
             text.Append("生命：").Append(Number(Effects.GetBase(CombatAttributeKeys.Health))).Append("　格挡资源：").Append(Number(Resource))
-                .Append("　韧性：").Append(Number(Poise)).Append("／").Append(Number(Responses.initialPoise));
+                .Append("　韧性：").Append(Number(Poise)).Append("／").Append(Number(MaximumPoise));
             float recoveryRemaining = PoiseRecoveryRemaining;
             if (recoveryRemaining > 0) text.Append("（").Append(Number(recoveryRemaining)).Append(" 秒后回满）");
             text.Append("\n受击硬直：").Append(Number(ResponseLockRemaining)).Append(" 秒　卡肉：").Append(Number(FreezeRemaining)).Append(" 秒")

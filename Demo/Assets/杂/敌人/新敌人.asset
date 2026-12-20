@@ -16,8 +16,15 @@ MonoBehaviour:
   aliases: enemy opponent
   actionSet: {fileID: 11400000, guid: 42c8f3618d104504081330253e5b7940, type: 2}
   behaviorTree: {fileID: 11400000, guid: 6f5f2c319bb87564f81692064544ee78, type: 2}
-  autoFollowPlayer: 1
+  autoFollowPlayer: 0
   autoFollowStopDistance: 2.2
-  autoFollowFallbackSpeed: 3
+  autoFollowFallbackSpeed: 1
   initialHealth: 500
   initialResource: 100
+  simulationBody:
+    manual: 0
+    height: 1.8
+    radius: 0.35
+    centerX: 0
+    centerZ: 0
+    bottomOffset: 0

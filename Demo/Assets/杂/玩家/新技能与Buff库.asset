@@ -39,6 +39,12 @@ MonoBehaviour:
     defaultValue: 1
     minimum: 0
     maximum: 100
+  - id: maximumPoise
+    displayName: "\u97E7\u6027\u4E0A\u9650"
+    aliases: poise toughness
+    defaultValue: 0
+    minimum: 0
+    maximum: 3.4028235e+38
   effects:
   - id: 4cb653487d324fc0afea0ad217364bd6
     displayName: "\u5C42\u6570"

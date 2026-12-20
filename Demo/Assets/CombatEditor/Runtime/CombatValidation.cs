@@ -285,6 +285,9 @@ namespace CombatEditor
                 profile.shakeAmplitude, profile.shakeFrequency, profile.effectLifetime, profile.volume })
                 if (!Finite(value) || value < 0) { errors.Add(label + "反馈参数存在非法数值"); break; }
             if (profile.effectLifetime <= 0) errors.Add(label + "特效寿命必须大于零");
+            if (!Finite(profile.knockbackDistance) || profile.knockbackDistance < 0 ||
+                !Finite(profile.knockbackDuration) || profile.knockbackDuration < 0)
+                errors.Add(label + "击退距离和击退时间必须是有限非负数");
             if (!System.Enum.IsDefined(typeof(CombatImpactAttachment), profile.impactAttachment))
                 errors.Add(label + "特效挂载方式无效");
             if (profile.volume > 1 || !Finite(profile.impactOffset.x) || !Finite(profile.impactOffset.y) || !Finite(profile.impactOffset.z))

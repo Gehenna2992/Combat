@@ -173,7 +173,11 @@ namespace CombatEditor
             ClearShot();
             wasAllowed = false; pendingMouseLook = Vector2.zero; blockedLook = lookButton?.IsPressed() == true;
             ReleaseCursor();
-            if (outputCamera) freePosition = outputCamera.transform.position;
+            if (outputCamera)
+            {
+                outputCamera.GetComponent<CombatCameraShake>()?.RestoreBasePose();
+                freePosition = outputCamera.transform.position;
+            }
             snap = true; Evaluate(0);
         }
         public void SetDistance(float value)
@@ -327,8 +331,10 @@ namespace CombatEditor
             if (shownShotPose.HasValue)
                 pose = ResolveShotObstruction(pose, target.transform.position + Vector3.up * settings.targetHeight);
             UpdateMovementReference(shownShotPose.HasValue);
-            outputCamera.GetComponent<CombatCameraShake>()?.RestoreBasePose();
-            outputCamera.transform.SetPositionAndRotation(pose.Position, pose.Rotation); outputCamera.fieldOfView = pose.FieldOfView;
+            var shake = outputCamera.GetComponent<CombatCameraShake>();
+            if (shake) shake.SetBasePose(pose.Position, pose.Rotation);
+            else outputCamera.transform.SetPositionAndRotation(pose.Position, pose.Rotation);
+            outputCamera.fieldOfView = pose.FieldOfView;
             snap = false;
         }
 

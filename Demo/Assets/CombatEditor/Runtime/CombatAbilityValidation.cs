@@ -38,15 +38,16 @@ namespace CombatEditor
                     errors.Add(name + "属性默认值必须位于有限的最小值与最大值之间");
                 }
                 if ((CombatAttributeKeys.IsPool(value.id) || value.id == CombatAttributeKeys.DamageMultiplier ||
-                    value.id == CombatAttributeKeys.DamageTakenMultiplier) && value.minimum < 0)
+                    value.id == CombatAttributeKeys.DamageTakenMultiplier || value.id == CombatAttributeKeys.MaximumPoise) && value.minimum < 0)
                 {
                     locations?.Bind(errors.Count, errors.Count + 1, null, value, nameof(value.minimum));
-                    errors.Add(name + "生命值、战斗资源和伤害倍率的最小值不能小于零");
+                    errors.Add(name + "该属性的最小值不能小于零");
                 }
                 locations?.Bind(first, errors.Count, null, value);
             }
             foreach (var required in CombatAttributeKeys.Defaults())
-                if (!attributes.Contains(required.id)) errors.Add("技能与状态库缺少必需属性：" + required.displayName + "（" + required.id + "）");
+                if (required.id != CombatAttributeKeys.MaximumPoise && !attributes.Contains(required.id))
+                    errors.Add("技能与状态库缺少必需属性：" + required.displayName + "（" + required.id + "）");
             var effects = new HashSet<string>(StringComparer.Ordinal);
             foreach (var value in library.effects)
             {

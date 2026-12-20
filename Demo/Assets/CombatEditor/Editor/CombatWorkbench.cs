@@ -442,7 +442,7 @@ namespace CombatEditor.Authoring
             if(source==CombatMotionSource.AuthoredCurve)
             {
                 DrawFields(action,"displacement","turnDegrees","movementCurve");
-                EditorGUILayout.HelpBox("位移相对动作起始朝向，转向改变角色朝向。拖帧与播放共用轨迹，播放速度不会改变总移动量。",MessageType.None);
+                EditorGUILayout.HelpBox("按策划曲线应用局部总位移和总转向。局部总位移为零时，动作在原地播放。",MessageType.None);
             }
             else if(source==CombatMotionSource.BakedRootMotion)
             {

@@ -25,15 +25,15 @@ namespace CombatEditor.Authoring
                 EditorGUILayout.LabelField("韧性与霸体",EditorStyles.boldLabel);
                 using(new CombatInspectorIndentScope())
                 {
-                    Field(asset,"initialPoise","初始韧性","同时是开场值和回满后的值。设为 0 关闭韧性保护。");
-                    using (new EditorGUI.DisabledScope(asset.FindProperty("initialPoise").floatValue <= 0))
-                        Field(asset,"poiseRecoveryDelay","破韧恢复时间（秒）",
-                            "韧性降到 0 后开始计时，结束时一次回满。期间普通命中不会延长倒计时或重播受击动作。设为 0 立即回满。");
+                    Field(asset,"initialPoise","基础韧性","用作此角色的韧性上限基础值。Buff 可增减上限。当有效上限为 0 时关闭韧性保护。");
+                    Field(asset,"poiseRecoveryDelay","破韧恢复时间（秒）",
+                        "韧性被攻击耗尽后开始计时，结束时按当时的韧性上限回满。期间普通命中不会延长倒计时。设为 0 立即回满。");
                     Field(asset,"superArmorTag","霸体标签","持有此标签时抑制普通受击响应；标签可由 Buff 授予。攻击可选择穿透霸体");
                 }
             }
             EditorGUILayout.Space(6);EditorGUILayout.LabelField("响应规则",EditorStyles.boldLabel);
             EditorGUILayout.LabelField("先匹配结果、方向与强度，再选最高优先级。同优先级优先匹配明确方向。普通受击无匹配时只结算命中效果。",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("攻击被弹反时，按攻击方命中窗口的攻击强度匹配。",EditorStyles.wordWrappedMiniLabel);
             var rules=asset.FindProperty("rules");
             if(rules.arraySize==0)EditorGUILayout.LabelField("尚无响应规则。添加普通受击、破防或攻击被弹反等规则。",EditorStyles.wordWrappedMiniLabel);
             for(int i=0;i<rules.arraySize;i++)

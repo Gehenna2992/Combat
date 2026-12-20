@@ -7,9 +7,13 @@ namespace CombatEditor
     public sealed partial class CombatActionRunner
     {
         public CombatReactionSnapshot Responses { get; private set; }
-        public float Poise { get; private set; }
+        public float MaximumPoise => Effects.TryGetAttribute(CombatAttributeKeys.MaximumPoise, out var value)
+            ? value : Responses.initialPoise;
+        public float Poise => RemainingPoise(MaximumPoise);
         public float PoiseRecoveryRemaining => (float)Math.Max(0, poiseRecoveryAt - InputTime);
         public float ResponseLockRemaining { get; private set; }
+        internal bool RecoveringPoise => poiseRecoveryAt > 0;
+        float spentPoise;
         double poiseRecoveryAt;
         readonly HashSet<ContactKey> committedContacts = new HashSet<ContactKey>();
         readonly Queue<ContactKey> contactOrder = new Queue<ContactKey>();
@@ -28,8 +32,9 @@ namespace CombatEditor
             public override int GetHashCode() => (((source?.GetHashCode() ?? 0) * 397 ^ serial.GetHashCode()) * 397 ^ (window?.GetHashCode() ?? 0)) * 397 ^ index ^ time.GetHashCode();
         }
 
-        void InitializeResponses(CombatActionSet set)
-        { Responses = new CombatReactionSnapshot(set.reactionProfile); Poise = Responses.initialPoise; }
+        // Recalculate from damage already taken when Buffs change the cap.
+        internal float RemainingPoise(float maximum) => RecoveringPoise ? 0 : Mathf.Max(0, maximum - spentPoise);
+
         void AdvanceResponses(float delta)
         {
             ResponseLockRemaining = Mathf.Max(0, ResponseLockRemaining - delta);
@@ -38,7 +43,7 @@ namespace CombatEditor
         public void ResetPoise()
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
-            Poise = Responses.initialPoise;
+            spentPoise = 0;
             poiseRecoveryAt = 0;
             mutationVersion++;
         }
@@ -76,10 +81,12 @@ namespace CombatEditor
         {
             Effects.SetBase(CombatAttributeKeys.Health, Mathf.Max(0, Effects.GetBase(CombatAttributeKeys.Health) - hit.damage));
             if (hit.resourceDamage > 0) SetResource(Mathf.Max(0, Resource - hit.resourceDamage));
-            if (Poise <= 0 || hit.poiseDamage <= 0) return;
-            Poise = Mathf.Max(0, Poise - hit.poiseDamage);
-            if (Poise > 0) return;
-            // Start recovery only on the transition to zero. Further hits never move the deadline.
+            if (RecoveringPoise || hit.poiseDamage <= 0 && !hit.poiseBroken) return;
+            if (!hit.poiseBroken)
+            {
+                spentPoise += hit.poiseDamage;
+                return;
+            }
             if (Responses.poiseRecoveryDelay == 0) ResetPoise();
             else poiseRecoveryAt = InputTime + Responses.poiseRecoveryDelay;
         }

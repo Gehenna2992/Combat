@@ -18,7 +18,6 @@ namespace CombatEditor
         public bool forceGuardBreak;
         public bool bypassSuperArmor;
         public bool skipHitReaction;
-        public float knockbackDistance;
         public CombatAttackParameters Copy() => (CombatAttackParameters)MemberwiseClone();
     }
 
@@ -160,7 +159,7 @@ namespace CombatEditor
         {
             if (attack == null) errors.Add(name + "攻击参数不能为空");
             else if (!Enum.IsDefined(typeof(CombatAttackStrength), attack.strength) || !Nonnegative(attack.poiseDamage) ||
-                !Nonnegative(attack.guardDamage) || !Nonnegative(attack.knockbackDistance)) errors.Add(name + "攻击强度、削韧、格挡冲击或击退参数无效");
+                !Nonnegative(attack.guardDamage)) errors.Add(name + "攻击强度、削韧或格挡冲击参数无效");
         }
 
         internal static void ValidateOutcomeFeedback(CombatHitSettings settings, List<string> errors, string name)

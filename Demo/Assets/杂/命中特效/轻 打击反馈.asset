@@ -16,6 +16,8 @@ MonoBehaviour:
   aliases: hit feedback hitstop blood shake
   attackerHitstop: 0.04
   victimHitstop: 0.07
+  knockbackDistance: 0.02
+  knockbackDuration: 0.1
   shakeDuration: 0.1
   shakeAmplitude: 0.03
   shakeFrequency: 10
@@ -45,6 +47,7 @@ MonoBehaviour:
     m_RotationOrder: 4
   impactPrefab: {fileID: 8372103512603468817, guid: 90b2174da9ddc344481aef33752d1719, type: 3}
   bloodPrefab: {fileID: 0}
+  impactAttachment: 0
   impactOffset: {x: 0, y: 0, z: 0}
   alignToNormal: 1
   effectLifetime: 2

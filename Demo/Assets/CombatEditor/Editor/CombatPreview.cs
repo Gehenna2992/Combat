@@ -257,6 +257,7 @@ namespace CombatEditor.Authoring
         }
         public void SeekTransition(float time)
         {
+            if(auditionVictim)StopFeedbackAudition();
             if(HasMovementExitPreview){SeekMovementExitPreview(time,out _);return;}
             if(renderer==null||transition==null)return;
             transitionCursor=Mathf.Clamp(time,0,transition.Duration);
@@ -276,7 +277,13 @@ namespace CombatEditor.Authoring
             }
             HideHitRanges();contactSphere.SetActive(false);
         }
-        public void PlayTransition(){if(!HasTransitionPreview)return;if(transitionCursor>=TransitionDuration)SeekTransition(0);TransitionPlaying=HasTransitionPreview;}
+        public void PlayTransition()
+        {
+            if(!HasTransitionPreview)return;
+            if(auditionVictim)StopFeedbackAudition();
+            if(transitionCursor>=TransitionDuration)SeekTransition(0);
+            TransitionPlaying=HasTransitionPreview;
+        }
         public void PauseTransition()=>TransitionPlaying=false;
         public void TickTransition(float delta)
         {
@@ -370,7 +377,12 @@ namespace CombatEditor.Authoring
             TickPresentation(delta);
         }
         public void Pause() { Simulating=false;presentationAudio?.SetPaused(true); }
-        public void Resume() { if(World!=null){Simulating=true;presentationAudio?.SetPaused(false);} }
+        public void Resume()
+        {
+            if(World==null)return;
+            if(auditionVictim)StopFeedbackAudition();
+            Simulating=true;presentationAudio?.SetPaused(false);
+        }
         void Range(CombatAction action,float time,Transform source=null)
         {
             source=source?source:player.transform;
@@ -590,16 +602,20 @@ namespace CombatEditor.Authoring
                 viewDistance=live.Offset.magnitude;
                 return true;
             }
-            if(ShowCameraShot&&!PlacingCameraShot&&World==null&&transition==null)
+            if(ShowCameraShot&&!PlacingCameraShot&&transition==null)
             {
-                var shot=PreviewedCameraShot;
-                if(shot==null||!(shot.startTime<=Cursor&&Cursor<=shot.endTime)||pose?.cameraShots?.Contains(shot)!=true)
+                var instance=(enemyDefinition?World?.target:World?.player)?.runner.Current;
+                var action=World==null?pose:instance?.Definition;
+                float time=instance?.Time??Cursor;
+                var shot=World==null?PreviewedCameraShot:null;
+                if(shot==null||!(shot.startTime<=time&&time<=shot.endTime)||action?.cameraShots?.Contains(shot)!=true)
                 {
-                    // The preview lets the author inspect the last frame of a shot as well.
-                    shot=CombatCameraShot.FindAt(pose,Cursor) ?? pose?.cameraShots?.Find(item=>item?.keyframes?.Count>0&&item.endTime==Cursor);
+                    shot=CombatCameraShot.FindAt(action,time);
+                    if(shot==null&&World==null)
+                        shot=action?.cameraShots?.Find(item=>item?.keyframes?.Count>0&&item.endTime==time);
                 }
                 var actor=CameraShotActor;
-                if(actor&&shot!=null&&shot.TryGetPose(actor.transform,Cursor,out var position,out var rotation,out fieldOfView,GameplayPreview))
+                if(actor&&shot!=null&&shot.TryGetPose(actor.transform,time,out var position,out var rotation,out fieldOfView,GameplayPreview))
                 {
                     cameraPose=new Pose(position,rotation);
                     viewDistance=Vector3.Distance(position,actor.transform.position);
@@ -613,12 +629,12 @@ namespace CombatEditor.Authoring
             if(!framingShot)
             {
                 var cameraView=NavigationView;
-                var shake=PlacingCameraShot?Vector3.zero:CameraShakeOffset;
-                cameraPose=new Pose(cameraView.Position+cameraView.Rotation*shake,cameraView.Rotation);
+                cameraPose=new Pose(cameraView.Position,cameraView.Rotation);
                 fieldOfView=NavigationFov;viewDistance=cameraView.Distance;
             }
+            var shake=PlacingCameraShot?Vector3.zero:CameraShakeOffset;
             var camera=renderer.camera;
-            camera.transform.SetPositionAndRotation(cameraPose.position,cameraPose.rotation);
+            camera.transform.SetPositionAndRotation(cameraPose.position+cameraPose.rotation*shake,cameraPose.rotation);
             renderer.cameraFieldOfView=fieldOfView;
             camera.nearClipPlane=.05f;camera.farClipPlane=Mathf.Max(50,viewDistance*2+20);
             camera.clearFlags=CameraClearFlags.Color;camera.backgroundColor=CombatStageLighting.Background;

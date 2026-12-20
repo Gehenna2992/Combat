@@ -80,7 +80,7 @@ namespace CombatEditor.Authoring
                 string label = workbench.MonitoredSet?.abilityLibrary?.FindAttribute(pair.Key)?.displayName ?? AttributeName(pair.Key);
                 EditorGUILayout.LabelField(new GUIContent(label, pair.Key), new GUIContent(pair.Value.ToString("0.##") + "（基础 " + snapshot.BaseAttributes[pair.Key].ToString("0.##") + "）"));
             }
-            float maximumPoise = actor.runner.Responses.initialPoise;
+            float maximumPoise = actor.runner.MaximumPoise;
             float recoveryRemaining = actor.runner.PoiseRecoveryRemaining;
             string poise = maximumPoise > 0 ? $"{actor.runner.Poise:0.##} / {maximumPoise:0.##}" : "未启用韧性保护";
             if (recoveryRemaining > 0) poise += $"（{recoveryRemaining:F2} 秒后回满）";

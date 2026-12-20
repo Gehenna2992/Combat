@@ -99,9 +99,9 @@ namespace CombatEditor
 
         public CombatAbilitySystemSnapshot Snapshot => GetSnapshot();
 
-        public CombatEffectSystem(CombatAbilityLibrary library) : this(library, null) { }
+        public CombatEffectSystem(CombatAbilityLibrary library) : this(library, null, null) { }
 
-        internal CombatEffectSystem(CombatAbilityLibrary library, float? initialHealth)
+        internal CombatEffectSystem(CombatAbilityLibrary library, float? initialHealth, float? initialPoise)
         {
             var errors = CombatAbilityValidation.Validate(library);
             if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors), nameof(library));
@@ -110,6 +110,8 @@ namespace CombatEditor
             foreach (var definition in attributes.Values) bases.Add(definition.id, Clamp(definition.defaultValue, definition));
             if (initialHealth.HasValue && CombatValidation.Finite(initialHealth.Value))
                 bases[CombatAttributeKeys.Health] = Clamp(initialHealth.Value, attributes[CombatAttributeKeys.Health]);
+            if (initialPoise.HasValue && attributes.TryGetValue(CombatAttributeKeys.MaximumPoise, out var poise))
+                bases[CombatAttributeKeys.MaximumPoise] = Clamp(initialPoise.Value, poise);
             InitializeStateRules(library);
         }
 

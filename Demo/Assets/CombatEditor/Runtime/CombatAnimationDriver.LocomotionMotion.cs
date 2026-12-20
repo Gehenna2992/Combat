@@ -138,14 +138,7 @@ namespace CombatEditor
                 if (!string.IsNullOrEmpty(data.motionRootPath) && !locomotionRootChains.ContainsKey(data.motionRootPath))
                 {
                     var motionRoot = animator.transform.Find(data.motionRootPath);
-                    if (motionRoot)
-                    {
-                        var chain = new List<Transform>();
-                        for (var node = motionRoot; node && node != animator.transform; node = node.parent) chain.Add(node);
-                        var handles = new NativeArray<TransformStreamHandle>(chain.Count, Allocator.Persistent);
-                        for (int i = 0; i < chain.Count; i++) handles[i] = animator.BindStreamTransform(chain[i]);
-                        locomotionRootChains[data.motionRootPath] = handles;
-                    }
+                    if (motionRoot) locomotionRootChains[data.motionRootPath] = BindMotionRootChain(motionRoot);
                 }
                 foreach (var path in data.poseCompensationPaths)
                     if (!locomotionBranchPaths.Contains(path)) locomotionBranchPaths.Add(path);

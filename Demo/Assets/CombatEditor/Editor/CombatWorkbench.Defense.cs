@@ -80,7 +80,7 @@ namespace CombatEditor.Authoring
             hitInspectorToggles[1].text=effects==0?"命中效果":"命中效果（"+effects+"）";
             hitInspectorToggles[1].tooltip="结果与条件 Buff："+effects+" 条规则";
             int feedbacks=window.outcomeFeedbacks?.Count??0;
-            hitInspectorToggles[2].tooltip="基础反馈"+(feedbacks>0?"，另有 "+feedbacks+" 个结果覆盖":"，可按命中结果覆盖");
+            hitInspectorToggles[2].tooltip="命中特效方向和打击反馈资产"+(feedbacks>0?"，另有 "+feedbacks+" 个结果覆盖":"，可按命中结果覆盖");
             for(int i=0;i<hitInspectorToggles.Length;i++)hitInspectorToggles[i].SetValueWithoutNotify(i==hitInspectorPage);
         }
 
@@ -269,13 +269,7 @@ namespace CombatEditor.Authoring
                 DrawFields(attack,"strength","poiseDamage");
                 EditorGUILayout.PropertyField(attack.FindPropertyRelative("skipHitReaction"),
                     new GUIContent("跳过普通受击动作", "普通命中仍结算伤害、击退与打击反馈。格挡、弹反与破防按各自的响应规则处理。"));
-                bool knockback=attack.FindPropertyRelative("knockbackDistance").floatValue!=0;
-                bool bypass=attack.FindPropertyRelative("bypassSuperArmor").boolValue;
-                string impactSummary=(knockback?" · 击退 "+attack.FindPropertyRelative("knockbackDistance").floatValue.ToString("0.###")+" 米":"")+(bypass?" · 忽略霸体":"");
-                attack.isExpanded=EditorGUILayout.Foldout(attack.isExpanded,new GUIContent(
-                    "击退与霸体"+impactSummary,"击退沿命中瞬间攻击者到受击者的水平连线向外推动。此处也可配置是否忽略目标的霸体。"),true);
-                if(attack.isExpanded)
-                    using(new CombatInspectorIndentScope())DrawFields(attack,"knockbackDistance","bypassSuperArmor");
+                DrawFields(attack,"bypassSuperArmor");
                 DrawHitDamageRules(window);
             });
             InspectorSection("防御交互",()=>
@@ -443,12 +437,13 @@ namespace CombatEditor.Authoring
                     {
                         var outcome = feedbackEditorOutcome < 0 ? HitOutcome.Hit : (HitOutcome)feedbackEditorOutcome;
                         var sound = outcome == HitOutcome.Hit ? SelectedHitConfiguration()?.hitSoundOverride : null;
-                        preview.AuditionFeedback(new HitFeedbackSnapshot(profile, sound), CombatHitResolver.IsConfirmedHit(outcome));
+                        preview.AuditionFeedback(new HitFeedbackSnapshot(profile, sound), outcome);
+                        UpdateStatus();
                         Repaint();
                     }
-                if(GUILayout.Button("停止试听"))preview?.StopFeedbackAudition();
+                if(GUILayout.Button("停止预览")){preview?.StopFeedbackAudition();Repaint();}
             }
-            EditorGUILayout.LabelField("试听音效、受击特效与镜头震动；卡肉和双方响应请播放试打查看。",EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField("预览音效、受击特效、镜头震动，以及普通命中和破防时的击退。停止预览或拖动时间轴会恢复角色位置。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(5);feedbackExpanded=EditorGUILayout.Foldout(feedbackExpanded,"反馈参数 · "+profile.displayName,true);
             if(!feedbackExpanded)return;
             using(new CombatInspectorIndentScope())
@@ -457,6 +452,8 @@ namespace CombatEditor.Authoring
                 var feedback=new SerializedObject(profile);feedback.Update();
                 DrawFields(feedback,"displayName","attackerHitstop","victimHitstop","sound");
                 if(feedback.FindProperty("sound").objectReferenceValue)DrawFields(feedback,"volume");
+                EditorGUILayout.Space(5);EditorGUILayout.LabelField("击退",EditorStyles.miniBoldLabel);
+                DrawFields(feedback,"knockbackDistance","knockbackDuration");
                 EditorGUILayout.Space(5);EditorGUILayout.LabelField("镜头震动",EditorStyles.miniBoldLabel);
                 DrawFields(feedback,"shakeDuration");
                 if(feedback.FindProperty("shakeDuration").floatValue>0)DrawFields(feedback,"shakeAmplitude","shakeFrequency","shakeEnvelope");

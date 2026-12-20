@@ -184,10 +184,10 @@ namespace CombatEditor
             foreach (var action in definitions.Values)
                 action.transitions = action.transitions.OrderByDescending(edge => edge.priority).ToList();
             ActiveModuleId = set.initialModuleId ?? "";
+            Responses = new CombatReactionSnapshot(set.reactionProfile);
             InitializeAbilities(set, initialHealth);
             InitialHealth = Effects.GetBase(CombatAttributeKeys.Health);
             InitializePresentationDefinitions();
-            InitializeResponses(set);
             InitializeCombo(set);
             RefreshContext();
         }
