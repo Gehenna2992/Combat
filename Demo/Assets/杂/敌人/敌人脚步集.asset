@@ -1506,7 +1506,7 @@ MonoBehaviour:
     - time: 2.016667
       position: {x: 0, y: 0, z: 2.4117033}
       yaw: 0
-  rootMotionBakeSignature: locomotion-motion-v2::f46923e03efc04041bece6dc9c9e5b36:9000000:2c1c90ce759fc7bebdaaa2cf609a728f:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::f46923e03efc04041bece6dc9c9e5b36:9000000:1d1542bf3178f93f616caf8a3a1f1727:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Foot/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Foot/Bip001 L Toe0/Bip001/Bip001
@@ -1663,7 +1663,7 @@ MonoBehaviour:
     Pelvis/Skn_L_Pelvis_02/Bip001/Bip001 Pelvis/Skn_L_Pelvis_03/Bip001/Bip001 Pelvis/Skn_L_Pelvis_04/Bip001/Bip001
     Pelvis/Skn_R_Pelvis_01/Bip001/Bip001 Pelvis/Skn_R_Pelvis_02/Bip001/Bip001 Pelvis/Skn_R_Pelvis_03/Bip001/Bip001
     Pelvis/Skn_R_Pelvis_04/Bip001/Bip001 Pelvis/Skn_Skirt_01/Bip001/Bip001 Pelvis/Skn_Skirt_02/Bip001/Bip001
-    Pelvis/Skn_Skirt_03/Bip001/Bip001 Pelvis/Skn_Skirt_04/Bip001/Bip001 Pelvis/Skn_Skirt_05/DubiousHero_Face/Grounder/Grounder/LegL/Grounder/LegR/HitCollider/Monster_DubiousHero01/Monster_DubiousHero02/Monster_DubiousHero03/Monster_DubiousHero_Break/Monster_DubiousHero_Weapon/Root/WallCollider:2c1c90ce759fc7bebdaaa2cf609a728f:f46923e03efc04041bece6dc9c9e5b36:-7469424741757230528:2c1c90ce759fc7bebdaaa2cf609a728f:(1,
+    Pelvis/Skn_Skirt_03/Bip001/Bip001 Pelvis/Skn_Skirt_04/Bip001/Bip001 Pelvis/Skn_Skirt_05/DubiousHero_Face/Grounder/Grounder/LegL/Grounder/LegR/HitCollider/Monster_DubiousHero01/Monster_DubiousHero02/Monster_DubiousHero03/Monster_DubiousHero_Break/Monster_DubiousHero_Weapon/Root/WallCollider:1d1542bf3178f93f616caf8a3a1f1727:f46923e03efc04041bece6dc9c9e5b36:-7469424741757230528:1d1542bf3178f93f616caf8a3a1f1727:(1,
     1, 1)
 --- !u!114 &11400000
 MonoBehaviour:
@@ -4849,7 +4849,7 @@ MonoBehaviour:
     motionRootPath: Root
     poseCompensationPaths: []
     poseCompensationSamples: []
-  rootMotionBakeSignature: locomotion-motion-v2::f46923e03efc04041bece6dc9c9e5b36:9000000:2c1c90ce759fc7bebdaaa2cf609a728f:/Bip001/Bip001/Bip001
+  rootMotionBakeSignature: locomotion-motion-v2::f46923e03efc04041bece6dc9c9e5b36:9000000:1d1542bf3178f93f616caf8a3a1f1727:/Bip001/Bip001/Bip001
     Pelvis/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001
     L Calf/Bip001/Bip001 Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Foot/Bip001/Bip001
     Pelvis/Bip001 L Thigh/Bip001 L Calf/Bip001 L Foot/Bip001 L Toe0/Bip001/Bip001
@@ -5006,5 +5006,5 @@ MonoBehaviour:
     Pelvis/Skn_L_Pelvis_02/Bip001/Bip001 Pelvis/Skn_L_Pelvis_03/Bip001/Bip001 Pelvis/Skn_L_Pelvis_04/Bip001/Bip001
     Pelvis/Skn_R_Pelvis_01/Bip001/Bip001 Pelvis/Skn_R_Pelvis_02/Bip001/Bip001 Pelvis/Skn_R_Pelvis_03/Bip001/Bip001
     Pelvis/Skn_R_Pelvis_04/Bip001/Bip001 Pelvis/Skn_Skirt_01/Bip001/Bip001 Pelvis/Skn_Skirt_02/Bip001/Bip001
-    Pelvis/Skn_Skirt_03/Bip001/Bip001 Pelvis/Skn_Skirt_04/Bip001/Bip001 Pelvis/Skn_Skirt_05/DubiousHero_Face/Grounder/Grounder/LegL/Grounder/LegR/HitCollider/Monster_DubiousHero01/Monster_DubiousHero02/Monster_DubiousHero03/Monster_DubiousHero_Break/Monster_DubiousHero_Weapon/Root/WallCollider:2c1c90ce759fc7bebdaaa2cf609a728f:f46923e03efc04041bece6dc9c9e5b36:-3498966386753661956:2c1c90ce759fc7bebdaaa2cf609a728f:(1,
+    Pelvis/Skn_Skirt_03/Bip001/Bip001 Pelvis/Skn_Skirt_04/Bip001/Bip001 Pelvis/Skn_Skirt_05/DubiousHero_Face/Grounder/Grounder/LegL/Grounder/LegR/HitCollider/Monster_DubiousHero01/Monster_DubiousHero02/Monster_DubiousHero03/Monster_DubiousHero_Break/Monster_DubiousHero_Weapon/Root/WallCollider:1d1542bf3178f93f616caf8a3a1f1727:f46923e03efc04041bece6dc9c9e5b36:-3498966386753661956:1d1542bf3178f93f616caf8a3a1f1727:(1,
     1, 1)

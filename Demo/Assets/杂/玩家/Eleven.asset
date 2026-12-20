@@ -14095,9 +14095,45 @@ MonoBehaviour:
       follow: 1
       id: db68761b464a41318af953653a37f5d6
       name: "\u7834\u7A7A\u6270\u52A8"
-      start: 0.4166667
-      end: 0.65
+      start: 0.016666668
+      end: 1.2833334
       prefab: {fileID: 7226101311410641689, guid: aa680562896441928ef979cebc4e739a, type: 3}
+      buffBranches: []
+    - attachment: 0
+      bone: 18
+      transformPath: 
+      positionOffset: {x: 0, y: 0.17041945, z: 0}
+      rotationOffset: {x: 0, y: 0, z: 180}
+      follow: 1
+      id: 27daaa6b4bff4766b42cf7d8cf5b78b7
+      name: "\u65B0\u7279\u6548"
+      start: 0.45000002
+      end: 1.3000001
+      prefab: {fileID: 1236453127613114, guid: bfbc37d0bc0e8ff4082a8b2894b3a486, type: 3}
+      buffBranches: []
+    - attachment: 0
+      bone: 18
+      transformPath: 
+      positionOffset: {x: 0, y: 0.06434739, z: 0}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      id: 7caaf0eb7dc74eea8ea73058067c96bf
+      name: "\u65B0\u7279\u6548"
+      start: 0.6333334
+      end: 1.3333335
+      prefab: {fileID: 1294101409476956, guid: 231e3be01ac50c047bb16d07fd8d2ba5, type: 3}
+      buffBranches: []
+    - attachment: 2
+      bone: 18
+      transformPath: Bip001/Bip001 Pelvis/Bip001 Spine/Bip001 Spine1/Bip001 Spine2/Bn_Bag/Anbi_Weapon_02
+      positionOffset: {x: 0.11899973, y: -0.00000010141465, z: 0.00000027432142}
+      rotationOffset: {x: -0, y: 0, z: 0}
+      follow: 1
+      id: a2c6ed23acb44b649396f73f4a26a88c
+      name: "\u5200\u5149"
+      start: 0
+      end: 1.2500001
+      prefab: {fileID: 7607336994052869572, guid: b1a32e48349ff674286427e95185cf00, type: 3}
       buffBranches: []
     cameraShots: []
     transitions:
@@ -14742,7 +14778,30 @@ MonoBehaviour:
     trackingWindows: []
     syncMarkers: []
     windows: []
-    interruptWindows: []
+    interruptWindows:
+    - id: 9e3a4e7274d54cdbb6a9de7717b47a13
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 1.3666668
+      end: 1.4000001
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 1
+        seconds: 0.2
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 0
+      blendSeconds: 0.12
     buffCues: []
     audioCues: []
     effectCues: []
@@ -15480,7 +15539,30 @@ MonoBehaviour:
     trackingWindows: []
     syncMarkers: []
     windows: []
-    interruptWindows: []
+    interruptWindows:
+    - id: e7d131cb9093442c8d902eb8d394efd6
+      displayName: "\u65B0\u6253\u65AD\u7A97\u53E3"
+      start: 1.3666668
+      end: 1.4000001
+      defenseRequirement: 0
+      hitRequirement: 0
+      allowMovement: 1
+      movementExit:
+        targetStateId: 85b229bbc19543ed97da550a9aa24103
+        startMode: 0
+        targetStartTime: 0
+        targetFootstepId: 
+        speedMode: 0
+        entrySpeed: 0
+      allowRoleSwitch: 0
+      preInput:
+        enabled: 1
+        seconds: 0.2
+      actionIds:
+      - fa5ea7acea1649319134e384c6c02aec
+      - 43efeb4911cc46e9bfed56fbe8b457b0
+      priority: 0
+      blendSeconds: 0.12
     buffCues: []
     audioCues: []
     effectCues: []

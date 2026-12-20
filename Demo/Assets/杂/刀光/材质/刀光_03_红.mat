@@ -25,11 +25,11 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
-    - _Brightness: 1.85
+    - _Brightness: 2.72
     - _Detail: 1
     - _Spark: 0
     m_Colors:
-    - _CoreTint: {r: 1, g: 0.91, b: 0.63, a: 1}
-    - _GlowTint: {r: 1, g: 0.27, b: 0.055, a: 1}
+    - _CoreTint: {r: 0.6289307, g: 0.13251044, b: 0.14015599, a: 1}
+    - _GlowTint: {r: 0.14479792, g: 0.041078202, b: 0.42138356, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

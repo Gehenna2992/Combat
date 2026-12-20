@@ -45,6 +45,8 @@ namespace CombatEditor
         public bool useBasicMovement = true;
         public float movementSpeed = 4;
         public string movementSpeedParameter = "Speed";
+        /// <summary>直接 Play 路由模式：宿主自行开启 Game View 输入并绘制血条，不由编辑器视口门控。</summary>
+        public bool directPlay;
         public static CombatSimulationHost Active { get; private set; }
         public CombatActionActor Player { get; private set; }
         public Camera ViewCamera { get; private set; }
@@ -88,6 +90,7 @@ namespace CombatEditor
             }
             BuildEnvironment();
             ResetSimulation();
+            if (directPlay) EnableDirectPlay();
         }
 
         void BuildEnvironment()
@@ -616,6 +619,86 @@ namespace CombatEditor
             lightingEnvironment?.Dispose();lightingEnvironment = null;
             foreach (var material in materials) if (material) Destroy(material);
             materials.Clear(); materialCache.Clear();
+        }
+
+        void EnableDirectPlay()
+        {
+            if (CameraController)
+            {
+                CameraController.manageCursor = true;
+                CameraController.SetExternalMouseLook(false);
+            }
+            SetGameplayInputEnabled(true);
+        }
+
+        GUIStyle healthBarTextStyle;
+        static readonly Color HealthBarBorder = new Color(0f, 0f, 0f, .8f);
+
+        void OnGUI()
+        {
+            if (!directPlay || Event.current.type != EventType.Repaint) return;
+            healthBarTextStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleLeft,
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                clipping = TextClipping.Clip
+            };
+            DrawPlayerHealthBar();
+            DrawEnemyHealthBars();
+        }
+
+        void DrawPlayerHealthBar()
+        {
+            if (!Player || Player.Runner == null) return;
+            float max = Mathf.Max(1f, Player.Runner.InitialHealth);
+            var rect = new Rect(24f, 24f, 300f, 26f);
+            DrawHealthBar(rect, Player.health / max, new Color(.88f, .24f, .20f, 1f), new Color(.10f, .07f, .07f, .86f));
+            healthBarTextStyle.normal.textColor = Color.white;
+            GUI.Label(new Rect(rect.x + 10f, rect.y, rect.width - 20f, rect.height),
+                "玩家　" + Mathf.CeilToInt(Mathf.Max(0f, Player.health)) + " / " + Mathf.CeilToInt(max), healthBarTextStyle);
+        }
+
+        void DrawEnemyHealthBars()
+        {
+            if (!ViewCamera) return;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy || !enemy.isActiveAndEnabled || enemy.Runner == null || enemy.health <= 0f) continue;
+                float max = Mathf.Max(1f, enemy.Runner.InitialHealth);
+                Vector3 screen = ViewCamera.WorldToScreenPoint(enemy.transform.position + Vector3.up * 2.35f);
+                if (screen.z <= 0f) continue;
+                var center = new Vector2(screen.x, Screen.height - screen.y);
+                var rect = new Rect(center.x - 48f, center.y - 5f, 96f, 10f);
+                DrawHealthBar(rect, enemy.health / max, new Color(.95f, .62f, .15f, 1f), new Color(.10f, .08f, .04f, .86f));
+            }
+        }
+
+        void DrawHealthBar(Rect rect, float ratio, Color fill, Color back)
+        {
+            ratio = Mathf.Clamp01(ratio);
+            DrawBarQuad(rect, back);
+            if (ratio > 0f)
+            {
+                var fillRect = rect;
+                fillRect.width *= ratio;
+                DrawBarQuad(fillRect, fill);
+            }
+            var previous = GUI.color;
+            GUI.color = HealthBarBorder;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 1f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 1f, rect.width, 1f), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.x, rect.y, 1f, rect.height), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(rect.xMax - 1f, rect.y, 1f, rect.height), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
+        void DrawBarQuad(Rect rect, Color color)
+        {
+            var previous = GUI.color;
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = previous;
         }
     }
 }

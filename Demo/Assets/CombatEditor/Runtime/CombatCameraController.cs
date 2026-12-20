@@ -267,6 +267,10 @@ namespace CombatEditor
                 bool looking = !FreeObserve && !inputBinding.holdToLook || lookButton?.IsPressed() == true && !blockedLook;
                 bool viewportDelta = externalMouseLook && string.Equals(inputBinding.lookPath, "<Mouse>/delta", System.StringComparison.OrdinalIgnoreCase);
                 Vector2 lookDelta = viewportDelta ? pendingMouseLook : look != null ? look.ReadValue<Vector2>() : Vector2.zero;
+                // Game View 直接读取 <Mouse>/delta 时，Y 轴与编辑器视口（-delta.y）保持一致，
+                // 使“反转纵轴”在工作台视口与直接 Play 下作用方向相同。
+                if (!viewportDelta && string.Equals(inputBinding.lookPath, "<Mouse>/delta", System.StringComparison.OrdinalIgnoreCase))
+                    lookDelta.y = -lookDelta.y;
                 // SetInputEnabled clears queued movement, so an external viewport's new
                 // events are valid even on its first frame. Only hardware can retain old delta.
                 ApplyLook(looking && (!resumed || viewportDelta) ? lookDelta : Vector2.zero, !resumed && zoom != null ? zoom.ReadValue<Vector2>().y / 120f : 0);

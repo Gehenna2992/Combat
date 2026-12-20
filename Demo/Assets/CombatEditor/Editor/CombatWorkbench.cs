@@ -838,6 +838,30 @@ namespace CombatEditor.Authoring
             CombatSimulationWindow.Open(player,simulationPlayerPrefab?simulationPlayerPrefab:playerPreviewModel,
                 enemy,enemyPreviewModel,targetDistance,previewLightIntensity,startWithConfiguredEnemy: EnemyMode);
         }
+        internal struct CombatSimulationLaunch
+        {
+            public CombatActionSet set;
+            public GameObject playerPrefab;
+            public CombatEnemyDefinition enemy;
+            public GameObject enemyPrefab;
+            public float distance;
+            public float lightIntensity;
+            public bool withEnemy;
+        }
+        internal bool TryResolveSimulationLaunch(out CombatSimulationLaunch launch)
+        {
+            launch=default;
+            var player=ResolveSimulationPlayerSet();
+            if(!player)return false;
+            launch.set=player;
+            launch.playerPrefab=simulationPlayerPrefab?simulationPlayerPrefab:playerPreviewModel;
+            launch.enemy=enemy;
+            launch.enemyPrefab=enemyPreviewModel;
+            launch.distance=targetDistance;
+            launch.lightIntensity=previewLightIntensity;
+            launch.withEnemy=EnemyMode;
+            return true;
+        }
         CombatActionRunner ObservedPlayRunner()
         {
             var host=CombatSimulationHost.Active;if(!host)return null;

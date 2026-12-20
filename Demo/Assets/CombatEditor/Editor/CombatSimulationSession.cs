@@ -77,9 +77,19 @@ namespace CombatEditor.Authoring
             CombatEnemyDefinition enemy = null, GameObject enemyPrefab = null,
             float distance = 2, float lightIntensity = 1)
         {
-            if (IsActive) { SetStatus("当前模拟仍在运行，请结束后再启动另一套配置。"); return false; }
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             { SetStatus("Unity 正在运行其他场景。请先结束当前 Play，再启动独立模拟。"); return false; }
+            if (!PrepareForPlay(set, playerPrefab, enemy, enemyPrefab, distance, lightIntensity, directPlay: false))
+                return false;
+            EditorApplication.isPlaying = true;
+            return true;
+        }
+
+        /// <summary>校验配置并生成临时练习场、把 Play 起始场景指过去；不主动进入 Play，供直接 Play 路由复用。</summary>
+        internal static bool PrepareForPlay(CombatActionSet set, GameObject playerPrefab,
+            CombatEnemyDefinition enemy, GameObject enemyPrefab, float distance, float lightIntensity, bool directPlay)
+        {
+            if (IsActive) { SetStatus("当前模拟仍在运行，请结束后再启动另一套配置。"); return false; }
             if (!set || !AssetDatabase.Contains(set))
             { SetStatus("请先保存并选择一个战斗动作集。"); return false; }
             var configurationErrors = CombatValidation.Validate(set);
@@ -116,15 +126,14 @@ namespace CombatEditor.Authoring
                 SessionState.SetString(Prefix + "InputPath", AssetDatabase.GetAssetPath(originalInput));
                 SessionState.SetInt(Prefix + "InputFlags", originalInput ? (int)originalInput.hideFlags : 0);
                 SessionState.SetBool(Prefix + "InputFallbackReported", false);
-                WriteTemporaryScene(scenePath, set, playerPrefab, enemy, enemyPrefab, distance, lightIntensity);
+                WriteTemporaryScene(scenePath, set, playerPrefab, enemy, enemyPrefab, distance, lightIntensity, directPlay);
                 EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath);
                 // A separate start scene requires a scene reload; preserve the user's domain-reload choice.
                 if (EditorSettings.enterPlayModeOptionsEnabled)
                     EditorSettings.enterPlayModeOptions &= ~EnterPlayModeOptions.DisableSceneReload;
                 startupTime = EditorApplication.timeSinceStartup;
-                SetStatus("正在进入 Play 模拟…");
+                SetStatus(directPlay ? "已为直接 Play 生成战斗练习场。" : "正在进入 Play 模拟…");
                 ProtectBaselineInputSettings();
-                EditorApplication.isPlaying = true;
                 return true;
             }
             catch (Exception exception)
@@ -135,7 +144,7 @@ namespace CombatEditor.Authoring
         }
 
         internal static void WriteTemporaryScene(string scenePath, CombatActionSet set, GameObject playerPrefab,
-            CombatEnemyDefinition enemy, GameObject enemyPrefab, float distance, float lightIntensity)
+            CombatEnemyDefinition enemy, GameObject enemyPrefab, float distance, float lightIntensity, bool directPlay)
         {
             if (!IsOwnedTemporaryScenePath(scenePath)) throw new ArgumentException("模拟临时场景路径无效。", nameof(scenePath));
             string folder = Path.GetDirectoryName(scenePath).Replace('\\', '/');
@@ -238,11 +247,75 @@ MonoBehaviour:
             yaml.AppendLine("  enemyPrefab: " + AssetReference(enemyPrefab));
             yaml.AppendLine("  targetDistance: " + (CombatValidation.Finite(distance) ? Mathf.Clamp(distance, .5f, 20) : 2).ToString("R", CultureInfo.InvariantCulture));
             yaml.AppendLine("  lightIntensity: " + (CombatValidation.Finite(lightIntensity) ? Mathf.Clamp(lightIntensity, 0, 8) : 1).ToString("R", CultureInfo.InvariantCulture));
-            yaml.AppendLine("  useBasicMovement: 1\n  movementSpeed: 4\n  movementSpeedParameter: Speed");
-            yaml.AppendLine("--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_ObjectHideFlags: 0\n  m_Roots:\n  - {fileID: 1001}");
+            yaml.AppendLine("  useBasicMovement: 1\n  movementSpeed: 4\n  movementSpeedParameter: Speed\n  directPlay: " + (directPlay ? "1" : "0"));
+            bool hudAppended = directPlay && AppendDirectPlayHud(yaml);
+            yaml.Append("--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_ObjectHideFlags: 0\n  m_Roots:\n  - {fileID: 1001}");
+            if (hudAppended) yaml.Append("\n  - {fileID: 2001}");
+            yaml.AppendLine();
             File.WriteAllText(Path.GetFullPath(Path.Combine(Application.dataPath, "..", scenePath)), yaml.ToString(), new UTF8Encoding(false));
             AssetDatabase.ImportAsset(scenePath, ImportAssetOptions.ForceSynchronousImport);
             if (!AssetDatabase.LoadAssetAtPath<SceneAsset>(scenePath)) throw new IOException("无法创建临时模拟场景。");
+        }
+
+        static bool AppendDirectPlayHud(StringBuilder yaml)
+        {
+            MonoScript script = null;
+            foreach (string guid in AssetDatabase.FindAssets("RhythmDirectPlayHud t:MonoScript"))
+            {
+                var candidate = AssetDatabase.LoadAssetAtPath<MonoScript>(AssetDatabase.GUIDToAssetPath(guid));
+                if (candidate && candidate.name == "RhythmDirectPlayHud") { script = candidate; break; }
+            }
+            if (!script) return false;
+
+            var art = AssetDatabase.LoadAssetAtPath<Texture2D>("Assets/RhythmPrototype/RhythmHudArt.png");
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/RhythmPrototype/RhythmHudParticles.shader");
+            yaml.AppendLine("--- !u!1 &2000");
+            yaml.AppendLine("GameObject:");
+            yaml.AppendLine("  m_ObjectHideFlags: 0");
+            yaml.AppendLine("  m_CorrespondingSourceObject: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabInstance: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabAsset: {fileID: 0}");
+            yaml.AppendLine("  serializedVersion: 6");
+            yaml.AppendLine("  m_Component:");
+            yaml.AppendLine("  - component: {fileID: 2001}");
+            yaml.AppendLine("  - component: {fileID: 2002}");
+            yaml.AppendLine("  m_Layer: 0");
+            yaml.AppendLine("  m_Name: 节奏条HUD");
+            yaml.AppendLine("  m_TagString: Untagged");
+            yaml.AppendLine("  m_Icon: {fileID: 0}");
+            yaml.AppendLine("  m_NavMeshLayer: 0");
+            yaml.AppendLine("  m_StaticEditorFlags: 0");
+            yaml.AppendLine("  m_IsActive: 1");
+            yaml.AppendLine("--- !u!4 &2001");
+            yaml.AppendLine("Transform:");
+            yaml.AppendLine("  m_ObjectHideFlags: 0");
+            yaml.AppendLine("  m_CorrespondingSourceObject: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabInstance: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabAsset: {fileID: 0}");
+            yaml.AppendLine("  m_GameObject: {fileID: 2000}");
+            yaml.AppendLine("  serializedVersion: 2");
+            yaml.AppendLine("  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}");
+            yaml.AppendLine("  m_LocalPosition: {x: 0, y: 0, z: 0}");
+            yaml.AppendLine("  m_LocalScale: {x: 1, y: 1, z: 1}");
+            yaml.AppendLine("  m_ConstrainProportionsScale: 0");
+            yaml.AppendLine("  m_Children: []");
+            yaml.AppendLine("  m_Father: {fileID: 0}");
+            yaml.AppendLine("  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}");
+            yaml.AppendLine("--- !u!114 &2002");
+            yaml.AppendLine("MonoBehaviour:");
+            yaml.AppendLine("  m_ObjectHideFlags: 0");
+            yaml.AppendLine("  m_CorrespondingSourceObject: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabInstance: {fileID: 0}");
+            yaml.AppendLine("  m_PrefabAsset: {fileID: 0}");
+            yaml.AppendLine("  m_GameObject: {fileID: 2000}");
+            yaml.AppendLine("  m_Enabled: 1");
+            yaml.AppendLine("  m_EditorHideFlags: 0");
+            yaml.AppendLine("  m_Script: " + AssetReference(script));
+            yaml.AppendLine("  m_Name:");
+            yaml.AppendLine("  m_EditorClassIdentifier:");
+            yaml.AppendLine("  hudArt: " + AssetReference(art));
+            yaml.AppendLine("  hudParticleShader: " + AssetReference(shader));
+            return true;
         }
 
         static string AssetReference(UnityEngine.Object value)
@@ -446,11 +519,13 @@ MonoBehaviour:
             // This editor hook also runs during ordinary Play and runtime tests. Only an
             // owned simulation session may take control of its host's gameplay input.
             if (!IsActive) return;
+            var host = CombatSimulationHost.Active;
+            // 直接 Play 路由：Game View 拥有输入，宿主自行开启并管理；不由编辑器视口门控。
+            if (host && host.directPlay) return;
             bool enabled = IsActive && EditorApplication.isPlaying && !EditorApplication.isPaused &&
                 inputRequested && viewportOwner && UnityEditorInternal.InternalEditorUtility.isApplicationActive && EditorWindow.focusedWindow == viewportOwner &&
                 viewportScreenRect.width > 0 && (startingViewportControl || PointerCaptured || PointerWithinViewport());
             if (!enabled) inputRequested = false;
-            var host = CombatSimulationHost.Active;
             if (host)
             {
                 host.CameraController?.SetExternalMouseLook(true);
