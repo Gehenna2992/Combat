@@ -186,18 +186,16 @@ namespace CombatEditor
             { reason = "修改属性不存在：" + (attributeId ?? "未指定"); return false; }
             if (!Enum.IsDefined(typeof(CombatAttributeOperation), operation) || !CombatValidation.Finite(magnitude))
             { reason = "属性修改方式或数值无效"; return false; }
-            double previous = bases[attributeId], next;
+            double previous = GetBase(attributeId), next;
             switch (operation)
             {
                 case CombatAttributeOperation.Add: next = previous + magnitude; break;
                 case CombatAttributeOperation.Multiply: next = previous * magnitude; break;
                 default: next = magnitude; break;
             }
-            float value = ClampBaseChange(next, definition);
-            if (value != bases[attributeId])
+            if (WriteBaseChange(definition, next, "条件结果修改"))
             {
-                bases[attributeId] = value; Version++;
-                RecordAttribute(attributeId, (float)previous, value, "条件结果修改");
+                Version++;
                 ReconcileRemovals();
             }
             return true;

@@ -14,9 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   displayName: "\u65B0\u654C\u4EBA \u52A8\u4F5C\u96C6 \u53D7\u51FB\u54CD\u5E94"
   aliases: reaction response defense poise super armor
-  initialPoise: 3
-  poiseRecoveryDelay: 2
+  initialPoise: 5
+  poiseRecoveryDelay: 3
+  poiseBreakActionId: ede0407df3ad4739b6315f33c0ae0260
+  poiseBreakBlendSeconds: 0.12
   superArmorTag: state.superArmor
+  deathClip: {fileID: 7427923145514169287, guid: f46923e03efc04041bece6dc9c9e5b36, type: 3}
+  deathBlendSeconds: 0.12
   rules:
   - id: 2110463a9923457691a004cdd40c67c1
     displayName: "\u88AB\u5F39\u53CD"

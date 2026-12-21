@@ -78,6 +78,12 @@ namespace CombatEditor
         readonly object anonymousOwner = new object();
         long nextHandle;
         bool checkingRemovals;
+        readonly float poiseRecoveryDelay;
+        double spentPoise, poiseRecoveryAt;
+        internal float MaximumPoise => TryGetAttribute(CombatAttributeKeys.MaximumPoise, out float value) ? value : 0;
+        internal bool RecoveringPoise => poiseRecoveryAt > 0;
+        internal float PoiseRecoveryRemaining => (float)Math.Max(0, poiseRecoveryAt - Time);
+        float CurrentPoise => RecoveringPoise ? 0 : (float)Math.Max(0, MaximumPoise - spentPoise);
         public double Time { get; private set; }
         public long Version { get; private set; }
         internal bool SimulationHealthLocked { get; set; }
@@ -101,13 +107,16 @@ namespace CombatEditor
 
         public CombatEffectSystem(CombatAbilityLibrary library) : this(library, null, null) { }
 
-        internal CombatEffectSystem(CombatAbilityLibrary library, float? initialHealth, float? initialPoise)
+        internal CombatEffectSystem(CombatAbilityLibrary library, float? initialHealth, float? initialPoise, float poiseRecoveryDelay = 0)
         {
             var errors = CombatAbilityValidation.Validate(library);
             if (errors.Count > 0) throw new ArgumentException(string.Join("\n", errors), nameof(library));
-            foreach (var definition in library.attributes) attributes.Add(definition.id, definition.Copy());
+            this.poiseRecoveryDelay = poiseRecoveryDelay;
+            foreach (var definition in library.AttributeDefinitions) attributes.Add(definition.id, definition.Copy());
             foreach (var definition in library.effects) definitions.Add(definition.id, definition.Copy());
-            foreach (var definition in attributes.Values) bases.Add(definition.id, Clamp(definition.defaultValue, definition));
+            foreach (var definition in attributes.Values)
+                if (definition.id != CombatAttributeKeys.CurrentPoise)
+                    bases.Add(definition.id, Clamp(definition.defaultValue, definition));
             if (initialHealth.HasValue && CombatValidation.Finite(initialHealth.Value))
                 bases[CombatAttributeKeys.Health] = Clamp(initialHealth.Value, attributes[CombatAttributeKeys.Health]);
             if (initialPoise.HasValue && attributes.TryGetValue(CombatAttributeKeys.MaximumPoise, out var poise))
@@ -115,7 +124,8 @@ namespace CombatEditor
             InitializeStateRules(library);
         }
 
-        public float GetBase(string attributeId) => attributeId != null && bases.TryGetValue(attributeId, out var value) ? value : 0;
+        public float GetBase(string attributeId) => attributeId == CombatAttributeKeys.CurrentPoise ? CurrentPoise :
+            attributeId != null && bases.TryGetValue(attributeId, out var value) ? value : 0;
         public string GetAttributeDisplayName(string attributeId)
             => attributeId != null && attributes.TryGetValue(attributeId, out var definition) ? definition.displayName : attributeId ?? "未指定属性";
 
@@ -126,12 +136,8 @@ namespace CombatEditor
         bool SetBase(string attributeId, float value, bool ignoreHealthLock)
         {
             if (!CombatValidation.Finite(value) || attributeId == null || !attributes.TryGetValue(attributeId, out var definition)) return false;
-            value = ignoreHealthLock ? Clamp(value, definition) : ClampBaseChange(value, definition);
-            if (bases[attributeId] != value)
-            {
-                float previous = bases[attributeId]; bases[attributeId] = value;
-                RecordAttribute(attributeId, previous, value, "基础属性设置"); Version++; ReconcileRemovals();
-            }
+            if (WriteBaseChange(definition, value, "基础属性设置", ignoreHealthLock))
+            { Version++; ReconcileRemovals(); }
             return true;
         }
 
@@ -139,6 +145,7 @@ namespace CombatEditor
         {
             value = 0;
             if (key == null || !attributes.TryGetValue(key, out var definition)) return false;
+            if (key == CombatAttributeKeys.CurrentPoise) { value = CurrentPoise; return true; }
             double addition = 0, multiplication = 1;
             double? replacement = null;
             // Stacking is per owner. Modifiers are recomputed from base values to avoid undo drift.
@@ -390,20 +397,20 @@ namespace CombatEditor
             return count;
         }
 
-        /// <summary>Fees use base balances, so temporary attribute boosts cannot fund a skill.</summary>
+        /// <summary>Fees use base balances, including the live balance for current poise.</summary>
         public bool CanSpend(IReadOnlyList<CombatAbilityCost> costs, out string reason)
             => CollectCosts(costs, out _, out reason);
 
         public bool TrySpend(IReadOnlyList<CombatAbilityCost> costs, out string reason)
         {
             if (!CollectCosts(costs, out var totals, out reason)) return false;
-            bool changed = false;
+            // Settle the balance before any fee that changes its cap.
+            bool changed = totals.TryGetValue(CombatAttributeKeys.CurrentPoise, out double poiseCost) &&
+                WriteBaseChange(attributes[CombatAttributeKeys.CurrentPoise], CurrentPoise - poiseCost, "技能消耗");
             foreach (var pair in totals)
             {
-                float next = ClampBaseChange((double)bases[pair.Key] - pair.Value, attributes[pair.Key]);
-                if (next == bases[pair.Key]) continue;
-                float previous = bases[pair.Key]; bases[pair.Key] = next; changed = true;
-                RecordAttribute(pair.Key, previous, next, "技能消耗");
+                if (pair.Key == CombatAttributeKeys.CurrentPoise) continue;
+                changed |= WriteBaseChange(attributes[pair.Key], (double)GetBase(pair.Key) - pair.Value, "技能消耗");
             }
             if (changed) { Version++; ReconcileRemovals(); }
             return true;
@@ -421,7 +428,7 @@ namespace CombatEditor
                 totals.TryGetValue(cost.attributeId, out var total); totals[cost.attributeId] = total + cost.amount;
             }
             foreach (var pair in totals)
-                if ((double)bases[pair.Key] - pair.Value < attributes[pair.Key].minimum)
+                if ((double)GetBase(pair.Key) - pair.Value < attributes[pair.Key].minimum)
                 { reason = "属性余额不足：" + attributes[pair.Key].displayName; return false; }
             return true;
         }
@@ -438,13 +445,15 @@ namespace CombatEditor
             double destination = Time + delta;
             ReleaseInitialStateRules();
             ReconcileRemovals();
-            while (active.Count > 0 || !double.IsPositiveInfinity(NextStateRuleTime()))
+            while (true)
             {
                 double next = NextStateRuleTime();
+                if (RecoveringPoise) next = Math.Min(next, poiseRecoveryAt);
                 foreach (var effect in active) next = Math.Min(next, Math.Min(effect.expiresAt, effect.NextPeriod));
                 if (double.IsPositiveInfinity(next) || !Due(next, destination)) break;
                 double eventTime = Math.Min(next, destination);
                 if (eventTime > Time) { Time = eventTime; Version++; }
+                if (RecoveringPoise && Due(poiseRecoveryAt, eventTime)) ResetPoise();
                 // Periods at the exact expiration instant execute before expiry. Every due event is
                 // processed chronologically, so one long tick matches many short ticks.
                 eventEffects.Clear(); eventEffects.AddRange(active);
@@ -496,7 +505,9 @@ namespace CombatEditor
             var effects = active.ConvertAll(effect => new CombatEffectSnapshot(effect.handle, effect.definition,
                 ReferenceEquals(effect.owner, anonymousOwner) ? null : effect.owner, effect.stacks,
                 double.IsPositiveInfinity(effect.expiresAt) ? -1 : (float)Math.Max(0, effect.expiresAt - Time)));
-            return new CombatAbilitySystemSnapshot(Time, state.attributes, new Dictionary<string, float>(bases, StringComparer.Ordinal),
+            var baseValues = new Dictionary<string, float>(bases, StringComparer.Ordinal);
+            baseValues[CombatAttributeKeys.CurrentPoise] = state.attributes[CombatAttributeKeys.CurrentPoise];
+            return new CombatAbilitySystemSnapshot(Time, state.attributes, baseValues,
                 state.tags.OrderBy(tag => tag, StringComparer.Ordinal).ToList(), effects);
         }
 
@@ -506,19 +517,15 @@ namespace CombatEditor
             // Instant and periodic modifiers use authored order and clamp each resulting base value.
             foreach (var modifier in modifiers)
             {
-                double current = bases[modifier.attributeId], result;
+                double current = GetBase(modifier.attributeId), result;
                 switch (modifier.operation)
                 {
                     case CombatAttributeOperation.Add: result = current + (double)modifier.magnitude * stacks; break;
                     case CombatAttributeOperation.Multiply: result = current * Math.Pow(modifier.magnitude, stacks); break;
                     default: result = modifier.magnitude; break;
                 }
-                float value = ClampBaseChange(result, attributes[modifier.attributeId]);
-                if (value == bases[modifier.attributeId]) continue;
-                bases[modifier.attributeId] = value; changed = true;
-                if (RuntimeDiagnostics.Enabled)
-                    RecordAttribute(modifier.attributeId, (float)current, value,
-                        (periodic ? "周期" : "瞬时") + " Buff「" + cause.displayName + "」");
+                changed |= WriteBaseChange(attributes[modifier.attributeId], result,
+                    RuntimeDiagnostics.Enabled ? (periodic ? "周期" : "瞬时") + " Buff「" + cause.displayName + "」" : null);
             }
             if (changed) Version++;
         }
@@ -526,6 +533,7 @@ namespace CombatEditor
         void ReconcileRemovals()
         {
             if (checkingRemovals) return;
+            CheckPoiseCapBreak();
             if (!active.Exists(effect => effect.definition.removalConditions.Count > 0))
             { ReconcileStateRules(); return; }
             checkingRemovals = true;
@@ -549,6 +557,7 @@ namespace CombatEditor
                 } while (removed);
             }
             finally { removalEffects.Clear(); checkingRemovals = false; }
+            CheckPoiseCapBreak();
             ReconcileStateRules();
         }
 
@@ -635,8 +644,75 @@ namespace CombatEditor
             return "外部持有者 #" + RuntimeHelpers.GetHashCode(owner);
         }
 
-        float ClampBaseChange(double value, CombatAttributeDefinition definition)
-            => SimulationHealthLocked && definition.id == CombatAttributeKeys.Health ? bases[definition.id] : Clamp(value, definition);
+        bool WriteBaseChange(CombatAttributeDefinition definition, double requested, string cause, bool ignoreHealthLock = false)
+        {
+            string id = definition.id;
+            if (SimulationHealthLocked && id == CombatAttributeKeys.Health && !ignoreHealthLock) return false;
+            float previous = GetBase(id);
+            float value = Clamp(requested, definition);
+            if (id == CombatAttributeKeys.CurrentPoise)
+                return WritePoise(previous, Math.Min(value, MaximumPoise), cause);
+            if (previous == value) return false;
+            bases[id] = value;
+            RecordAttribute(id, previous, value, cause);
+            return true;
+        }
+
+        bool WritePoise(float previous, float value, string cause)
+        {
+            if (previous == value) return false;
+            if (value == 0) StartPoiseRecovery(true);
+            else
+            {
+                // Preserve already-spent poise when a separate effect changes the cap.
+                spentPoise = (double)MaximumPoise - value;
+                poiseRecoveryAt = 0;
+            }
+            RecordAttribute(CombatAttributeKeys.CurrentPoise, previous, value, cause);
+            return true;
+        }
+
+        internal void CommitPoiseHit(float damage, bool resolvedBreak)
+        {
+            if (RecoveringPoise || damage <= 0 && !resolvedBreak) return;
+            float cap = MaximumPoise;
+            if (cap <= 0) return;
+            float previous = (float)Math.Max(0, cap - spentPoise);
+            bool broken = damage >= previous;
+            if (broken) StartPoiseRecovery(previous > 0);
+            else spentPoise += damage;
+            Version++;
+            RecordAttribute(CombatAttributeKeys.CurrentPoise, previous, broken ? 0 : CurrentPoise, "命中削韧");
+            ReconcileRemovals();
+        }
+
+        void CheckPoiseCapBreak()
+        {
+            if (spentPoise <= 0 || RecoveringPoise || ActionRunner?.HasPoiseBreakReaction != true) return;
+            float cap = MaximumPoise;
+            if (cap <= 0 || spentPoise < cap) return;
+            StartPoiseRecovery(true);
+            Version++;
+            RecordInformation("韧性上限变化导致破韧", category: CombatRuntimeDiagnosticCategory.Attribute);
+        }
+
+        void StartPoiseRecovery(bool depleted)
+        {
+            spentPoise = 0;
+            poiseRecoveryAt = poiseRecoveryDelay > 0 ? Time + poiseRecoveryDelay : 0;
+            if (depleted) ActionRunner?.QueuePoiseBreakReaction();
+        }
+
+        internal void ResetPoise()
+        {
+            if (spentPoise == 0 && !RecoveringPoise) return;
+            float previous = CurrentPoise;
+            spentPoise = 0;
+            poiseRecoveryAt = 0;
+            Version++;
+            RecordAttribute(CombatAttributeKeys.CurrentPoise, previous, CurrentPoise, "韧性恢复");
+            ReconcileRemovals();
+        }
 
         static float Clamp(double value, CombatAttributeDefinition definition)
         {

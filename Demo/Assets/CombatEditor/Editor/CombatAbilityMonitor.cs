@@ -78,13 +78,15 @@ namespace CombatEditor.Authoring
             foreach (var pair in snapshot.Attributes)
             {
                 string label = workbench.MonitoredSet?.abilityLibrary?.FindAttribute(pair.Key)?.displayName ?? AttributeName(pair.Key);
-                EditorGUILayout.LabelField(new GUIContent(label, pair.Key), new GUIContent(pair.Value.ToString("0.##") + "（基础 " + snapshot.BaseAttributes[pair.Key].ToString("0.##") + "）"));
+                string value = pair.Value.ToString("0.##");
+                if (pair.Key == CombatAttributeKeys.CurrentPoise)
+                {
+                    float recoveryRemaining = actor.runner.PoiseRecoveryRemaining;
+                    if (recoveryRemaining > 0) value += $"（{recoveryRemaining:F2} 秒后回满）";
+                }
+                else value += "（基础 " + snapshot.BaseAttributes[pair.Key].ToString("0.##") + "）";
+                EditorGUILayout.LabelField(new GUIContent(label, pair.Key), new GUIContent(value));
             }
-            float maximumPoise = actor.runner.MaximumPoise;
-            float recoveryRemaining = actor.runner.PoiseRecoveryRemaining;
-            string poise = maximumPoise > 0 ? $"{actor.runner.Poise:0.##} / {maximumPoise:0.##}" : "未启用韧性保护";
-            if (recoveryRemaining > 0) poise += $"（{recoveryRemaining:F2} 秒后回满）";
-            EditorGUILayout.LabelField(new GUIContent("韧性", "削韧归零后开始计时，结束时一次回满。"), poise);
             EditorGUILayout.Space(8); EditorGUILayout.LabelField("状态标签", EditorStyles.boldLabel);
             if(snapshot.Tags.Count==0)EditorGUILayout.LabelField("当前没有状态标签");
             foreach(string tag in snapshot.Tags)EditorGUILayout.SelectableLabel(tag, GUILayout.Height(18));
@@ -143,7 +145,7 @@ namespace CombatEditor.Authoring
                 var hit = last.Value;
                 EditorGUILayout.LabelField("结果", CombatText.Outcome(hit.outcome) + (hit.threatOnly ? "（近身攻击威胁）" : ""));
                 EditorGUILayout.LabelField("伤害 / 资源损失", $"{hit.damage:0.##} / {hit.resourceDamage:0.##}");
-                EditorGUILayout.LabelField("削韧 / 韧性耗尽", $"{hit.poiseDamage:0.##} / {(hit.poiseBroken ? "是" : "否")}");
+                EditorGUILayout.LabelField("防守方削韧 / 韧性耗尽", $"{hit.poiseDamage:0.##} / {(hit.poiseBroken ? "是" : "否")}");
                 EditorGUILayout.LabelField("受击动作保护", hit.reactionSuppressed ? "本次保留原动作" : "本次允许受击响应");
                 if (!string.IsNullOrEmpty(hit.reason))
                     EditorGUILayout.LabelField(hit.reason, EditorStyles.wordWrappedLabel);
@@ -151,6 +153,6 @@ namespace CombatEditor.Authoring
             EditorGUILayout.Space(8);
         }
         static string AttributeName(string key) => key == CombatAttributeKeys.Health ? "生命值" : key == CombatAttributeKeys.Resource ? "战斗资源" :
-            key == CombatAttributeKeys.DamageMultiplier ? "造成伤害倍率" : key == CombatAttributeKeys.DamageTakenMultiplier ? "承受伤害倍率" : key;
+            key == CombatAttributeKeys.DamageMultiplier ? "攻击力（造成伤害倍率）" : key == CombatAttributeKeys.DamageTakenMultiplier ? "承受伤害倍率" : key;
     }
 }

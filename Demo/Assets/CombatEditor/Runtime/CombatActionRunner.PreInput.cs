@@ -123,8 +123,14 @@ namespace CombatEditor
                 if (pending != null && record.sequence <= pending.record.sequence) return false;
                 if (eventTime < instance.StartedAt - InputWindowTolerance || eventTime < preInputFrameStart - InputWindowTolerance ||
                     eventTime > sampledUntil + InputWindowTolerance) return false;
-                if (record.sequence <= instance.preInputBaseline &&
-                    !(record.gesture == InputGesture.Hold && eventTime > instance.StartedAt + InputWindowTolerance)) return false;
+                if (record.sequence <= instance.preInputBaseline)
+                {
+                    // A physical hold may reach its threshold in the same tick that starts this action.
+                    bool holdReachedThreshold = record.gesture == InputGesture.Hold &&
+                        (eventTime > instance.StartedAt + InputWindowTolerance ||
+                         record.pressId != 0 && record.pressTime < instance.StartedAt && eventTime > record.pressTime);
+                    if (!holdReachedThreshold) return false;
+                }
                 float pose = InputActionTime(instance, eventTime);
                 bool inRange = pose >= acceptanceStart - InputWindowTolerance && pose <= end + InputWindowTolerance;
                 if (!inRange && DetailedDiagnosticsEnabled)

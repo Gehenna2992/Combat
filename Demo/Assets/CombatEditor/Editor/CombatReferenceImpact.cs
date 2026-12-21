@@ -88,7 +88,8 @@ namespace CombatEditor.Authoring
                     return IsActionReference(property) && property.stringValue == id && OpportunityActionBelongsTo(property,root,target);
                 }, result);
                 if (root.abilityLibrary) Scan(root.abilityLibrary, root, p => p.name == "actionId" && p.propertyType == SerializedPropertyType.String && p.stringValue == id && OpportunityActionBelongsTo(p,root,target), result);
-                if (root.reactionProfile) Scan(root.reactionProfile, root, p => p.name == "actionId" && p.propertyType == SerializedPropertyType.String && p.stringValue == id, result);
+                if (root.reactionProfile) Scan(root.reactionProfile, root, p =>
+                    (p.name == "actionId" || p.name == "poiseBreakActionId") && p.propertyType == SerializedPropertyType.String && p.stringValue == id, result);
                 foreach (var enemy in inventory.Enemies.Where(item => item.actionSet == root && item.behaviorTree))
                     foreach (var tree in Trees(enemy.behaviorTree))
                         Scan(tree, root, p => IsTreeActionReference(p) && p.stringValue == id, result);
@@ -282,7 +283,8 @@ namespace CombatEditor.Authoring
             if(category==CombatAbilityCategory.StateRule)return false;
             if (property.propertyType != SerializedPropertyType.String || property.stringValue != id) return false;
             if (category == CombatAbilityCategory.Ability) return property.name == "requiredAbilityId" || property.name == "abilityId";
-            if (category == CombatAbilityCategory.Attribute && property.name == "attributeId" || category == CombatAbilityCategory.Effect && property.name == "effectId") return true;
+            if (category == CombatAbilityCategory.Attribute && property.name == "attributeId" ||
+                category == CombatAbilityCategory.Effect && (property.name == "effectId" || property.name == "parrySuccessEffectId")) return true;
             if (property.name != "key") return false;
             var kind = property.serializedObject.FindProperty(ParentPath(property.propertyPath) + ".kind");
             if (kind == null || kind.propertyType != SerializedPropertyType.Enum || !kind.enumNames.Contains("Attribute") || !kind.enumNames.Contains("Effect")) return false;

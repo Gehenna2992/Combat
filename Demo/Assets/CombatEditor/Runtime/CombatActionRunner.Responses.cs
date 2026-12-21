@@ -7,14 +7,15 @@ namespace CombatEditor
     public sealed partial class CombatActionRunner
     {
         public CombatReactionSnapshot Responses { get; private set; }
-        public float MaximumPoise => Effects.TryGetAttribute(CombatAttributeKeys.MaximumPoise, out var value)
-            ? value : Responses.initialPoise;
-        public float Poise => RemainingPoise(MaximumPoise);
-        public float PoiseRecoveryRemaining => (float)Math.Max(0, poiseRecoveryAt - InputTime);
+        public float MaximumPoise => Effects.MaximumPoise;
+        public float Poise => Effects.GetBase(CombatAttributeKeys.CurrentPoise);
+        public float PoiseRecoveryRemaining => Effects.PoiseRecoveryRemaining;
         public float ResponseLockRemaining { get; private set; }
-        internal bool RecoveringPoise => poiseRecoveryAt > 0;
-        float spentPoise;
-        double poiseRecoveryAt;
+        internal bool RecoveringPoise => Effects.RecoveringPoise;
+        internal bool HasPoiseBreakReaction => !string.IsNullOrEmpty(Responses.poiseBreakActionId);
+        internal bool PlayingPoiseBreakReaction => Current != null && Current.Serial == poiseBreakReactionSerial;
+        bool pendingPoiseBreakReaction;
+        long poiseBreakReactionSerial;
         readonly HashSet<ContactKey> committedContacts = new HashSet<ContactKey>();
         readonly Queue<ContactKey> contactOrder = new Queue<ContactKey>();
 
@@ -32,19 +33,14 @@ namespace CombatEditor
             public override int GetHashCode() => (((source?.GetHashCode() ?? 0) * 397 ^ serial.GetHashCode()) * 397 ^ (window?.GetHashCode() ?? 0)) * 397 ^ index ^ time.GetHashCode();
         }
 
-        // Recalculate from damage already taken when Buffs change the cap.
-        internal float RemainingPoise(float maximum) => RecoveringPoise ? 0 : Mathf.Max(0, maximum - spentPoise);
-
         void AdvanceResponses(float delta)
         {
             ResponseLockRemaining = Mathf.Max(0, ResponseLockRemaining - delta);
-            if (poiseRecoveryAt > 0 && InputTime >= poiseRecoveryAt) ResetPoise();
         }
         public void ResetPoise()
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
-            spentPoise = 0;
-            poiseRecoveryAt = 0;
+            Effects.ResetPoise();
             mutationVersion++;
         }
         public void Stun(float seconds)
@@ -81,19 +77,32 @@ namespace CombatEditor
         {
             Effects.SetBase(CombatAttributeKeys.Health, Mathf.Max(0, Effects.GetBase(CombatAttributeKeys.Health) - hit.damage));
             if (hit.resourceDamage > 0) SetResource(Mathf.Max(0, Resource - hit.resourceDamage));
-            if (RecoveringPoise || hit.poiseDamage <= 0 && !hit.poiseBroken) return;
-            if (!hit.poiseBroken)
+            Effects.CommitPoiseHit(hit.poiseDamage, hit.poiseBroken);
+        }
+        internal void QueuePoiseBreakReaction()
+        {
+            if (HasPoiseBreakReaction) pendingPoiseBreakReaction = true;
+        }
+        internal bool TryStartPoiseBreakReaction()
+        {
+            if (!pendingPoiseBreakReaction) return false;
+            pendingPoiseBreakReaction = false;
+            if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) return false;
+            if (PlayingPoiseBreakReaction) return true;
+            if (ForceReaction(Responses.poiseBreakActionId, out var failure, Responses.poiseBreakBlendSeconds))
             {
-                spentPoise += hit.poiseDamage;
-                return;
+                if (Current?.IsReaction == true && Current.Definition.id == Responses.poiseBreakActionId)
+                    poiseBreakReactionSerial = Current.Serial;
+                return true;
             }
-            if (Responses.poiseRecoveryDelay == 0) ResetPoise();
-            else poiseRecoveryAt = InputTime + Responses.poiseRecoveryDelay;
+            Log("破韧响应未启动：" + failure);
+            return false;
         }
         internal void ApplyResponse(CombatReactionRole role, CombatHitResult hit)
         {
             if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { Stop("生命耗尽"); return; }
-            if (role == CombatReactionRole.Defender && (hit.reactionSuppressed || hit.skipHitReaction)) return;
+            if (role == CombatReactionRole.Defender &&
+                (hit.reactionSuppressed || hit.skipHitReaction || PlayingPoiseBreakReaction && hit.outcome == HitOutcome.Hit)) return;
             bool armorBreak = role == CombatReactionRole.Defender && hit.armor.broken;
             if (armorBreak && !string.IsNullOrEmpty(hit.armor.breakActionId))
             {

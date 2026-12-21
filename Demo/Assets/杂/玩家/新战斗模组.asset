@@ -108,7 +108,7 @@ MonoBehaviour:
     - kind: 6
       subject: 0
       key: 4cb653487d324fc0afea0ad217364bd6
-      comparison: 0
+      comparison: 3
       value: 6
       expected: 1
       useStackRange: 0

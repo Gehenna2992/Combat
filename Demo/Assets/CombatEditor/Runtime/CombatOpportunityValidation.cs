@@ -100,8 +100,8 @@ namespace CombatEditor
         {
             var attributes = new HashSet<string>(StringComparer.Ordinal);
             if (library)
-                foreach (var attribute in library.attributes ?? new List<CombatAttributeDefinition>())
-                    if (attribute != null && !string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
+                foreach (var attribute in library.AttributeDefinitions)
+                    if (!string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
             foreach (var condition in conditions ?? new List<CombatCondition>())
             {
                 // Self belongs to the selected team member. The bound target's library is

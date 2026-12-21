@@ -46,7 +46,7 @@ namespace CombatEditor
         void InitializeAbilities(CombatActionSet set, float? initialHealth)
         {
             float? initialPoise = set.reactionProfile ? Responses.initialPoise : null;
-            Effects = new CombatEffectSystem(set.abilityLibrary, initialHealth, initialPoise);
+            Effects = new CombatEffectSystem(set.abilityLibrary, initialHealth, initialPoise, Responses.poiseRecoveryDelay);
             Effects.ActionRunner = this;
             Effects.StateRuleTriggeredWithContext += OnStateRuleTriggered;
             hasBuffCues = definitions.Values.Any(action => action.buffCues.Count > 0 || action.skill?.enabled == true ||

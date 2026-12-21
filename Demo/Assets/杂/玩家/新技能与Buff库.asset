@@ -28,7 +28,7 @@ MonoBehaviour:
     minimum: 0
     maximum: 3.4028235e+38
   - id: damageMultiplier
-    displayName: "\u9020\u6210\u4F24\u5BB3\u500D\u7387"
+    displayName: "\u653B\u51FB\u529B\uFF08\u9020\u6210\u4F24\u5BB3\u500D\u7387\uFF09"
     aliases: damage multiplier attack bonus
     defaultValue: 1
     minimum: 0
@@ -148,5 +148,27 @@ MonoBehaviour:
       moduleId: 
       locomotion: {fileID: 0}
       weaponMountPath: 
+  - id: 8f338d6382d74b28a15e60067c55b54b
+    displayName: "\u5F39\u53CD\u524A\u97E7"
+    aliases: parry poise break
+    durationMode: 0
+    duration: 1
+    maxStacks: 1
+    clearOnConfirmedHit: 0
+    stackPolicy: 1
+    modifiers:
+    - attributeId: currentPoise
+      operation: 0
+      magnitude: -1
+    periodicModifiers: []
+    period: 1
+    grantedTags: []
+    removalConditions: []
+    formChange:
+      enabled: 0
+      switchModule: 0
+      moduleId:
+      locomotion: {fileID: 0}
+      weaponMountPath:
   abilities: []
   stateRules: []

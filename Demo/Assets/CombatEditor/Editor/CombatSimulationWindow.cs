@@ -610,7 +610,16 @@ namespace CombatEditor.Authoring
 
                 GUILayout.Space(6);
                 DrawActorHealth(target, host);
-                EditorGUILayout.LabelField("当前动作", target.Runner?.Current?.Definition.displayName ?? "待机");
+                if (target.Runner is CombatActionRunner runner)
+                {
+                    if (runner.Effects.TryGetAttribute(CombatAttributeKeys.DamageMultiplier, out float attack))
+                        EditorGUILayout.LabelField("攻击力（造成伤害倍率）", $"×{attack:0.##}");
+                    string poise = $"{runner.Poise:0.##} / {runner.MaximumPoise:0.##}";
+                    if (runner.PoiseRecoveryRemaining > 0) poise += $"（{runner.PoiseRecoveryRemaining:F2} 秒后回满）";
+                    EditorGUILayout.LabelField("当前韧性 / 上限", poise);
+                }
+                string action = target.health <= 0 ? "生命耗尽" : target.Runner?.Current?.Definition.displayName ?? "待机";
+                EditorGUILayout.LabelField("当前动作", action);
                 if (target != host.Player)
                 {
                     bool idle = host.IsEnemyIdle(target);

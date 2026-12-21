@@ -56,7 +56,7 @@ namespace CombatEditor
                 AdvanceAbilityCooldownDiagnostics(previousInputTime);
                 AdvanceResponses(realDelta);
                 Effects.Tick(realDelta);
-                freezeRemaining = UnityEngine.Mathf.Max(0, freezeRemaining - realDelta);
+                ConsumeHitstop(realDelta);
                 Inputs.Advance(InputTime);
                 AdvanceComboClock();
                 AdvanceOpportunities();

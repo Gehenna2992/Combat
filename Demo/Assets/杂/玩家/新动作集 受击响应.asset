@@ -16,7 +16,11 @@ MonoBehaviour:
   aliases: reaction response defense poise super armor
   initialPoise: 0
   poiseRecoveryDelay: 2
+  poiseBreakActionId: 
+  poiseBreakBlendSeconds: 0.12
   superArmorTag: state.superArmor
+  deathClip: {fileID: -6384480442773473483, guid: 27a4fc21599d8a0438ad2942d914b842, type: 3}
+  deathBlendSeconds: 0.12
   rules:
   - id: 0b584241de744bc6b4cff6b4d9b9e73c
     displayName: "\u666E\u901A\u53D7\u51FB"

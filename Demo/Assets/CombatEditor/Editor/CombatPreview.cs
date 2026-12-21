@@ -349,6 +349,7 @@ namespace CombatEditor.Authoring
         static void FinishPreviewAnimation(CombatAnimationDriver animation, CombatActionRunner runner, float advancedDelta)
         {
             float remainder = Mathf.Max(0, runner.LastActionDelta - advancedDelta);
+            if (animation.EvaluateDeath(runner, remainder)) return;
             if(runner.Current == null) { if(animation.HasController) animation.Evaluate(remainder); }
             else { animation.Evaluate(0, runner.Current); animation.AdvanceControllerClock(remainder); }
         }

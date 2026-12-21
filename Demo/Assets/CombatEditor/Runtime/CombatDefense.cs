@@ -33,6 +33,7 @@ namespace CombatEditor
         public float armorPoise = 100;
         public string armorBreakActionId;
         public float parryAttackerStun = .2f;
+        public string parrySuccessEffectId;
         public float perfectDodgeThreatRadius;
         public CombatDefenseParameters Copy() => (CombatDefenseParameters)MemberwiseClone();
     }
@@ -72,14 +73,33 @@ namespace CombatEditor
     {
         public readonly float initialPoise, poiseRecoveryDelay;
         public readonly string superArmorTag;
+        internal readonly string poiseBreakActionId;
+        internal readonly float poiseBreakBlendSeconds;
         public readonly IReadOnlyList<CombatReactionRule> rules;
+        internal readonly CombatAction deathAnimation;
+        internal readonly float deathBlendSeconds;
         internal CombatReactionSnapshot(CombatReactionProfile profile)
         {
             initialPoise = profile ? profile.initialPoise : 0;
             poiseRecoveryDelay = profile ? profile.poiseRecoveryDelay : 0;
+            poiseBreakActionId = profile ? profile.poiseBreakActionId : null;
+            poiseBreakBlendSeconds = profile ? profile.poiseBreakBlendSeconds : 0;
             superArmorTag = profile ? profile.superArmorTag : "state.superArmor";
             rules = profile ? profile.rules.ConvertAll(rule => rule.Copy()).AsReadOnly()
                 : new List<CombatReactionRule>().AsReadOnly();
+            if (profile && profile.deathClip)
+            {
+                var clip = profile.deathClip;
+                deathAnimation = new CombatAction
+                {
+                    displayName = "死亡",
+                    clip = clip,
+                    // A looping clip can wrap at its exact length. Hold just before that point.
+                    duration = clip.isLooping ? clip.length * .99999f : clip.length,
+                    motionSource = CombatMotionSource.None
+                };
+                deathBlendSeconds = profile.deathBlendSeconds;
+            }
         }
         public CombatReactionRule Select(CombatReactionRole role, CombatHitResult hit)
         {
@@ -107,6 +127,16 @@ namespace CombatEditor
             string name = profile.displayName + "：";
             if (!Nonnegative(profile.initialPoise) || !Nonnegative(profile.poiseRecoveryDelay))
                 errors.Add(name + "初始韧性和破韧恢复时间必须是有限非负数");
+            if (!string.IsNullOrEmpty(profile.poiseBreakActionId))
+            {
+                if (!actionIds.Contains(profile.poiseBreakActionId)) errors.Add(name + "破韧动作不存在");
+                if (!Nonnegative(profile.poiseBreakBlendSeconds)) errors.Add(name + "破韧动画混合时间必须是有限非负数");
+            }
+            if (profile.deathClip)
+            {
+                if (profile.deathClip.legacy) errors.Add(name + "死亡动画需要使用 Animator 动画片段");
+                if (!Nonnegative(profile.deathBlendSeconds)) errors.Add(name + "死亡动画混合时间必须是有限非负数");
+            }
             if (profile.rules == null) { errors.Add(name + "响应规则列表不能为空"); return; }
             var ids = new HashSet<string>();
             foreach (var rule in profile.rules)

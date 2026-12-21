@@ -620,6 +620,14 @@ namespace CombatEditor
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
             if (CombatValidation.Finite(seconds)) freezeRemaining = Mathf.Max(freezeRemaining, Mathf.Max(0, seconds));
         }
+
+        float ConsumeHitstop(float realDelta)
+        {
+            float remainingAtStart = freezeRemaining;
+            freezeRemaining = Mathf.Max(0, remainingAtStart - realDelta);
+            return remainingAtStart;
+        }
+
         void TickStep(float realDelta)
         {
             if (evaluatingConditions > 0) { conditionMutationAttempted = true; return; }
@@ -636,7 +644,14 @@ namespace CombatEditor
                 AdvanceResponses(realDelta);
                 Effects.Tick(realDelta);
                 AdvanceOpportunities();
-                if (Effects.GetBase(CombatAttributeKeys.Health) <= 0) { LastActionDelta = 0; Stop("生命耗尽"); return; }
+                TryStartPoiseBreakReaction();
+                if (Effects.GetBase(CombatAttributeKeys.Health) <= 0)
+                {
+                    // A lethal hit can still apply hitstop. Let it expire and advance the animation fade.
+                    LastActionDelta = Mathf.Max(0, realDelta - ConsumeHitstop(realDelta));
+                    Stop("生命耗尽");
+                    return;
+                }
                 Inputs.Advance(InputTime);
                 AdvanceComboClock();
                 if (Inputs.Records.Count > 0 && Inputs.Records[Inputs.Records.Count - 1].sequence > tracedInput)
@@ -657,10 +672,9 @@ namespace CombatEditor
                 // the stun duration; authored reaction animations can continue while input is locked.
                 if (Current != null && !Current.IsReaction) responseFreeze = Mathf.Max(responseFreeze, ResponseLockRemaining);
                 else responseFreeze = 0;
-                float actionFreeze = Mathf.Max(freezeRemaining, responseFreeze);
+                float actionFreeze = Mathf.Max(ConsumeHitstop(realDelta), responseFreeze);
                 bool fullyFrozen = actionFreeze > 0 && realDelta <= actionFreeze;
                 LastActionDelta = Mathf.Max(0, realDelta - actionFreeze);
-                freezeRemaining = Mathf.Max(0, freezeRemaining - realDelta);
                 if (Current == null)
                 {
                     if (ResponseLockRemaining <= 0 && ActionInputEnabled) TryEntry();

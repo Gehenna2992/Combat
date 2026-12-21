@@ -28,7 +28,7 @@ MonoBehaviour:
     minimum: 0
     maximum: 3.4028235e+38
   - id: damageMultiplier
-    displayName: "\u9020\u6210\u4F24\u5BB3\u500D\u7387"
+    displayName: "\u653B\u51FB\u529B\uFF08\u9020\u6210\u4F24\u5BB3\u500D\u7387\uFF09"
     aliases: damage multiplier attack bonus
     defaultValue: 1
     minimum: 0

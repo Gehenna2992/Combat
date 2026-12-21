@@ -44,9 +44,13 @@ namespace CombatEditor.Authoring
                     onField?.Invoke(name);
                 }
             });
-            string hint = item.FindPropertyRelative("id").stringValue == CombatAttributeKeys.MaximumPoise
-                ? "有受击响应配置时，使用该配置的基础韧性。Buff 修改有效上限，已承受的削韧会保留。"
-                : "生命与战斗资源是余额；造成伤害倍率与承受伤害倍率用于增伤、减伤和易伤。";
+            string hint = item.FindPropertyRelative("id").stringValue switch
+            {
+                CombatAttributeKeys.MaximumPoise => "有受击响应配置时，使用该配置的基础韧性。Buff 修改有效上限，已承受的削韧会保留。",
+                CombatAttributeKeys.DamageMultiplier => "玩家与敌人造成伤害时均读取此倍率。给攻击方施加“乘以 1.2”的 Buff，即可使其造成的伤害提高 20%。",
+                CombatAttributeKeys.DamageTakenMultiplier => "玩家与敌人承受伤害时均读取此倍率。可用于减伤与易伤。",
+                _ => "瞬时和周期属性变化直接修改余额。"
+            };
             EditorGUILayout.LabelField(hint, EditorStyles.wordWrappedMiniLabel);
         }
         public static void DrawStateRule(SerializedProperty item, CombatAbilityLibrary library, CombatActionSet set = null, Action<string> onField = null)
@@ -442,7 +446,7 @@ namespace CombatEditor.Authoring
             Section(instant ? "立即属性变化" : "持有期间属性修饰", () =>
             {
                 DrawModifiers(item.FindPropertyRelative("modifiers"), library);
-                EditorGUILayout.LabelField(instant ? "加减数值直接改变余额；例如生命 -20、资源 +10。" : "退出 Buff 后撤回修饰；生命与战斗资源余额请用立即或周期变化修改。", EditorStyles.wordWrappedMiniLabel);
+                EditorGUILayout.LabelField(instant ? "加减数值直接改变余额，例如当前韧性 -1。" : "退出 Buff 后撤回修饰。生命、战斗资源与当前韧性余额使用立即或周期属性变化。", EditorStyles.wordWrappedMiniLabel);
             });
             float period = item.FindPropertyRelative("period").floatValue;
             bool invalidPeriod = period <= 0 || !CombatValidation.Finite(period);
@@ -557,8 +561,8 @@ namespace CombatEditor.Authoring
         {
             var labels = new List<string> { "未指定" }; var ids = new List<string> { "" }; var search = new List<string> { "none" };
             if (library)
-                foreach (var attribute in library.attributes ?? new List<CombatAttributeDefinition>())
-                    if (attribute != null && !ids.Contains(attribute.id))
+                foreach (var attribute in library.AttributeDefinitions)
+                    if (!ids.Contains(attribute.id))
                     { labels.Add(attribute.displayName); ids.Add(attribute.id); search.Add(attribute.displayName + " " + attribute.aliases + " " + attribute.id); }
             ChineseInspector.DrawReferencePopup(property, label, labels, ids, search);
         }

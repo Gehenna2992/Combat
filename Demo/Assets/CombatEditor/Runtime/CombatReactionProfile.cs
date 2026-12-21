@@ -10,7 +10,11 @@ namespace CombatEditor
         public string aliases = "reaction response defense poise super armor";
         public float initialPoise;
         public float poiseRecoveryDelay = 2f;
+        public string poiseBreakActionId;
+        [Min(0)] public float poiseBreakBlendSeconds = .12f;
         public string superArmorTag = "state.superArmor";
+        public AnimationClip deathClip;
+        [Min(0)] public float deathBlendSeconds = .12f;
         public List<CombatReactionRule> rules = new List<CombatReactionRule>();
     }
 }

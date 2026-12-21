@@ -233,14 +233,17 @@ namespace CombatEditor
                 }
                 if (Runner == null || animationDriver == null) break;
                 float animationRemainder = Mathf.Max(0, Runner.LastActionDelta - animationAdvancedDelta);
-                if (Runner.Current != null)
+                if (!animationDriver.EvaluateDeath(Runner, animationRemainder))
                 {
-                    // Motion advances only time actually consumed by an action. A newly entered
-                    // action must not inherit idle time or the unused remainder of its predecessor.
-                    animationDriver.Evaluate(0, Runner.Current);
-                    animationDriver.AdvanceControllerClock(animationRemainder);
+                    if (Runner.Current != null)
+                    {
+                        // Motion advances only time actually consumed by an action. A newly entered
+                        // action must not inherit idle time or the unused remainder of its predecessor.
+                        animationDriver.Evaluate(0, Runner.Current);
+                        animationDriver.AdvanceControllerClock(animationRemainder);
+                    }
+                    else animationDriver.Evaluate(animationRemainder);
                 }
-                else animationDriver.Evaluate(animationRemainder);
                 TickLocomotion(animationRemainder, actionAtStepStart);
                 UpdateCueEffects(); accumulator -= step;
             }

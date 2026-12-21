@@ -21,7 +21,7 @@ namespace CombatEditor
             if (!library) { errors.Add(MissingLibraryMessage); return; }
             if (library.attributes == null || library.effects == null || library.abilities == null)
             { errors.Add("技能与状态库：属性、效果和技能列表不能为空"); return; }
-            var attributes = new HashSet<string>(StringComparer.Ordinal);
+            var attributes = new HashSet<string>(StringComparer.Ordinal) { CombatAttributeKeys.CurrentPoise };
             foreach (var value in library.attributes)
             {
                 if (value == null) { errors.Add("技能与状态库：存在空属性"); continue; }
@@ -48,6 +48,7 @@ namespace CombatEditor
             foreach (var required in CombatAttributeKeys.Defaults())
                 if (required.id != CombatAttributeKeys.MaximumPoise && !attributes.Contains(required.id))
                     errors.Add("技能与状态库缺少必需属性：" + required.displayName + "（" + required.id + "）");
+            attributes.Add(CombatAttributeKeys.MaximumPoise);
             var effects = new HashSet<string>(StringComparer.Ordinal);
             foreach (var value in library.effects)
             {
@@ -144,9 +145,8 @@ namespace CombatEditor
             if (!set.abilityLibrary) return;
             var actions = CombatConfigurationValidation.CollectActions(set, new List<string>());
             var attributes = new HashSet<string>(StringComparer.Ordinal);
-            if (set.abilityLibrary.attributes != null)
-                foreach (var attribute in set.abilityLibrary.attributes)
-                    if (attribute != null && !string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
+            foreach (var attribute in set.abilityLibrary.AttributeDefinitions)
+                if (!string.IsNullOrWhiteSpace(attribute.id)) attributes.Add(attribute.id);
             if (set.abilityLibrary && set.abilityLibrary.abilities != null)
                 foreach (var ability in set.abilityLibrary.abilities)
                     if (ability != null && !string.IsNullOrWhiteSpace(ability.actionId) &&
@@ -177,6 +177,12 @@ namespace CombatEditor
                 {
                     if (window == null) continue;
                     string label = name + window.displayName + "：";
+                    if (window.kind == CombatWindowKind.Parry && !string.IsNullOrEmpty(window.defense?.parrySuccessEffectId) &&
+                        set.abilityLibrary.FindEffect(window.defense.parrySuccessEffectId) == null)
+                    {
+                        locations?.Bind(errors.Count, errors.Count + 1, action, window, nameof(CombatDefenseParameters.parrySuccessEffectId));
+                        errors.Add(label + "弹反成功 Buff 不存在于当前动作集的技能与状态库");
+                    }
                     if (window.kind != CombatWindowKind.Hit && (window.damageRules?.Count > 0 || window.effectRules?.Count > 0))
                     {
                         locations?.Bind(errors.Count, errors.Count + 1, action, window);
@@ -417,7 +423,7 @@ namespace CombatEditor
                 if (!Enum.IsDefined(typeof(CombatAttributeOperation), value.operation) || !CombatValidation.Finite(value.magnitude))
                     errors.Add(name + "属性修饰方式或数值无效");
                 if (persistent && CombatAttributeKeys.IsPool(value.attributeId))
-                    errors.Add(name + "生命值和战斗资源属于资源池，请通过瞬时或周期修饰改变，不能作为持续修饰");
+                    errors.Add(name + "生命值、战斗资源和当前韧性请通过瞬时或周期属性变化修改，不能作为持续修饰");
             }
         }
 

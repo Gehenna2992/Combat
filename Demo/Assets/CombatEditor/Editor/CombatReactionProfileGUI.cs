@@ -20,14 +20,27 @@ namespace CombatEditor.Authoring
             Field(asset,"displayName","中文名称");Field(asset,"aliases","搜索别名");
             EditorGUILayout.LabelField("修改会影响所有引用此资产的动作集；需要单独调整时，请在工作台创建独立副本。",EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.Space(6);
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                EditorGUILayout.LabelField("死亡表现", EditorStyles.boldLabel);
+                Field(asset, "deathClip", "死亡动画", "生命值归零时，卡肉结束后播放一次并保持结束姿势。请选择适用于当前角色骨架的动画片段。");
+                if (asset.FindProperty("deathClip").objectReferenceValue)
+                    Field(asset, "deathBlendSeconds", "动画混合（秒）", "从当前姿势切换到死亡动画所用的时间。");
+            }
+            EditorGUILayout.Space(6);
             using(new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
                 EditorGUILayout.LabelField("韧性与霸体",EditorStyles.boldLabel);
                 using(new CombatInspectorIndentScope())
                 {
                     Field(asset,"initialPoise","基础韧性","用作此角色的韧性上限基础值。Buff 可增减上限。当有效上限为 0 时关闭韧性保护。");
+                    var poiseBreakAction = asset.FindProperty("poiseBreakActionId");
+                    DrawActionReference(poiseBreakAction, set, "破韧动作",
+                        "当前韧性归零时强制切换到该动作，霸体无法阻止。动作期间仍可受伤，普通命中不会打断该动作。");
+                    if (!string.IsNullOrEmpty(poiseBreakAction.stringValue))
+                        Field(asset, "poiseBreakBlendSeconds", "破韧混合（秒）", "从当前姿势过渡到破韧动作的时间。");
                     Field(asset,"poiseRecoveryDelay","破韧恢复时间（秒）",
-                        "韧性被攻击耗尽后开始计时，结束时按当时的韧性上限回满。期间普通命中不会延长倒计时。设为 0 立即回满。");
+                        "当前韧性归零后开始计时，结束时按当时的韧性上限回满。继续削韧不会延长倒计时。设为 0 立即回满。");
                     Field(asset,"superArmorTag","霸体标签","持有此标签时抑制普通受击响应；标签可由 Buff 授予。攻击可选择穿透霸体");
                 }
             }
@@ -89,14 +102,14 @@ namespace CombatEditor.Authoring
                 (direction>=0&&direction<DirectionNames.Length?DirectionNames[direction]:"未知方向")+" · "+strength+" → "+name;
         }
 
-        static void DrawActionReference(SerializedProperty property,CombatActionSet set)
+        static void DrawActionReference(SerializedProperty property,CombatActionSet set,string label="响应动作",string tooltip=null)
         {
-            if(!set){EditorGUILayout.PropertyField(property,new GUIContent("响应动作标识","选择使用此资产的动作集后，可按中文名称或英文别名搜索"));return;}
+            if(!set){EditorGUILayout.PropertyField(property,new GUIContent(label+"标识","选择使用此资产的动作集后，可按中文名称或英文别名搜索"));return;}
             var labels=new List<string>{"未指定"};var ids=new List<string>{""};var search=new List<string>{"none"};
             foreach(var action in CombatConfigurationValidation.CollectActions(set,new List<string>()))
                 if(action!=null&&!ids.Contains(action.id))
                 {labels.Add(action.displayName+"（"+action.module+"）");ids.Add(action.id);search.Add(action.displayName+" "+action.aliases+" "+action.module+" "+action.id);}
-            ChineseInspector.DrawReferencePopup(property,"响应动作",labels,ids,search);
+            ChineseInspector.DrawReferencePopup(property,label,labels,ids,search,tooltip);
         }
 
         static void ShowAddMenu(CombatReactionProfile profile)

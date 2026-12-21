@@ -1823,6 +1823,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -4197,6 +4198,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -7263,6 +7265,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -7339,6 +7342,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -7415,6 +7419,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -10035,6 +10040,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -10111,6 +10117,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -12304,7 +12311,7 @@ MonoBehaviour:
       id: a6aa7377b09c408cba313ab1b1f6d22c
       displayName: "\u9524"
       kind: 0
-      start: 1.6166668
+      start: 1.6000001
       end: 1.8333334
       defense:
         angle: 120
@@ -12316,6 +12323,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -14168,6 +14176,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -16387,6 +16396,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0
@@ -18499,6 +18509,7 @@ MonoBehaviour:
         armorPoise: 100
         armorBreakActionId: 
         parryAttackerStun: 0.2
+        parrySuccessEffectId: 
         perfectDodgeThreatRadius: 0
       buffBranches: []
       requireBuffBranch: 0

@@ -305,6 +305,9 @@ namespace CombatEditor.Authoring
                 InspectorSection("弹反能力",()=>
                 {
                     DrawFields(defense,"angle","maximumStrength","parryAttackerStun");
+                    CombatAbilityGUI.DrawEffectReference(defense.FindPropertyRelative("parrySuccessEffectId"), set.abilityLibrary, "弹反成功 Buff");
+                    HighlightLastControl(timeline.SelectedWindow, nameof(CombatDefenseParameters.parrySuccessEffectId));
+                    EditorGUILayout.LabelField("每次成功弹反时，对实际发动这次攻击的角色施加一次。可选用修改当前韧性的瞬时 Buff。", EditorStyles.wordWrappedMiniLabel);
                     EditorGUILayout.LabelField(new GUIContent("攻击须允许弹反，方向与强度须满足本窗口。","双方响应动作在“角色受击响应”中配置。弹反只在本窗口内生效。"),EditorStyles.wordWrappedMiniLabel);
                 });
             else if(kind==CombatWindowKind.PerfectDodge)

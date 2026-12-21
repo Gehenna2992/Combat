@@ -28,6 +28,7 @@ namespace CombatEditor
         float blend, elapsed, layerWeight, initialLayerWeight, fadeStartWeight, fadeSeconds = .15f;
         AnimationCurve blendCurve;
         bool hasOutgoing, fadingOut, disposed;
+        CombatActionInstance deathPose;
         AvatarMask fullMask;
         bool locomotionCoordinating;
         int locomotionLayer, locomotionTargetHash, locomotionSpeedHash;
@@ -217,6 +218,34 @@ namespace CombatEditor
             }
         }
 
+        /// <summary>Evaluates the configured death pose instead of the normal combat animation.</summary>
+        public bool EvaluateDeath(CombatActionRunner runner, float delta)
+        {
+            if (!graph.IsValid()) return false;
+            if (runner.Effects.GetBase(CombatAttributeKeys.Health) > 0)
+            {
+                if (deathPose != null)
+                {
+                    End(deathPose, "生命恢复");
+                    deathPose = null;
+                }
+                return false;
+            }
+
+            var definition = runner.Responses.deathAnimation;
+            if (definition == null) return false;
+            if (runner.FreezeRemaining > 0) return true;
+
+            if (deathPose?.Definition != definition || deathPose.Serial != incomingSerial)
+            {
+                deathPose = new CombatActionInstance { Definition = definition, Serial = long.MinValue };
+                Play(new CombatActionStart(deathPose, runner.Responses.deathBlendSeconds));
+            }
+            deathPose.Time = Mathf.Min(definition.duration, deathPose.Time + delta);
+            Evaluate(delta, deathPose);
+            return true;
+        }
+
         public void Seek(CombatAction action, float time)
         {
             ClearClips();
@@ -247,6 +276,7 @@ namespace CombatEditor
         {
             for (int i = 0; i < clips.Count; i++) Remove(i);
             incoming = -1; incomingSerial = 0; hasOutgoing = false; fadingOut = false;
+            deathPose = null;
             diagnosticBlendPending = false;
             layerWeight = 0; initialLayerWeight = 0;
             if (layers.IsValid()) layers.SetInputWeight(1, 0);

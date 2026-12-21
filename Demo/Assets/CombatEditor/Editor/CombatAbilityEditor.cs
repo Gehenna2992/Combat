@@ -167,7 +167,19 @@ namespace CombatEditor.Authoring
                 var item = array.GetArrayElementAtIndex(i);
                 if (ChineseInspector.MatchesReferenceSearch(SearchText(item), search)) yield return item.FindPropertyRelative("id").stringValue;
             }
+            foreach (var attribute in VisibleBuiltInAttributes()) yield return attribute.id;
         }
+        bool CurrentPoiseSelected => category == CombatAbilityCategory.Attribute && selectedId == CombatAttributeKeys.CurrentPoise;
+        IEnumerable<CombatAttributeDefinition> VisibleBuiltInAttributes()
+        {
+            if (category != CombatAbilityCategory.Attribute) yield break;
+            foreach (var attribute in library.AttributeDefinitions)
+                if (!HasAuthoredAttribute(library, attribute.id) &&
+                    ChineseInspector.MatchesReferenceSearch(attribute.displayName + " " + attribute.aliases + " " + attribute.id, search))
+                    yield return attribute;
+        }
+        internal static bool HasAuthoredAttribute(CombatAbilityLibrary owner, string id) =>
+            owner && owner.attributes?.Exists(attribute => attribute != null && attribute.id == id) == true;
         string SearchText(SerializedProperty item)
         {
             string value = item.FindPropertyRelative("displayName").stringValue + " " + item.FindPropertyRelative("aliases").stringValue + " " + item.FindPropertyRelative("id").stringValue;
@@ -185,7 +197,7 @@ namespace CombatEditor.Authoring
             }
             return null;
         }
-        bool HasSelection() => library && FindSelection(new SerializedObject(library)) != null;
+        bool HasSelection() => library && !CurrentPoiseSelected && FindSelection(new SerializedObject(library)) != null;
         void Changed()
         {
             referenceLocations = null;
@@ -204,13 +216,18 @@ namespace CombatEditor.Authoring
             for (int i = 0; i < array.arraySize; i++)
             {
                 var item = array.GetArrayElementAtIndex(i); if (!ChineseInspector.MatchesReferenceSearch(SearchText(item), search)) continue;
-                string id = item.FindPropertyRelative("id").stringValue;
-                var row = new Button(() => SelectItem(category, id)) { text = item.FindPropertyRelative("displayName").stringValue, tooltip = SearchText(item), name = "技能定义行-" + id };
+                AddRow(item.FindPropertyRelative("id").stringValue, item.FindPropertyRelative("displayName").stringValue, SearchText(item));
+            }
+            foreach (var attribute in VisibleBuiltInAttributes()) AddRow(attribute.id, attribute.displayName, attribute.displayName);
+            if (visible == 0) list.Add(new Label(string.IsNullOrEmpty(search) ? "尚无" + CategoryName(category) + "，点击下方新建。" : "没有匹配项，可用中文名称或英文别名搜索。"));
+
+            void AddRow(string id, string name, string tooltip)
+            {
+                var row = new Button(() => SelectItem(category, id)) { text = name, tooltip = tooltip, name = "技能定义行-" + id };
                 row.style.height = 34; row.style.unityTextAlign = TextAnchor.MiddleLeft;
                 if (id == selectedId) { row.style.borderLeftWidth = 3; row.style.borderLeftColor = new Color(.35f, .65f, .95f); row.style.unityFontStyleAndWeight = FontStyle.Bold; }
                 list.Add(row); visible++;
             }
-            if (visible == 0) list.Add(new Label(string.IsNullOrEmpty(search) ? "尚无" + CategoryName(category) + "，点击下方新建。" : "没有匹配项，可用中文名称或英文别名搜索。"));
         }
         public void AddItem(CombatAbilityCategory type)
         {
@@ -344,14 +361,25 @@ namespace CombatEditor.Authoring
             {
                 if (!library) { EditorGUILayout.LabelField("选择技能库，开始配置属性、Buff 与技能。", EditorStyles.wordWrappedLabel); return; }
                 var serialized = new SerializedObject(library); serialized.Update(); var item = FindSelection(serialized);
-                if (item == null)
+                bool defaultMaximumPoise = item == null && category == CombatAbilityCategory.Attribute && selectedId == CombatAttributeKeys.MaximumPoise;
+                if (CurrentPoiseSelected)
+                {
+                    EditorGUILayout.LabelField("当前韧性", EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField("角色初始时按韧性上限填满。普通命中削韧、Buff 和属性修改共用这项余额。选用瞬时 Buff，在“立即属性变化”中对当前韧性填入负的增减值即可削韧。归零后按角色受击响应中的破韧恢复时间回满。", EditorStyles.wordWrappedLabel);
+                }
+                else if (defaultMaximumPoise)
+                {
+                    EditorGUILayout.LabelField("韧性上限", EditorStyles.boldLabel);
+                    EditorGUILayout.LabelField("基础韧性在角色受击响应中配置。Buff 可增减有效上限，已承受的削韧会保留。", EditorStyles.wordWrappedLabel);
+                }
+                else if (item == null)
                 {
                     EditorGUILayout.LabelField("技能与 Buff 库", EditorStyles.boldLabel);
                     ChineseInspector.Draw(serialized.FindProperty("displayName")); ChineseInspector.Draw(serialized.FindProperty("aliases"));
                     EditorGUILayout.Space(8);
                     EditorGUILayout.LabelField("此处维护属性、Buff、技能身份，以及角色共享的状态规则。单次攻击的消耗、条件、强化和命中结果仍在动作时间轴编辑。", EditorStyles.wordWrappedLabel);
                     EditorGUILayout.Space(6);
-                    EditorGUILayout.LabelField($"{library.attributes?.Count ?? 0} 项属性 · {library.effects?.Count ?? 0} 个 Buff · {library.abilities?.Count ?? 0} 个技能 · {library.stateRules?.Count ?? 0} 条状态规则", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField($"{library.AttributeDefinitions.Count()} 项属性 · {library.effects?.Count ?? 0} 个 Buff · {library.abilities?.Count ?? 0} 个技能 · {library.stateRules?.Count ?? 0} 条状态规则", EditorStyles.wordWrappedMiniLabel);
                     EditorGUILayout.LabelField("点击左侧配置即在这里编辑；列表右键支持新建、复制和删除。", EditorStyles.wordWrappedMiniLabel);
                 }
                 else
@@ -365,7 +393,7 @@ namespace CombatEditor.Authoring
                     else if (category == CombatAbilityCategory.Ability) CombatAbilityGUI.DrawAbility(item, library, set, DrawHighlight);
                     else CombatAbilityGUI.DrawStateRule(item, library, set, DrawHighlight);
                 }
-                DrawReferenceLocations(item != null);
+                DrawReferenceLocations(item != null || CurrentPoiseSelected || defaultMaximumPoise);
                 if (serialized.ApplyModifiedProperties())
                 {
                     referenceLocations = null;
@@ -482,7 +510,7 @@ namespace CombatEditor.Authoring
             {
                 source = next; selected.Clear(); scroll = Vector2.zero;
                 foreach (var item in source ? source.attributes ?? new List<CombatAttributeDefinition>() : new List<CombatAttributeDefinition>())
-                    if (item != null && !string.IsNullOrWhiteSpace(item.id) && targetLibrary && targetLibrary.FindAttribute(item.id) == null) selected.Add(item.id);
+                    if (item != null && !string.IsNullOrWhiteSpace(item.id) && targetLibrary && !CombatAbilityEditor.HasAuthoredAttribute(targetLibrary, item.id)) selected.Add(item.id);
             }
             bool validTarget = owner && targetLibrary && owner.Library == targetLibrary;
             if (!validTarget) EditorGUILayout.HelpBox("请先在技能配置窗口选择目标技能库；目标库切换后需重新打开导入窗口。", MessageType.Warning);
@@ -495,7 +523,7 @@ namespace CombatEditor.Authoring
                 foreach (var item in source.attributes ?? new List<CombatAttributeDefinition>())
                 {
                     if (item == null) continue; count++;
-                    bool existing = targetLibrary && targetLibrary.FindAttribute(item.id) != null;
+                    bool existing = CombatAbilityEditor.HasAuthoredAttribute(targetLibrary, item.id);
                     bool invalid = string.IsNullOrWhiteSpace(item.id);
                     string label = item.displayName + (existing ? "（已有，保留当前配置）" : invalid ? "（标识无效）" : "");
                     using (new EditorGUI.DisabledScope(existing || invalid || !validTarget || source == targetLibrary))
@@ -522,7 +550,7 @@ namespace CombatEditor.Authoring
             ChineseInspector.Draw(serializedObject.FindProperty("displayName")); ChineseInspector.Draw(serializedObject.FindProperty("aliases"));
             if(serializedObject.ApplyModifiedProperties())ChineseInspector.NotifyReferenceChanged(target);
             var library = (CombatAbilityLibrary)target;
-            EditorGUILayout.LabelField($"{library.attributes?.Count ?? 0} 项属性 · {library.effects?.Count ?? 0} 个 Buff · {library.abilities?.Count ?? 0} 个技能 · {library.stateRules?.Count ?? 0} 条状态规则", EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.LabelField($"{library.AttributeDefinitions.Count()} 项属性 · {library.effects?.Count ?? 0} 个 Buff · {library.abilities?.Count ?? 0} 个技能 · {library.stateRules?.Count ?? 0} 条状态规则", EditorStyles.wordWrappedMiniLabel);
             EditorGUILayout.LabelField("在专用窗口中点选编辑，并查看底部提示与校验结果。", EditorStyles.wordWrappedMiniLabel);
         }
     }

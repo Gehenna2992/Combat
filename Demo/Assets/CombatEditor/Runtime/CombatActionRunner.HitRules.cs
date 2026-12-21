@@ -6,6 +6,13 @@ namespace CombatEditor
 {
     public sealed partial class CombatActionRunner
     {
+        internal void ApplyParrySuccessEffect(string effectId, CombatActionRunner attacker)
+        {
+            using (attacker.Effects.DeferStateRules(this, attacker.Context.Self ?? attacker.Effects))
+                if (ApplySourceEffect(attacker.Effects, effectId, this, 0, 1, out var reason) == 0)
+                    Log("弹反成功 Buff 施加失败：" + reason, CombatRuntimeTopic.Buff);
+        }
+
         static CombatHitEffectTrigger TriggerFor(HitOutcome outcome)
         {
             switch (outcome)
